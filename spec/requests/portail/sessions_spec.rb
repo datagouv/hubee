@@ -441,6 +441,33 @@ RSpec.describe "Portail::Sessions", type: :request do
       expect(Capybara.string(response.body)).to have_button("S'identifier avec ProConnect")
     end
 
+    # L'adresse a été corrigée par admin-portal : la session ouverte sous l'ancienne ne tient plus, et la
+    # suivante se prend avec la nouvelle (FindAgent refuse l'ancienne).
+    it "closes the session on the next request once the agent's address has changed" do
+      agent = create(:agent, provider_sub: "sub-known")
+      sign_in_via_proconnect(agent:)
+
+      agent.update!(email: "nouvelle.adresse@ville.fr")
+      get root_path
+      follow_redirect!
+
+      expect(response).to have_http_status(:success)
+      expect(Capybara.string(response.body)).to have_button("S'identifier avec ProConnect")
+      expect(Capybara.string(response.body)).to have_text("Votre adresse électronique a changé")
+      expect(ProviderSession.count).to eq(0)
+    end
+
+    it "keeps the session of an agent whose address is unchanged" do
+      agent = create(:agent, provider_sub: "sub-known")
+      sign_in_via_proconnect(agent:)
+
+      agent.update!(civility: "ms")
+      get root_path
+
+      expect(response).to redirect_to(teledossiers_path)
+      expect(ProviderSession.sole).to be_granted
+    end
+
     it "closes access on the next request when the membership is revoked" do
       agent = create(:agent, provider_sub: "sub-known")
       sign_in_via_proconnect(agent:)
