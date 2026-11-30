@@ -183,6 +183,54 @@ RSpec.describe API::Internal::V1::AgentUpdateForm do
     end
   end
 
+  describe "#entries" do
+    it "reads each element once as a creation, an update or a removal" do
+      agent = habilitated_agent
+      paris = agent.memberships.sole
+      lyon = attach_agent(agent, siret: "21690123100011", insee_code: "69123")
+
+      entries = form(agent.reload, {"memberships" => [
+        creation, creation(siret: "21130055300016", insee_code: "13201").merge("_destroy" => false),
+        {"id" => paris.id, "job_title" => "DGS", "_destroy" => false}, {"id" => lyon.id, "_destroy" => true}
+      ]}).entries
+
+      expect(entries.map(&:class)).to eq([
+        API::Internal::V1::MembershipCreation, API::Internal::V1::MembershipCreation,
+        API::Internal::V1::MembershipUpdate, API::Internal::V1::MembershipRemoval
+      ])
+      expect(entries.last(2).map(&:membership)).to eq([paris, lyon])
+    end
+
+    {
+      "an element that is not an object" => {element: "x", details: {base: [{error: :not_an_object}]}},
+      "a _destroy that is not a JSON boolean" => {
+        element: {"id" => "0190a0a0-0000-7000-8000-000000000000", "_destroy" => "true"},
+        details: {_destroy: [{error: :inclusion, value: "true"}]}
+      },
+      "a removal without id" => {element: {"_destroy" => true}, details: {id: [{error: :blank}]}},
+      "a null id" => {element: {"id" => nil, "role" => 1}, details: {id: [{error: :blank}]}},
+      "an id that is not a string" => {element: {"id" => 42}, details: {id: [{error: :not_a_string}]}},
+      "an id that designates no membership of the agent" => {
+        element: {"id" => "0190a0a0-0000-7000-8000-000000000000", "role" => 1}, details: {id: [{error: :unknown}]}
+      }
+    }.each do |case_name, data|
+      it "rejects #{case_name} with its single reason, judging nothing else" do
+        submitted = validated(habilitated_agent, {"memberships" => [data[:element]]})
+
+        expect(submitted.entries.sole).to be_a(API::Internal::V1::MembershipRejection)
+        expect(submitted.entries.sole.errors.details).to eq(data[:details])
+      end
+    end
+
+    it "rejects an unknown id cited twice as unknown each time, not as duplicated" do
+      unknown = {"id" => "0190a0a0-0000-7000-8000-000000000000"}
+
+      submitted = validated(habilitated_agent, {"memberships" => [unknown, unknown]})
+
+      expect(submitted.entries.map { it.errors.details }).to eq([{id: [{error: :unknown}]}] * 2)
+    end
+  end
+
   describe "#identity_changes" do
     it "gives a new address and a new civility, before and after" do
       agent = habilitated_agent(civility: "ms")

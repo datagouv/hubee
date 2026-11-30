@@ -89,7 +89,8 @@ fr:
               too_many_data_stream_codes: "ne peut pas demander la vérification de plus de %{count} codes de flux distincts"
               at_least_one: "doit compter au moins un rattachement : pour retirer tout accès, supprimez l'agent"
               siret_already_attached: "compte deux rattachements sur un même SIRET : retirez l'un d'eux"
-        api/internal/v1/membership_entry_form:
+        # Un élément de `memberships` qu'on ne peut pas lire : son seul motif.
+        api/internal/v1/membership_rejection:
           attributes:
             base:
               not_an_object: doit être un objet
@@ -99,16 +100,18 @@ fr:
               duplicated: désigne un rattachement déjà cité plus haut dans la liste
             _destroy:
               inclusion: doit être le booléen JSON true ou false
+        # Une création (membership_creation) et une modification (membership_update) : les motifs se
+        # cherchent aussi sous leur classe parente.
+        api/internal/v1/desired_membership:
+          attributes:
             siret:
               invalid: *siret_invalid
               not_a_string: *not_a_string
-              immutable: &immutable "ne se modifie pas : retirez le rattachement et créez-en un autre"
               organization_already_attached: désigne une organisation à laquelle l'agent est déjà rattaché
               siret_already_attached: "désigne un SIRET auquel l'agent est déjà rattaché sous un autre code INSEE : retirez l'autre rattachement pour changer d'organisation"
               unknown_organization: *unknown_organization
             insee_code:
               not_a_string: *not_a_string
-              immutable: *immutable
             role:
               not_a_string: *not_a_string
             job_title:
@@ -122,6 +125,12 @@ fr:
               inclusion: doit être le booléen JSON true ou false
               required: doit être confirmé pour donner à cet administrateur local l'accès à tous les flux de l'organisation
               inconsistent: ne s'applique qu'à un administrateur local sans flux sélectionné
+        api/internal/v1/membership_update:
+          attributes:
+            siret:
+              immutable: &immutable "ne se modifie pas : retirez le rattachement et créez-en un autre"
+            insee_code:
+              immutable: *immutable
 
   api:
     agent_mailer:

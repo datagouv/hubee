@@ -4,7 +4,8 @@ module API
   module Internal
     module V1
       # Les règles d'un rattachement, écrites une seule fois pour l'enregistrement (AgentCreateForm) et la
-      # modification (MembershipEntryForm). Une règle ajoutée ici vaut pour les deux.
+      # modification (DesiredMembership, une création ou une modification d'un élément de `memberships`).
+      # Une règle ajoutée ici vaut pour les deux.
       #
       # Chaque form garde sa lecture de l'entrée : paramètres convertis pour l'enregistrement, JSON brut
       # pour la modification. Il expose ensuite les mêmes lecteurs, sur l'état à écrire : `siret`, `role`,
