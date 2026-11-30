@@ -79,6 +79,55 @@ passent pas par le jeton : ils sont lus à chaque appel, et un client sans le dr
 |-------|------------|
 | `internal:agents:create` | enregistrer un agent |
 | `internal:agents:read` | lister et rechercher les agents, consulter un agent |
+| `internal:agents:update` | modifier un agent : adresse, civilité, ajout, modification et retrait de ses rattachements |
+| `internal:agents:destroy` | supprimer un agent |
+
+Un droit n'en implique aucun autre : supprimer un agent exige `destroy`, même pour un client qui
+détient `update`.
+
+**Imputation des écritures** : une trace nomme le client (`api_client`, `api_client_uid`), la
+requête (`request_id`) et, sous `declared_actor`, la personne qui a agi **telle que le client la
+déclare** dans l'en-tête `X-Actor-Id`. La trace se suffit ainsi : retrouver l'admin national n'exige
+pas les journaux d'admin-portal, dont rien ne garantit qu'ils soient conservés aussi longtemps que les
+traces (un an).
+
+- **Valeur** : l'identifiant **stable** de la personne dans le système appelant, jamais son adresse :
+  c'est une donnée personnelle de moins dans les traces, et un identifiant qui ne change pas avec
+  l'adresse. De 1 à 255 caractères parmi les lettres ASCII sans accent, les chiffres et `.`, `_`, `:`,
+  `@`, `-` (`\A[A-Za-z0-9._:@-]{1,255}\z`). Rien n'est nettoyé ni tronqué : une valeur hors de ce
+  format est refusée, jamais corrigée.
+- **Obligatoire** pour modifier un agent (rattachements compris) et supprimer un agent :
+  absent, vide ou blanc, 400 `missing_actor` ; hors format, 400 `invalid_actor`. Rien n'est écrit, aucune
+  trace.
+- **Facultatif** à l'enregistrement (`POST /agents`), que hub-api appelle sans personne derrière.
+  Absent, la trace n'a pas de clé `declared_actor` (jamais `null`). Présent, il doit être bien formé :
+  un en-tête vide est une valeur envoyée, refusée en 400 `invalid_actor`. admin-portal l'envoie aussi
+  quand il enregistre un agent.
+- **Traitement automatique** : un traitement sans personne derrière (job, reprise, synchronisation
+  côté client) envoie un identifiant explicite du traitement, préfixé, par exemple
+  `job:purge-comptes-inactifs` ; jamais un en-tête vide, ni l'identifiant d'une personne qui n'a pas
+  agi. Un traitement interne à HubEE n'appelle pas l'API et n'est pas concerné.
+- **Déclaré, non vérifié** : l'API ne contrôle pas que la personne existe ni qu'elle a agi. La valeur
+  n'étend pas la confiance accordée au client, qui peut déjà tout modifier avec ses droits, mais elle ne
+  prouve rien : elle dit qui le client affirme avoir agi.
+- L'en-tête est contrôlé après le droit du client et avant la lecture du corps (voir « Ordre des
+  contrôles »).
+
+```json
+{"error": "missing_actor", "message": "La demande doit désigner dans l'en-tête X-Actor-Id la personne qui agit."}
+{"error": "invalid_actor", "message": "L'en-tête X-Actor-Id doit compter de 1 à 255 caractères parmi les lettres ASCII sans accent, les chiffres et . _ : @ -."}
+```
+
+admin-portal **doit** aussi envoyer un en-tête `X-Request-Id` sur chaque appel d'écriture
+(enregistrement, modification, suppression) : il relie la
+trace à la requête précise dans les journaux d'admin-portal. L'identifiant reçu est conservé tel quel
+une fois retirés les caractères autres que lettres ASCII sans accent, chiffres, `-`, `_` et `@`, et
+tronqué à 255 caractères ; il est renvoyé dans l'en-tête `X-Request-Id` de la réponse. Un en-tête que
+ce nettoyage vide entièrement (`éà`, par exemple) donne un identifiant **vide**, pas un UUID. Sans
+en-tête, ou avec un en-tête vide ou blanc, le serveur génère un UUID, que seule la réponse fait
+connaître au client. Dans les deux cas, la trace ne se rattache à aucune requête des journaux
+d'admin-portal. Envoyer un identifiant déjà nettoyé (un UUID, par exemple) garantit que la trace porte
+exactement la valeur journalisée.
 
 ### Enregistrer un agent
 
@@ -118,14 +167,14 @@ donne deux appels.
 
 | Champ | Obligatoire | Règle |
 |-------|-------------|-------|
-| `email` | oui | adresse de l'agent, sans distinction de casse : c'est elle que la connexion ProConnect retrouve |
+| `email` | oui | adresse de l'agent, sans distinction de casse : c'est elle que la connexion ProConnect retrouve. 254 caractères au plus |
 | `first_name`, `last_name` | oui | fournis à l'enregistrement, puis réécrits par ProConnect à chaque connexion : aucune opération de l'API ne les modifie. Pour un agent déjà connu, exigés mais ignorés |
 | `civility` | non | `mr` ou `ms` |
 | `send_invitation` | non | `true` ou `false` JSON, `false` si absent : demande l'invitation de l'agent. Toute autre valeur (`"true"`, `1`, `null`, `""`, une liste…) est refusée (422). Lu dans le corps JSON seul : passé dans l'URL ou un formulaire, il est ignoré. La réponse ne change pas |
 | `membership.siret` | oui | 14 chiffres |
 | `membership.insee_code` | oui | le **code guichet** de l'organisation. Avec le SIRET, il la désigne sans ambiguïté, même quand plusieurs organisations partagent un SIRET. C'est son code INSEE, que le référentiel V1 appelle code de branche |
 | `membership.role` | oui | `member` ou `local_administrator`, jamais déduit d'une valeur par défaut |
-| `membership.job_title` | non | 255 caractères au plus |
+| `membership.job_title` | non | 255 caractères au plus ; une chaîne vide ou blanche vaut absence (la fonction n'est pas renseignée) |
 | `membership.phone_number`, `membership.mobile_phone_number` | non | format E.164 (`+33123456789`) ; un numéro national français est mis en forme, tout autre numéro mal formé est refusé |
 | `membership.data_stream_codes` | oui | une liste de chaînes, toujours fournie : une liste absente, `null`, un élément `null` ou toute autre forme sont refusés. Au moins un code pour un `member` ; une liste vide (`[]`) donne à un `local_administrator` l'accès à tous les flux de son organisation (hub-api l'envoie ainsi pour l'administrateur local déclaré à l'abonnement). Un code compte de 1 à 100 caractères, accents compris, sans aucun espacement (espace insécable comprise), une fois retirés les espaces en bord (`" CERTDC"` vaut `CERTDC`) ; il est un identifiant opaque : les doublons exacts sont retirés, la casse n'est jamais changée (`CERTDC` et `certdc` sont deux codes). 100 codes distincts au plus (51 codes en production au 26/10/2026). Chaque code doit être connu de hub-api sous ce code exact (une reconnaissance vaut une heure) : un seul code inconnu refuse tout l'appel, et chaque code inconnu est cité dans son motif. Un code mal formé est refusé avant toute vérification : tant qu'il en reste un, hub-api n'est interrogé sur aucun code, et les codes inconnus ne sont cités qu'une fois les codes mal formés corrigés. Les codes sont vérifiés même quand le référentiel des organisations ne répond pas, dans l'ordre transmis, jusqu'à la première panne de hub-api : les suivants ne sont examinés qu'au prochain appel |
 | `source_info` | non | au premier niveau, à côté de l'enveloppe `agent` (il décrit l'appel, pas l'agent) ; placé dans `agent`, il est ignoré. Un objet aux seules clés facultatives `import` (`true` ou `false` JSON), `job_id` et `report_id` (entier JSON, sans borne, ou `null`) ; `{}` est admis. Toute autre forme (`null`, une chaîne, une clé inconnue, un `import` qui n'est pas un booléen, un id qui n'est pas un entier, même `3.0`…) est refusée (422). Lu dans le corps JSON seul, comme `send_invitation`. Seulement tracé : la réponse ne change pas |
@@ -135,8 +184,9 @@ l'invitation (`send_invitation: true`). Elle ne part ni sur un rejeu, ni pour un
 une nouvelle organisation, ni sur un refus ; la réponse n'en dépend pas, même si l'envoi échoue ensuite.
 
 **201** : l'état enregistré, pas l'état demandé (pour un agent connu ailleurs, l'identité
-retenue). `id` désigne l'agent dans les opérations suivantes, `membership.id` le rattachement ;
-l'identifiant ProConnect n'est jamais exposé.
+retenue). `id` désigne l'agent dans les opérations suivantes, `membership.id` le rattachement
+dans le champ `id` des éléments de `memberships` de la modification ; l'identifiant ProConnect n'est
+jamais exposé.
 Le rattachement a la même représentation que dans la liste des agents.
 
 ```json
@@ -185,6 +235,7 @@ des contrôles »).
 |--------|-------|-------|
 | 400 | corps illisible (JSON mal formé) | `{"error": "bad_request", "message": "…"}` |
 | 400 | enveloppe `agent` absente | `{"error": "missing_agent", "message": "…"}` |
+| 400 | en-tête `X-Actor-Id` présent mais hors format, vide compris (facultatif ici, voir « Imputation des écritures ») | `{"error": "invalid_actor", "message": "…"}` |
 | 401 | jeton absent, inconnu, expiré ou révoqué | `{"error": "invalid_token", "message": "…"}` |
 | 403 | client sans le droit `internal:agents:create` | `{"error": "forbidden", "message": "…"}` |
 | 404 | autre méthode que `GET` ou `POST` sur `/agents` | `{"error": "not_found", "message": "…"}` |
@@ -195,13 +246,15 @@ des contrôles »).
 | 422 | code de flux inconnu de hub-api | un motif par code inconnu sur `membership.data_stream_codes`, qui le cite |
 | 503 | référentiel V1 (hub-api) injoignable ou incohérent, pour l'organisation comme pour un code de flux : réessayable, sans en-tête `Retry-After` | `{"error": "service_unavailable", "message": "…"}` |
 
-Chaque écriture laisse sa trace (`agent.created` si l'agent est créé, `membership.created`) : le
-client appelant (nom et uid), la requête, l'adresse, l'organisation, le rôle et les habilitations ;
+Chaque écriture laisse sa trace (`agent.created` si l'agent est créé, `membership.created` ; les
+traces des autres opérations sont décrites plus bas, « Traces des modifications ») : le
+client appelant (nom et uid), la requête, l'acteur déclaré (`declared_actor`, seulement si
+`X-Actor-Id` est envoyé), l'adresse, l'organisation, le rôle et les habilitations ;
 `agent.created` porte en plus `send_invitation`, sa valeur effective.
 Un `source_info` fourni est repris tel quel sous cette clé dans `agent.created` et `membership.created` ;
 absent, la clé n'y figure pas.
 Une invitation remise laisse `agent.invited` sur l'agent, écrit par le job après l'envoi : mêmes
-métadonnées que `agent.created`, sans le rôle, les habilitations, `send_invitation` ni `source_info`. Le `send_invitation`
+métadonnées que `agent.created`, `declared_actor` compris, sans le rôle, les habilitations, `send_invitation` ni `source_info`. Le `send_invitation`
 de `agent.created` dit la demande, pas l'envoi : une invitation demandée sans `agent.invited` n'a pas été remise.
 L'identifiant de la requête est celui que le client envoie dans `X-Request-Id` (255 caractères au plus,
 lettres, chiffres, `-`, `_` et `@`), à défaut un UUID généré par le serveur : il sert à recouper les
@@ -209,7 +262,7 @@ journaux, pas à prouver l'origine d'un appel.
 
 ### Représentation d'un agent
 
-Même corps pour un élément de la liste et la consultation d'un agent.
+Même corps pour un élément de la liste, la consultation et la réponse à la modification d'un agent.
 
 ```json
 {
@@ -324,27 +377,313 @@ GET /api/internal/v1/agents/:id    # droit internal:agents:read
 qui n'est pas un identifiant. Rien n'est demandé au référentiel : une lecture n'échoue pas parce que
 hub-api est indisponible.
 
+### Modifier un agent
+
+```http
+PATCH /api/internal/v1/agents/:id  # droit internal:agents:update
+X-Actor-Id: admin-national-42      # obligatoire
+```
+
+Un seul appel porte la fiche de l'agent : son identité (adresse, civilité) et, facultativement, ses
+rattachements (ajout, modification, retrait). Le format est celui des attributs imbriqués de Rails
+(`fields_for`, `_destroy`).
+
+```json
+{"agent": {
+  "email": "alice.dupont@ville.fr",
+  "civility": "ms",
+  "memberships": [
+    {"id": "0199…", "data_stream_codes": ["CERTDC", "DECES"]},
+    {"id": "0199…", "_destroy": true},
+    {"siret": "13002526500013", "insee_code": "75101", "role": "local_administrator",
+     "data_stream_codes": [], "all_data_streams": true}
+  ]
+}}
+```
+
+**Mise à jour partielle** : une clé absente ne change rien, au niveau de l'agent comme de chaque
+élément. admin-portal peut n'envoyer que ce qui change, ou renvoyer toute la fiche affichée : une valeur
+inchangée ne produit ni modification ni trace.
+
+| Champ de l'agent | Règle |
+|------------------|-------|
+| `email` | comme à l'enregistrement : espaces en bord retirés, mis en minuscules, au format d'une adresse, 254 caractères au plus ; ne peut pas être vidé ni valoir `null`. Une adresse déjà portée par un autre agent est refusée (409) |
+| `civility` | `mr` ou `ms` ; `null` ou `""` l'efface |
+| `memberships` | facultatif : la liste des rattachements à créer, modifier ou retirer (voir ci-dessous). 50 éléments au plus. Un rattachement **non cité** est inchangé |
+
+- `first_name`, `last_name` et toute autre clé de l'agent sont ignorés, sans erreur : ProConnect
+  réécrit le prénom et le nom à chaque connexion, et avant la première une faute se corrige d'elle-même.
+- Une valeur qui n'est pas du bon type (chaîne pour `email` et `civility`, liste pour `memberships`) est
+  refusée (422) sur son champ, jamais écartée en silence.
+- **Enveloppe** : 400 `missing_agent` seulement quand `agent` est absent ou n'est pas un objet JSON
+  (`null`, une chaîne, une liste). Un objet vide, ou qui ne porte que des clés ignorées, est une demande
+  valable : 200, l'état enregistré, rien n'est écrit. L'enveloppe est lue dans le corps JSON seul :
+  passée dans l'URL ou un formulaire, elle est absente.
+- **Aucun changement effectif** (mêmes valeurs après normalisation, par exemple la même adresse
+  dans une autre casse, ou un élément qui répète l'état du rattachement) : 200, rien n'est écrit, aucune
+  trace.
+
+#### Les éléments de `memberships`
+
+Chaque élément est un objet. Sa forme dit ce qu'il demande :
+
+| Élément | Sens | Clés lues |
+|---------|------|-----------|
+| avec `id` | **modification** partielle du rattachement de cet agent | `role`, `data_stream_codes`, `all_data_streams`, `job_title`, `phone_number`, `mobile_phone_number`, et `siret` / `insee_code` à l'identique seulement |
+| avec `id` et `_destroy: true` | **retrait** du rattachement | `id` et `_destroy` ; toute autre clé est ignorée |
+| sans `id` | **création** d'un rattachement | `siret`, `insee_code`, `role`, `data_stream_codes` (obligatoires), `all_data_streams`, `job_title`, `phone_number`, `mobile_phone_number` |
+
+- `id` est celui du rattachement, tel que la représentation de l'agent le rend (chaîne, comparée
+  exactement). `_destroy` est le booléen JSON `true` ou `false` ; `false` ou absent, l'élément n'est pas un
+  retrait ; toute autre valeur est refusée.
+- **Création** : les règles de l'enregistrement s'appliquent à chaque champ (14 chiffres pour le SIRET,
+  `role` `member` ou `local_administrator`, fonction, téléphones E.164, codes de flux). `role`, `siret`,
+  `insee_code` et `data_stream_codes` sont obligatoires ; `data_stream_codes` doit être fourni même vide.
+- **Modification** : `role` ne peut pas être vidé ; `job_title`, `phone_number` et `mobile_phone_number`
+  s'effacent par `null` ou `""` ; `data_stream_codes` **remplace** la liste (absent, il garde la liste
+  actuelle). Seul l'écart s'écrit : une habilitation conservée garde sa ligne.
+- **L'organisation ne se modifie pas.** `siret` et `insee_code` sont admis sur un élément avec `id` s'ils
+  sont égaux à ceux du rattachement, pour qu'un formulaire qui renvoie toute la fiche passe. Différents,
+  ils sont refusés (422, `ne se modifie pas : retirez le rattachement par _destroy et ajoutez-en un
+  nouveau dans la même liste`). Pour changer de SIRET, un même appel retire le rattachement
+  (`_destroy`) et en crée un autre : le retrait libère l'organisation, et l'ordre des éléments n'y change
+  rien.
+
+#### Règles jugées sur l'état final
+
+La demande est appliquée à l'état enregistré (les rattachements retirés en moins, les créations en
+plus), puis jugée sur ce résultat, et non élément par élément : il n'y a pas d'état intermédiaire, comme
+un agent rattaché aux deux SIRET pendant un changement d'organisation.
+
+- **au moins un rattachement** : retirer le dernier est refusé. Pour qu'une personne n'ait plus aucun
+  accès, on supprime l'agent (voir « Supprimer un agent »), puis on le réenregistre si besoin ;
+- **une seule fois la même organisation**, et **un seul rattachement par SIRET** (comme à
+  l'enregistrement) ;
+- **aucun `id` cité deux fois**, ni étranger à l'agent : l'`id` d'un rattachement d'un autre agent
+  reçoit le même refus qu'un `id` inconnu (`ne désigne aucun rattachement de cet agent`), qui ne révèle
+  rien de l'autre agent ;
+- **au moins un code de flux pour un membre**, même quand seuls la fonction ou les téléphones sont
+  envoyés ;
+- **« tous les flux » confirmé** (ci-dessous).
+
+**Accès à tous les flux, confirmé** : pour un administrateur local, `data_stream_codes: []` vaut
+l'accès à **tous** les flux de son organisation. Décocher le dernier flux d'un administrateur restreint
+lui ouvrirait donc tout. Quand l'état final d'un rattachement est « administrateur local avec une liste
+vide » et que l'état actuel ne l'est pas déjà, l'élément doit porter `"all_data_streams": true`, sinon
+422 sur `data_stream_codes`. C'est le cas d'un administrateur restreint vidé, d'un membre promu avec `[]`,
+d'un membre sans code promu sans `data_stream_codes`, et **d'une création**. Un rattachement déjà dans cet
+état n'a rien à confirmer, et `true` y est accepté (un rejeu répond 200 sans rien écrire). `true` est
+refusé (422 sur `all_data_streams`) quand l'état final n'est pas celui-là (membre, ou liste non vide).
+Seul le booléen JSON `true` confirme ; `false` vaut absence ; toute autre valeur est refusée. Le drapeau
+n'est ni dans la réponse ni dans les traces. Un membre promu administrateur local sans
+`data_stream_codes` garde ses codes, qui bornent son accès. L'enregistrement (`POST /agents`) n'est pas
+concerné : `[]` y reste l'expression explicite de « tous les flux ».
+
+Un administrateur local est soumis au second facteur dès sa requête suivante sur le portail.
+
+#### Vérifications auprès des référentiels
+
+Le réseau passe avant toute écriture, et une demande refusée n'écrit rien.
+
+- **Organisation de chaque création**, auprès du référentiel V1 (organisation de type SI), comme à
+  l'enregistrement : `siret` et `insee_code` doivent la désigner. Une organisation que l'agent a déjà est
+  refusée sans interroger le référentiel. Un rattachement qu'on modifie n'est pas revérifié : son
+  organisation ne change pas.
+- **Codes de flux**, auprès de hub-api, **ajoutés seulement** : tous les codes d'une création, les codes
+  nouveaux d'une modification. Un code déjà accordé n'est pas revérifié, pour qu'un code disparu du
+  référentiel ne bloque pas la correction d'un autre champ. Un même code cité par plusieurs éléments
+  n'est demandé qu'une fois. Les codes d'un élément dont la liste est mal formée ne sont pas vérifiés : le
+  motif de la liste suffit.
+- Le **référentiel indisponible** donne 503, **réessayable**, seulement quand la demande n'a aucun autre
+  motif, ni sur l'agent, ni sur un élément.
+
+#### Écriture
+
+Une seule transaction : l'agent est verrouillé, puis ses rattachements (le même ordre que tous les
+écrivains, `Register` compris), et la demande est **jugée à nouveau** contre l'état verrouillé. Si un
+appel simultané l'a rendue fausse (rattachement retiré, code accordé, organisation déjà rattachée), la
+réponse est une 422 comme les autres, sans rien écrire. On écrit dans l'ordre : identité, retraits,
+modifications, créations. Un retrait supprime aussi les habilitations et les sessions ouvertes du
+rattachement : l'accès tombe à la requête suivante de l'agent, sans effet sur ses autres rattachements.
+L'organisation, elle, reste.
+
+Il n'y a pas de contrôle de version (`ETag`, `If-Match`) : une demande ne touche que ce qu'elle cite, si
+bien qu'un admin n'efface pas le rattachement qu'un collègue vient d'ajouter. Deux demandes simultanées
+sur le même champ du même rattachement : la dernière l'emporte, et les traces gardent l'avant et l'après.
+
+#### Changement d'adresse
+
+L'adresse est ce que la connexion ProConnect retrouve : l'agent devra se connecter avec la nouvelle (la
+connexion avec l'ancienne est refusée) ; `has_signed_in` reste vrai. L'API ne touche pas aux sessions :
+dès la requête suivante de l'agent, le portail ferme toute session dont l'adresse n'est plus la sienne, y
+compris une session ouverte avec l'ancienne adresse par une connexion en cours au moment du changement.
+Aucune invitation n'est envoyée. Le 409 vaut aussi quand un appel simultané prend l'adresse entre le
+contrôle et l'écriture.
+
+**Piège de support** : une adresse changée par erreur se corrige sur **cette** fiche, par un nouvel
+appel : c'est elle qui porte les rattachements. Si la personne s'est déjà connectée (`has_signed_in`
+vrai), enregistrer une nouvelle fiche pour l'ancienne adresse ne lui rend pas l'accès : la fiche
+corrigée par erreur garde son identifiant ProConnect, que la connexion cherche en premier, et l'adresse de
+cette fiche ne correspond plus ; la personne est refusée à la connexion tant que cette fiche existe.
+
+#### Réponses
+
+**200** : la représentation de l'agent, l'état enregistré, comme `GET /agents/:id`.
+
+| Statut | Quand | Corps |
+|--------|-------|-------|
+| 400 | en-tête `X-Actor-Id` absent, vide ou blanc | `{"error": "missing_actor", "message": "…"}` |
+| 400 | en-tête `X-Actor-Id` hors format | `{"error": "invalid_actor", "message": "…"}` |
+| 400 | corps illisible (JSON mal formé) | `{"error": "bad_request", "message": "…"}` |
+| 400 | enveloppe `agent` absente ou qui n'est pas un objet | `{"error": "missing_agent", "message": "…"}` |
+| 404 | agent inconnu | `{"error": "not_found", "message": "…"}` |
+| 409 | adresse déjà portée par un autre agent | `{"email": ["désigne déjà un autre agent"]}` |
+| 422 | champ ou élément invalide, règle de l'état final, organisation ou code de flux inconnu du référentiel | motifs, voir ci-dessous |
+| 503 | référentiel V1 ou hub-api injoignable : réessayable | `{"error": "service_unavailable", "message": "…"}` |
+
+Le statut est celui du motif le plus fort : le 409 l'emporte sur le 422, et le 503 n'est rendu que sans
+aucun autre motif. Un refus n'écrit rien, ni modification, ni trace, y compris pour les éléments valides
+de la même demande.
+
+#### Forme des erreurs 422
+
+Les motifs reprennent l'imbrication de la demande, sans l'enveloppe `agent`, et **tous** les motifs sont
+rendus à la fois :
+
+```json
+{
+  "email": ["n'est pas valide"],
+  "memberships": {
+    "base": ["doit contenir au moins un rattachement"],
+    "1": {"base": ["doit être un objet"]},
+    "2": {"id": ["ne désigne aucun rattachement de cet agent"]}
+  }
+}
+```
+
+- **Un élément est désigné par sa position** dans la requête, à partir de 0, en clé chaîne (`"2"`) : c'est
+  le seul repère qui existe aussi pour une création, sans `id`, et il correspond à l'index des lignes d'un
+  formulaire Rails. Seuls les éléments en erreur apparaissent ; chacun porte ses motifs sur ses champs.
+- **Les motifs de la liste vont sous `base`**, la convention Rails : `memberships` qui n'est pas une liste
+  (`doit être une liste de rattachements`), plus de 50 éléments (`ne peut pas compter plus de 50
+  rattachements`), plus de 100 codes de flux distincts à vérifier sur l'ensemble de la liste (`ne peut pas
+  demander la vérification de plus de 100 codes de flux distincts` : aucun appel n'est alors fait à
+  hub-api), état final sans rattachement (`doit contenir au moins un rattachement`). Un élément qui
+  n'est pas un objet a son motif sous son propre `base` (`doit être un objet`).
+- **Quand un élément en contredit un autre**, le motif va sur le second, pour désigner la ligne à
+  corriger : un `id` déjà cité plus haut (`id` : `désigne un rattachement déjà cité plus haut dans la
+  liste`), une organisation déjà présente ou créée plus haut (`siret` : `déjà présent dans la liste`),
+  un même SIRET sous un autre code guichet (`insee_code` : `diffère de celui d'un autre rattachement de
+  la liste au même SIRET`). Le motif `déjà présent dans la liste` vaut aussi quand l'organisation est
+  celle d'un rattachement de l'agent que la demande ne cite pas : la liste est jugée sur l'état final.
+- Autres motifs d'un élément : `id` qui n'est pas une chaîne (`doit être l'identifiant d'un
+  rattachement, en chaîne de caractères`) ou inconnu ; `_destroy` qui n'est pas un booléen, ou employé
+  sans `id` (`ne s'emploie qu'avec l'id d'un rattachement à retirer`) ; `siret`, `insee_code`, `role` ou
+  `data_stream_codes` absents sur une création (`doit être rempli(e)`) ; organisation inconnue du
+  référentiel (`siret` : `ne désigne, avec ce code INSEE, aucune organisation du référentiel`) ;
+  `siret` ou `insee_code` modifié ; code de flux inconnu de hub-api (`data_stream_codes` :
+  `contient un code de flux inconnu du référentiel : « INCONNU »`, un motif par code) ; liste de codes
+  mal formée ou vide pour un membre ; accès à tous les flux non confirmé (`donnerait accès à tous les
+  flux de l'organisation : envoyez all_data_streams à true pour le confirmer`) ; drapeau `all_data_streams`
+  invalide ou hors de son emploi. Les règles des champs sont celles de l'enregistrement.
+- Un élément correct ne figure pas dans la réponse, même quand un autre bloque la demande.
+
+#### Traces
+
+Une trace par objet effectivement écrit, toutes dans la transaction, et toutes sous le même
+`request_id` et le même `declared_actor` (voir « Traces des modifications ») :
+
+- `agent.updated` quand l'adresse ou la civilité change ;
+- `membership.updated` pour chaque rattachement modifié ;
+- `membership.deleted` pour chaque rattachement retiré ;
+- `membership.created` pour chaque rattachement créé.
+
+### Supprimer un agent
+
+```http
+DELETE /api/internal/v1/agents/:id  # droit internal:agents:destroy
+X-Actor-Id: admin-national-42       # obligatoire
+```
+
+**204**, sans corps. L'agent, ses rattachements, leurs habilitations et leurs sessions ouvertes sont
+supprimés : l'accès tombe à la requête suivante, et plus aucune connexion n'est possible. Les
+organisations restent, d'autres agents s'y rattachent. Rien n'est demandé ni changé chez hub-api. Les
+traces antérieures de l'agent sont conservées. Un agent supprimé peut être enregistré de nouveau par
+`POST /agents` : c'est un nouvel agent, avec un nouvel `id`.
+
+Erreurs : 400 `missing_actor` ou `invalid_actor` pour un en-tête `X-Actor-Id` absent ou hors format
+(voir « Imputation des écritures ») ; 404 pour un agent inconnu, 401, 403 (le droit `update` ne suffit
+pas) ; voir « Ordre des contrôles ». Un refus n'écrit rien.
+
 ### Ordre des contrôles
 
-Les trois opérations sur les agents suivent le même ordre, et le premier contrôle qui refuse donne la
+Les cinq opérations sur les agents suivent le même ordre, et le premier contrôle qui refuse donne la
 réponse :
 
 | Ordre | Contrôle | Refus |
 |-------|----------|-------|
 | 1 | jeton | 401 |
-| 2 | droit du client | 403, même sur une ressource inconnue, même si le corps est illisible |
-| 3 | corps lisible | 400 `bad_request`, même sur une ressource inconnue |
-| 4 | ressource désignée par l'URL (agent) | 404 |
-| 5 | enveloppe présente (`agent`) | 400 `missing_agent` |
-| 6 | motifs de la demande : champs, paramètres, référentiel, conflits | 409, sinon 422, tous les motifs à la fois |
-| 7 | référentiel joignable | 503, seulement sans aucun motif |
+| 2 | droit du client | 403, même sur une ressource inconnue, même si le corps est illisible ou l'en-tête d'acteur absent |
+| 3 | en-tête `X-Actor-Id` | 400 `missing_actor` ou `invalid_actor`, même sur une ressource inconnue, même si le corps est illisible |
+| 4 | corps lisible | 400 `bad_request`, même sur une ressource inconnue |
+| 5 | ressource désignée par l'URL (l'agent) | 404 |
+| 6 | enveloppe `agent` présente | 400 `missing_agent` |
+| 7 | motifs de la demande : champs, éléments de `memberships`, règles de l'état final, paramètres, référentiel, conflits | 409, sinon 422, tous les motifs à la fois |
+| 8 | référentiel joignable | 503, seulement sans aucun motif |
 
-Les étapes 4 et 5 ne concernent que les opérations qui les portent (l'enregistrement n'a pas de
-ressource à retrouver, une lecture n'a pas d'enveloppe). Des paramètres d'URL mal formés sont refusés
+Les étapes 3, 5 et 6 ne concernent que les opérations qui les portent (une lecture n'a pas d'en-tête
+d'acteur, l'enregistrement ne refuse que celui qui est mal formé et n'a pas de ressource à retrouver,
+une lecture n'a pas d'enveloppe). Des paramètres d'URL mal formés sont refusés
 (400) avant tout contrôle, jeton compris. Les erreurs sans champ ont la forme commune à l'API,
 `{"error": "<code>", "message": "…"}` ; celles qui portent sur un champ, `{"<champ>": ["<motif>"]}`.
 L'espace interne est fermé par défaut : une action qui n'aurait pas vérifié le droit du client
 échoue au lieu de répondre.
+
+### Traces des modifications
+
+Chaque écriture effective laisse sa trace dans la même transaction : sans elle, rien n'est écrit.
+Aucune trace pour un refus ni pour un appel sans effet. Une modification d'agent laisse une trace par
+objet écrit (agent, puis chaque rattachement retiré, modifié ou créé), toutes sous le même `request_id`,
+qui les relie entre elles. Les métadonnées reprennent celles de
+l'enregistrement (`api_client`, `api_client_uid`, `request_id`), l'acteur déclaré (`declared_actor`,
+toujours présent ici puisque l'en-tête est obligatoire) et de quoi lire la trace seule, après la
+suppression de l'agent : son adresse, et pour un rattachement `siret` et `insee_code`. `declared_actor`
+dit qui le client affirme avoir agi ; `request_id` relie la trace à la requête dans les journaux
+d'admin-portal (voir « Imputation des écritures »).
+
+| Type | Sujet | Quand | Métadonnées en plus |
+|------|-------|-------|---------------------|
+| `agent.updated` | l'agent | adresse ou civilité effectivement modifiée | `changes` ; `email` est la nouvelle adresse |
+| `membership.created` | le rattachement | rattachement créé par la modification d'un agent | `siret`, `insee_code`, `role`, `data_stream_codes` (dans l'ordre reçu, normalisés) ; ni nom, ni téléphone, ni `source_info` |
+| `membership.updated` | le rattachement | rattachement effectivement modifié | `changes`, `siret`, `insee_code` |
+| `membership.deleted` | le rattachement | retrait | `siret`, `insee_code`, `role`, `data_stream_codes` (triés) au moment du retrait |
+| `agent.deleted` | l'agent | suppression | `memberships` : un élément par rattachement supprimé (`siret`, `insee_code`, `role`, `data_stream_codes` triés), classés par SIRET puis code guichet |
+
+`changes` donne, pour chaque champ **effectivement modifié**, `{"champ": [avant, après]}`, données
+personnelles comprises (adresse, civilité, fonction, téléphones). Les habilitations y figurent sous
+`data_stream_codes`, en deux listes triées. Les champs reçus sans changement n'y sont pas, ni le drapeau
+`all_data_streams`. L'`email` d'une trace de rattachement est celui de l'agent **après** l'écriture
+de son identité dans le même appel.
+
+```json
+{
+  "api_client": "admin-portal",
+  "api_client_uid": "…",
+  "request_id": "…",
+  "declared_actor": "admin-national-42",
+  "email": "alice.martin@ville.fr",
+  "siret": "21750056000016",
+  "insee_code": "75056",
+  "changes": {
+    "role": ["member", "local_administrator"],
+    "data_stream_codes": [["CERTDC"], []]
+  }
+}
+```
+
+Les traces de création restent telles quelles, sans nom ni téléphone : une valeur qu'aucune trace de
+modification ne mentionne vient de la création. Le prénom et le nom, que ProConnect réécrit à chaque
+connexion sans laisser de trace, ne permettent pas de reconstituer l'historique du nom.
 
 ## Endpoints (Rails Scaffold Style)
 
