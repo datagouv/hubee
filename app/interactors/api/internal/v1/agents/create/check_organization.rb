@@ -5,6 +5,9 @@ module API
     module V1
       module Agents
         class Create
+          # Même appel qu'Update::EnsureOrganizationsExist, mais pas la même intention, donc pas d'étape
+          # partagée : celle-ci résout l'organisation, dont le nom sert à l'invitation ; celle-là vérifie
+          # seulement que chaque organisation créée existe, et jette la réponse.
           class CheckOrganization
             include Interactor
 
