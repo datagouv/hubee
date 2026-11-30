@@ -8,7 +8,6 @@ module API
         include ActiveModel::Model
         include ActiveModel::Attributes
         include ActiveModel::Attributes::Normalization
-        include MembershipRules
 
         MEMBERSHIP_ATTRIBUTES = %i[siret insee_code role job_title phone_number mobile_phone_number data_stream_codes].freeze
 
@@ -32,7 +31,7 @@ module API
         # Une chaîne vide vaut absence : un appelant peut relayer ainsi un champ non renseigné.
         normalizes :civility, with: ->(civility) { civility.presence }
         normalizes :phone_number, :mobile_phone_number, with: ->(number) { Membership.normalize_value_for(:phone_number, number) }
-        normalizes :data_stream_codes, with: ->(codes) { MembershipRules.normalize_data_stream_codes(codes) }
+        normalizes :data_stream_codes, with: ->(codes) { MembershipRulesValidator.normalize_data_stream_codes(codes) }
 
         validates :email, presence: true, format: {with: URI::MailTo::EMAIL_REGEXP, allow_blank: true}
         validates :first_name, :last_name, :siret, :insee_code, presence: true
@@ -40,7 +39,7 @@ module API
         validate :send_invitation_boolean
         validate :source_info_well_formed
         validate :data_stream_codes_present
-        validate :membership_rules_respected
+        validates_with MembershipRulesValidator
 
         # Le nom que le référentiel donne à l'organisation, posé par sa vérification (Shared::CheckOrganizations).
         attr_accessor :organization_name
@@ -77,6 +76,8 @@ module API
 
         def data_stream_codes_to_verify = data_stream_codes
 
+        def data_stream_codes_given? = @data_stream_codes_given
+
         # Les motifs reprennent l'imbrication du payload, enveloppe `agent` en moins.
         def error_details
           details = errors.to_hash
@@ -106,8 +107,6 @@ module API
           else false
           end
         end
-
-        def data_stream_codes_given? = @data_stream_codes_given
 
         # Toujours exigée à l'enregistrement : la croire vide donnerait tous les flux à un administrateur local.
         def data_stream_codes_present
