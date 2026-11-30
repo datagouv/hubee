@@ -11,8 +11,9 @@ RSpec.describe API::Internal::V1::Agents::Create::EnqueueInvitation do
     let(:api_client) { create(:oauth_application, name: "systeme-interne") }
 
     def enqueue(send_invitation:, agent_created:, organization_name: "Mairie de Paris")
-      form = build(:api_internal_v1_agent_form, send_invitation:, siret: "21750056000016", insee_code: "75056")
-      described_class.call(form:, membership:, agent_created:, organization_name:, api_client:, request_id: "req-42")
+      form = build(:api_internal_v1_agent_create_form, send_invitation:, siret: "21750056000016", insee_code: "75056")
+      form.organization_name = organization_name
+      described_class.call(form:, membership:, agent_created:, api_client:, request_id: "req-42")
     end
 
     it "enqueues the invitation of an agent created by a call that asked for it" do

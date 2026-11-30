@@ -1,6 +1,6 @@
 # Hubee V2 - API REST
 
-**Version**: 1.2.0 | **Base URL**: `/api`, suivi de l'espace et de sa version (`/api/internal/v1`) :
+**Version**: 1.3.0 | **Base URL**: `/api`, suivi de l'espace et de sa version (`/api/internal/v1`) :
 voir « Versionnage ». `/api/v1` est l'ébauche gelée décrite plus bas.
 
 ## Philosophie
@@ -79,6 +79,7 @@ passent pas par le jeton : ils sont lus à chaque appel, et un client sans le dr
 |-------|------------|
 | `internal:agents:create` | enregistrer un agent |
 | `internal:agents:read` | lister et rechercher les agents, consulter un agent |
+| `internal:agents:update` | modifier un agent : adresse, civilité, rattachements |
 
 ### Enregistrer un agent
 
@@ -88,8 +89,9 @@ POST /api/internal/v1/agents        # droit internal:agents:create
 
 Crée l'agent s'il est inconnu, le rattache s'il est déjà connu (même adresse) pour une autre
 organisation. Son identité n'est alors pas modifiée : c'est ProConnect qui la rafraîchit à la
-connexion. C'est aussi la seule voie pour **ajouter un rattachement** à un agent connu :
-`first_name` et `last_name` restent exigés, puis ignorés (reprendre ceux de l'agent). L'organisation
+connexion. Rattacher ainsi un agent connu par sa seule adresse reste possible (hub-api ne connaît pas
+son `id`) : `first_name` et `last_name` restent exigés, puis ignorés (reprendre ceux de l'agent).
+Connaissant l'agent, admin-portal ajoute un rattachement par « Modifier un agent ». L'organisation
 est vérifiée au référentiel V1 (organisation de type SI) à chaque appel, même connue de la V2, puis
 prise en compte si elle est nouvelle. Un seul rattachement par appel : un agent de deux organisations
 donne deux appels.
@@ -194,6 +196,7 @@ des contrôles »).
 | 422 | organisation inconnue du référentiel V1 | motif sur `membership.siret` |
 | 422 | code de flux inconnu de hub-api | un motif par code inconnu sur `membership.data_stream_codes`, qui le cite |
 | 503 | référentiel V1 (hub-api) injoignable ou incohérent, pour l'organisation comme pour un code de flux : réessayable, sans en-tête `Retry-After` | `{"error": "service_unavailable", "message": "…"}` |
+| 500 | agent existant dont l'adresse change, ou qui est supprimé, au même instant : rien n'est écrit, rejouable (l'agent est alors créé) | `{"error": "internal_server_error", "message": "…"}` |
 
 Chaque écriture laisse sa trace (`agent.created` si l'agent est créé, `membership.created`) : le
 client appelant (nom et uid), la requête, l'adresse, l'organisation, le rôle et les habilitations ;
@@ -324,15 +327,120 @@ GET /api/internal/v1/agents/:id    # droit internal:agents:read
 qui n'est pas un identifiant. Rien n'est demandé au référentiel : une lecture n'échoue pas parce que
 hub-api est indisponible.
 
+### Modifier un agent
+
+```http
+PATCH /api/internal/v1/agents/:id    # droit internal:agents:update, en-tête X-Actor-Id obligatoire
+```
+
+Corrige l'adresse et la civilité de l'agent, et ses rattachements : ajout, modification, retrait. Un
+seul appel porte toute la fiche ou seulement ce qui change : la demande est jugée sur l'**état final**,
+en une transaction. Changer d'organisation sous le même SIRET (un retrait et une création dans le même
+appel) ne passe donc par aucun état intermédiaire. `PUT` n'existe pas (404).
+
+```json
+{
+  "agent": {
+    "email": "alice.martin@ville.fr",
+    "memberships": [
+      {"id": "0199…", "data_stream_codes": ["CERTDC", "DECES"]},
+      {"id": "0199…", "_destroy": true},
+      {"siret": "21750056000016", "insee_code": "75101", "role": "local_administrator",
+       "data_stream_codes": [], "all_data_streams": true}
+    ]
+  }
+}
+```
+
+**Mise à jour partielle**, sur le modèle des attributs imbriqués de Rails (`fields_for`, `_destroy`) :
+
+- une clé absente ne change rien ; `null` ou `""` efface un champ facultatif (`civility`, `job_title`,
+  les téléphones) ;
+- `first_name` et `last_name` sont ignorés : ProConnect les réécrit à chaque connexion ;
+- un rattachement que la liste ne cite pas est inchangé ; un retrait est toujours explicite ;
+- **avec `id`** : modification partielle de `role`, `data_stream_codes`, `job_title`, `phone_number`,
+  `mobile_phone_number`. `siret` et `insee_code` sont admis s'ils sont ceux du rattachement, refusés
+  sinon : l'organisation ne se modifie pas, on retire le rattachement et on en crée un autre ;
+- **avec `id` et `"_destroy": true`** : retrait. Les habilitations et les sessions ouvertes sur ce
+  rattachement disparaissent avec lui ;
+- **sans `id`** : création. `siret`, `insee_code`, `role` et `data_stream_codes` sont obligatoires,
+  comme à l'enregistrement ; l'organisation est vérifiée au référentiel V1 ;
+- `data_stream_codes` remplace la liste entière. Seuls les codes ajoutés sont vérifiés auprès de hub-api ;
+- `"all_data_streams": true` est exigé quand un rattachement devient « administrateur local avec
+  `[]` », c'est-à-dire accès à tous les flux, sans l'être déjà ; il est refusé sur tout autre état final ;
+- les valeurs sont lues telles quelles : une valeur du mauvais type (`"role": 1`, `"_destroy": "true"`)
+  est refusée, jamais convertie.
+
+Règles de l'agent, sur l'état final : au moins un rattachement (retirer le dernier est refusé : pour
+retirer tout accès, supprimer l'agent), au plus un rattachement par SIRET, un même `id` cité une
+seule fois, et seulement les `id` des rattachements de cet agent. Au plus 100 éléments par liste.
+
+Une valeur renvoyée à l'identique ne produit ni modification ni trace : admin-portal peut renvoyer
+toute la fiche affichée. Un appel sans effet répond 200, comme les autres.
+
+**200** : la représentation complète de l'agent, comme `GET /agents/:id`.
+
+Les motifs d'une 422 reprennent l'imbrication de la requête. Un élément de `memberships` est désigné
+par sa **position** dans la requête (`"0"`, `"1"`…), seul repère d'un rattachement à créer : c'est
+l'index des lignes d'un formulaire Rails. Seuls les éléments en erreur figurent. Les motifs de la liste
+entière vont sous `base` ; quand deux éléments se contredisent (même SIRET, même `id`), le motif va à
+celui cité le plus bas, la ligne à corriger.
+
+```json
+{
+  "email": ["n'est pas valide"],
+  "memberships": {
+    "base": ["doit compter au moins un rattachement : pour retirer tout accès, supprimez l'agent"],
+    "2": {"siret": ["ne désigne, avec ce code INSEE, aucune organisation du référentiel"]},
+    "3": {"siret": ["désigne un SIRET auquel l'agent est déjà rattaché"]}
+  }
+}
+```
+
+| Statut | Quand | Corps |
+|--------|-------|-------|
+| 400 | corps illisible (JSON mal formé) | `{"error": "bad_request", "message": "…"}` |
+| 400 | en-tête `X-Actor-Id` absent ou invalide | `{"error": "invalid_actor", "message": "…"}` |
+| 400 | enveloppe `agent` absente | `{"error": "missing_agent", "message": "…"}` |
+| 401 | jeton absent, inconnu, expiré ou révoqué | `{"error": "invalid_token", "message": "…"}` |
+| 403 | client sans le droit `internal:agents:update`, dont hub-api | `{"error": "forbidden", "message": "…"}` |
+| 404 | agent inconnu | `{"error": "not_found", "message": "…"}` |
+| 409 | adresse déjà portée par un autre agent | motif sur `email` |
+| 422 | champ manquant ou invalide, règle de l'agent enfreinte, organisation inconnue du référentiel V1, code de flux inconnu de hub-api | motifs imbriqués, ci-dessus |
+| 503 | référentiel V1 (hub-api) injoignable, seulement sans aucun autre motif | `{"error": "service_unavailable", "message": "…"}` |
+
+Un refus n'écrit rien. Pas de contrôle de version (`ETag`) : une modification ne touche que ce
+qu'elle cite, et deux modifications simultanées du même champ laissent la dernière, les traces
+gardant l'avant et l'après de chacune.
+
+**`X-Actor-Id`** : qui, chez le client, demande l'opération (1 à 255 caractères visibles, sans
+espace). Un identifiant de personne pour admin-portal ; pour un traitement sans personne derrière,
+une forme `<origine>:<identifiant>` (`datapass:<demande>`, `import:<lot>`, `job:<nom>`). Il est
+recopié tel quel dans les traces, sans être vérifié : il dit qui le client déclare, pas qui s'est
+authentifié.
+
+**Effets sur le portail.** Un retrait ferme aussitôt les sessions ouvertes sous ce rattachement. Un
+agent passé administrateur local se voit demander le second facteur dès sa requête suivante. Un agent
+dont l'adresse change voit sa session fermée à sa requête suivante, et doit se reconnecter avec la
+nouvelle adresse : l'ancienne est refusée.
+
+Chaque objet modifié laisse sa trace : `agent.updated`, `membership.created`, `membership.updated`,
+`membership.deleted`. Chacune porte le client appelant (nom et uid), la requête (`request_id`, commun
+aux traces d'un même appel), `declared_actor`, l'adresse finale de l'agent, l'organisation (`siret`,
+`insee_code`) pour un rattachement, puis `before` et `after` : les seuls champs changés pour une
+modification, l'état complet pour une création (`before` à `null`) ou un retrait (`after` à `null`).
+Elles restent lisibles après la suppression de l'agent, et sont conservées un an.
+
 ### Ordre des contrôles
 
-Les trois opérations sur les agents suivent le même ordre, et le premier contrôle qui refuse donne la
+Les quatre opérations sur les agents suivent le même ordre, et le premier contrôle qui refuse donne la
 réponse :
 
 | Ordre | Contrôle | Refus |
 |-------|----------|-------|
 | 1 | jeton | 401 |
 | 2 | droit du client | 403, même sur une ressource inconnue, même si le corps est illisible |
+| 2 bis | en-tête `X-Actor-Id` (modification seulement) | 400 `invalid_actor` |
 | 3 | corps lisible | 400 `bad_request`, même sur une ressource inconnue |
 | 4 | ressource désignée par l'URL (agent) | 404 |
 | 5 | enveloppe présente (`agent`) | 400 `missing_agent` |

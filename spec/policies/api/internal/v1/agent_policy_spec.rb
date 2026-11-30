@@ -36,7 +36,8 @@ RSpec.describe API::Internal::V1::AgentPolicy do
 
   [
     [:index?, "internal:agents:read"],
-    [:show?, "internal:agents:read"]
+    [:show?, "internal:agents:read"],
+    [:update?, "internal:agents:update"]
   ].each do |action, right|
     describe "##{action}" do
       let(:client) { create(:oauth_application) }

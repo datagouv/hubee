@@ -1,0 +1,280 @@
+# frozen_string_literal: true
+
+require "rails_helper"
+
+# Le décor (habilitated_agent, attach_agent) vient de spec/support/agent_update_helpers.rb : par défaut, un membre
+# habilité sur un flux, à Paris.
+RSpec.describe "PATCH /api/internal/v1/agents/:id", type: :request do
+  let(:admin_portal) { create(:oauth_application, :admin_portal, name: "admin-portal") }
+  let(:json) { JSON.parse(response.body) }
+
+  def modify(agent_id, body, application: admin_portal, actor: "admin:42")
+    headers = bearer(application)
+    headers["X-Actor-Id"] = actor if actor
+    patch "/api/internal/v1/agents/#{agent_id}", params: body, headers:, as: :json
+  end
+
+  # Ce que la représentation de `GET /agents/:id` répond pour cet agent.
+  def representation(agent)
+    get "/api/internal/v1/agents/#{agent.id}", headers: bearer(admin_portal)
+    JSON.parse(response.body)
+  end
+
+  # Tout ce qu'un refus ne doit pas écrire.
+  def written
+    [Agent.pluck(:email, :civility), OrganizationLink.count, Membership.pluck(:role, :job_title),
+      DataStreamAccess.pluck(:data_stream_code), Event.count]
+  end
+
+  def creation(siret: "21130055300016", insee_code: "13055", codes: ["CERTDC"])
+    {siret:, insee_code:, role: "member", data_stream_codes: codes}
+  end
+
+  it "corrects the address and the civility, answering the full representation" do
+    agent = habilitated_agent
+
+    modify(agent.id, {agent: {email: "a.martin@ville.fr", civility: "ms"}})
+
+    expect(response).to have_http_status(:ok)
+    expect(json).to include("email" => "a.martin@ville.fr", "civility" => "ms")
+    expect(json).to eq(representation(agent))
+  end
+
+  it "changes the role and the habilitations of a membership" do
+    agent = habilitated_agent
+    membership = agent.memberships.sole
+    stub_hub_api_v2_data_stream(code: "DECES")
+
+    modify(agent.id, {agent: {memberships: [{id: membership.id, role: "local_administrator", data_stream_codes: ["CERTDC", "DECES"]}]}})
+
+    expect(response).to have_http_status(:ok)
+    expect(json["memberships"]).to contain_exactly(
+      include("id" => membership.id, "role" => "local_administrator", "data_stream_codes" => contain_exactly("CERTDC", "DECES"))
+    )
+  end
+
+  it "adds a membership, checking its organisation and its codes" do
+    agent = habilitated_agent
+    stub_hub_api_organization_found(siret: "21130055300016", type: "SI", branch_code: "13055")
+    stub_hub_api_v2_data_stream(code: "DECES")
+
+    modify(agent.id, {agent: {memberships: [creation(codes: ["DECES"])]}})
+
+    expect(response).to have_http_status(:ok)
+    expect(json["memberships"].map { it.slice("siret", "insee_code", "role", "data_stream_codes") }).to eq([
+      {"siret" => "21750056000016", "insee_code" => "75056", "role" => "member", "data_stream_codes" => ["CERTDC"]},
+      {"siret" => "21130055300016", "insee_code" => "13055", "role" => "member", "data_stream_codes" => ["DECES"]}
+    ])
+  end
+
+  it "removes a membership" do
+    agent = habilitated_agent
+    lyon = attach_agent(agent, siret: "21690123100011", insee_code: "69123")
+
+    modify(agent.id, {agent: {memberships: [{id: lyon.id, _destroy: true}]}})
+
+    expect(response).to have_http_status(:ok)
+    expect(json["memberships"].map { it["siret"] }).to eq(["21750056000016"])
+    expect(Membership.exists?(lyon.id)).to be(false)
+  end
+
+  it "moves the agent to another organisation of the same SIRET in one call" do
+    agent = habilitated_agent
+    stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75101")
+    stub_hub_api_v2_data_stream(code: "CERTDC")
+
+    modify(agent.id, {agent: {memberships: [
+      {id: agent.memberships.sole.id, _destroy: true}, creation(siret: "21750056000016", insee_code: "75101")
+    ]}})
+
+    expect(response).to have_http_status(:ok)
+    expect(json["memberships"].map { it.slice("siret", "insee_code") })
+      .to eq([{"siret" => "21750056000016", "insee_code" => "75101"}])
+  end
+
+  it "ignores first_name and last_name" do
+    agent = habilitated_agent
+
+    modify(agent.id, {agent: {first_name: "Alicia", last_name: "Durand"}})
+
+    expect(response).to have_http_status(:ok)
+    expect(json).to include("first_name" => "Camille", "last_name" => "Martin")
+    expect(Event.count).to eq(0)
+  end
+
+  it "answers 200 without writing anything for a call without effect" do
+    agent = habilitated_agent
+    membership = agent.memberships.sole
+
+    expect {
+      modify(agent.id, {agent: {email: "ALICE.martin@ville.fr", memberships: [
+        {id: membership.id, siret: "21750056000016", insee_code: "75056", role: "member", data_stream_codes: ["CERTDC"]}
+      ]}})
+    }.not_to change { [written, agent.reload.updated_at, membership.reload.updated_at] }
+
+    expect(response).to have_http_status(:ok)
+    expect(json).to include("id" => agent.id, "email" => "alice.martin@ville.fr")
+  end
+
+  it "refuses a membership on a SIRET already attached, with its reason, and writes nothing" do
+    agent = habilitated_agent
+    stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75101")
+    stub_hub_api_v2_data_stream(code: "CERTDC")
+
+    expect {
+      modify(agent.id, {agent: {civility: "ms", memberships: [creation(siret: "21750056000016", insee_code: "75101")]}})
+    }.not_to change { written }
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(json).to eq("memberships" => {"0" => {"siret" => ["désigne un SIRET auquel l'agent est déjà rattaché"]}})
+  end
+
+  it "refuses to remove the last membership" do
+    agent = habilitated_agent
+
+    expect { modify(agent.id, {agent: {memberships: [{id: agent.memberships.sole.id, _destroy: true}]}}) }
+      .not_to change { written }
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(json).to eq(
+      "memberships" => {"base" => ["doit compter au moins un rattachement : pour retirer tout accès, supprimez l'agent"]}
+    )
+  end
+
+  # Une ligne ajoutée puis supprimée dans un formulaire, ou une ligne neuve sérialisée avec son `id` vide.
+  it "refuses a null id, never answering 500 nor dropping the element" do
+    agent = habilitated_agent
+
+    expect {
+      modify(agent.id, {agent: {memberships: [{id: nil, _destroy: true}, creation.merge(id: nil)]}})
+    }.not_to change { written }
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(json).to eq("memberships" => {"0" => {"id" => ["doit être rempli(e)"]}, "1" => {"id" => ["doit être rempli(e)"]}})
+  end
+
+  it "answers 409 for an address carried by another agent" do
+    agent = habilitated_agent
+    create(:agent, email: "bob.durand@ville.fr")
+
+    expect { modify(agent.id, {agent: {email: "bob.durand@ville.fr"}}) }.not_to change { written }
+
+    expect(response).to have_http_status(:conflict)
+    expect(json).to eq("email" => ["est déjà celle d'un autre agent"])
+  end
+
+  it "answers 422 indexed by position for an unknown organisation and an unknown code" do
+    agent = habilitated_agent
+    stub_hub_api_organization_not_found(siret: "21130055300016")
+    stub_hub_api_v2_data_stream_not_found(code: "INCONNU")
+
+    modify(agent.id, {agent: {memberships: [
+      {id: agent.memberships.sole.id, job_title: "DGS"}, creation(codes: ["INCONNU"])
+    ]}})
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(json).to eq("memberships" => {"1" => {
+      "siret" => ["ne désigne, avec ce code INSEE, aucune organisation du référentiel"],
+      "data_stream_codes" => ["contient un code de flux inconnu du référentiel : « INCONNU »"]
+    }})
+  end
+
+  it "answers 503 when the V1 referential is unavailable" do
+    agent = habilitated_agent
+    stub_hub_api_organization_error(siret: "21130055300016")
+    stub_hub_api_v2_data_stream(code: "CERTDC")
+
+    expect { modify(agent.id, {agent: {memberships: [creation]}}) }.not_to change { written }
+
+    expect(response).to have_http_status(:service_unavailable)
+    expect(json).to eq(
+      "error" => "service_unavailable", "message" => "Le référentiel V1 ne répond pas. Réessayez dans quelques instants."
+    )
+  end
+
+  # hub-api ne détient que le droit d'enregistrer.
+  it "refuses hub-api, even on an unknown agent" do
+    hub_api = create(:oauth_application, :with_agent_registration_right, name: "hub-api")
+
+    modify(habilitated_agent.id, {agent: {civility: "ms"}}, application: hub_api)
+    expect(response).to have_http_status(:forbidden)
+    modify("0190a0a0-0000-7000-8000-000000000000", {agent: {civility: "ms"}}, application: hub_api)
+
+    expect(response).to have_http_status(:forbidden)
+    expect(json).to eq("error" => "forbidden", "message" => "Ce client n'a pas le droit d'effectuer cette opération.")
+    expect(Agent.sole.civility).to be_nil
+  end
+
+  {
+    "without X-Actor-Id" => nil,
+    "with an empty X-Actor-Id" => "",
+    "with an X-Actor-Id holding a space" => "admin 42",
+    "with an X-Actor-Id longer than 255 characters" => "a" * 256
+  }.each do |case_name, actor|
+    it "answers 400 #{case_name}" do
+      agent = habilitated_agent
+
+      expect { modify(agent.id, {agent: {civility: "ms"}}, actor:) }.not_to change { written }
+
+      expect(response).to have_http_status(:bad_request)
+      expect(json).to eq(
+        "error" => "invalid_actor",
+        "message" => "L'en-tête X-Actor-Id doit désigner qui demande l'opération : 1 à 255 caractères visibles, sans espace."
+      )
+    end
+  end
+
+  it "answers 404 for an unknown agent" do
+    modify("0190a0a0-0000-7000-8000-000000000000", {agent: {civility: "ms"}})
+
+    expect(response).to have_http_status(:not_found)
+    expect(json).to eq("error" => "not_found", "message" => "Ressource introuvable.")
+  end
+
+  it "answers 400 without the agent envelope" do
+    agent = habilitated_agent
+
+    modify(agent.id, {civility: "ms"})
+
+    expect(response).to have_http_status(:bad_request)
+    expect(json).to eq("error" => "missing_agent", "message" => "La demande doit porter l'agent sous la clé « agent ».")
+  end
+
+  it "answers 400 for an unreadable body, even on an unknown agent", :production_exceptions do
+    patch "/api/internal/v1/agents/0190a0a0-0000-7000-8000-000000000000", params: "{agent",
+      headers: bearer(admin_portal).merge("X-Actor-Id" => "admin:42", "Content-Type" => "application/json")
+
+    expect(response).to have_http_status(:bad_request)
+    expect(json).to eq("error" => "bad_request", "message" => "La requête est mal formée.")
+  end
+
+  it "does not route PUT" do
+    agent = habilitated_agent
+
+    put "/api/internal/v1/agents/#{agent.id}", params: {agent: {civility: "ms"}},
+      headers: bearer(admin_portal).merge("X-Actor-Id" => "admin:42"), as: :json
+
+    expect(response).to have_http_status(:not_found)
+    expect(json).to eq("error" => "not_found", "message" => "Ressource introuvable.")
+  end
+
+  it "records who asked, when, and what changed" do
+    agent = habilitated_agent(civility: "mr")
+    membership = agent.memberships.sole
+
+    modify(agent.id, {agent: {civility: "ms", memberships: [{id: membership.id, job_title: "DGS"}]}})
+
+    expect(response).to have_http_status(:ok)
+    events = Event.order(:created_at)
+    expect(events.map { [it.event_type, it.created_at.to_date] }).to eq([
+      ["agent.updated", Date.current], ["membership.updated", Date.current]
+    ])
+    expect(events.map { it.metadata.slice("api_client", "declared_actor", "before", "after") }).to eq([
+      {"api_client" => "admin-portal", "declared_actor" => "admin:42",
+       "before" => {"civility" => "mr"}, "after" => {"civility" => "ms"}},
+      {"api_client" => "admin-portal", "declared_actor" => "admin:42",
+       "before" => {"job_title" => nil}, "after" => {"job_title" => "DGS"}}
+    ])
+    expect(events.map { it.metadata["request_id"] }.uniq).to eq([response.request.request_id])
+  end
+end

@@ -18,6 +18,8 @@ module API
 
         def create? = granted?("internal:agents:create")
 
+        def update? = granted?("internal:agents:update")
+
         private
 
         # Lu à chaque appel : un droit retiré vaut aussitôt, même pour un jeton déjà délivré.

@@ -4,13 +4,11 @@ module API
   module Internal
     module V1
       # La demande d'enregistrement d'un agent : identité et un seul rattachement.
-      class AgentForm
+      class AgentCreateForm
         include ActiveModel::Model
         include ActiveModel::Attributes
         include ActiveModel::Attributes::Normalization
-
-        # 51 codes en production au 26/10/2026 : la borne arrête un appel abusif, même interne.
-        MAX_DATA_STREAM_CODES = 100
+        include MembershipRules
 
         MEMBERSHIP_ATTRIBUTES = %i[siret insee_code role job_title phone_number mobile_phone_number data_stream_codes].freeze
 
@@ -34,26 +32,18 @@ module API
         # Une chaîne vide vaut absence : un appelant peut relayer ainsi un champ non renseigné.
         normalizes :civility, with: ->(civility) { civility.presence }
         normalizes :phone_number, :mobile_phone_number, with: ->(number) { Membership.normalize_value_for(:phone_number, number) }
-        # Seul un doublon exact est retiré : un code est opaque, sa casse n'est jamais changée.
-        # Ce qui n'est pas une liste de chaînes est gardé tel quel, pour son motif.
-        normalizes :data_stream_codes, with: ->(codes) {
-          next codes unless codes.is_a?(Array) && codes.all?(String)
-
-          codes.map { DataStreamAccess.normalize_value_for(:data_stream_code, it) }.uniq
-        }
+        normalizes :data_stream_codes, with: ->(codes) { MembershipRules.normalize_data_stream_codes(codes) }
 
         validates :email, presence: true, format: {with: URI::MailTo::EMAIL_REGEXP, allow_blank: true}
         validates :first_name, :last_name, :siret, :insee_code, presence: true
         validates :civility, inclusion: {in: Agent.civilities.keys}, allow_nil: true
-        validates :siret, format: {with: OrganizationLink::SIRET_FORMAT, allow_blank: true}
-        # La base donne « member » par défaut : seul ce contrôle empêche un rôle oublié d'en devenir un.
-        validates :role, presence: true, inclusion: {in: Membership.roles.keys, allow_blank: true}
-        validates :job_title, length: {maximum: 255}
-        validates :phone_number, :mobile_phone_number, format: {with: PhoneNumber::E164_FORMAT}, allow_nil: true
         validate :send_invitation_boolean
         validate :source_info_well_formed
-        validate :data_stream_codes_well_formed
-        validate :member_habilitated
+        validate :data_stream_codes_present
+        validate :membership_rules_respected
+
+        # Le nom que le référentiel donne à l'organisation, posé par sa vérification (Shared::CheckOrganizations).
+        attr_accessor :organization_name
 
         def initialize(membership: {}, **identity)
           super(**identity, **membership)
@@ -78,6 +68,14 @@ module API
 
         # Une vérification ne porte que sur des champs valides : les autres ont déjà leur motif.
         def valid_on?(*attributes) = attributes.none? { errors.include?(it) }
+
+        # Les entrées que vérifient les étapes partagées avec la modification : le form lui-même, seul
+        # rattachement demandé, quand ce qu'elles examinent est valide.
+        def organization_entries = valid_on?(:siret, :insee_code) ? [self] : []
+
+        def data_stream_entries = valid_on?(:data_stream_codes) ? [self] : []
+
+        def data_stream_codes_to_verify = data_stream_codes
 
         # Les motifs reprennent l'imbrication du payload, enveloppe `agent` en moins.
         def error_details
@@ -109,26 +107,11 @@ module API
           end
         end
 
-        # Au-delà de la borne, les codes ne sont pas examinés un à un : la réponse ne les renvoie pas.
-        def data_stream_codes_well_formed
-          if !@data_stream_codes_given
-            errors.add(:data_stream_codes, :missing)
-          elsif !(data_stream_codes.is_a?(Array) && data_stream_codes.all?(String))
-            errors.add(:data_stream_codes, :not_a_list)
-          elsif data_stream_codes.size > MAX_DATA_STREAM_CODES
-            errors.add(:data_stream_codes, :too_many, count: MAX_DATA_STREAM_CODES)
-          else
-            invalid_data_stream_codes.each { errors.add(:data_stream_codes, :invalid_code, code: it) }
-          end
-        end
+        def data_stream_codes_given? = @data_stream_codes_given
 
-        def invalid_data_stream_codes = data_stream_codes.grep_v(DataStreamCode::FORMAT)
-
-        # Un administrateur local sans habilitation a accès à tous les flux, un membre à aucun.
-        def member_habilitated
-          return unless role == "member" && valid_on?(:data_stream_codes)
-
-          errors.add(:data_stream_codes, :required_for_member) if data_stream_codes.empty?
+        # Toujours exigée à l'enregistrement : la croire vide donnerait tous les flux à un administrateur local.
+        def data_stream_codes_present
+          errors.add(:data_stream_codes, :missing) unless data_stream_codes_given?
         end
       end
     end

@@ -9,6 +9,11 @@ module API
           class Register
             include Interactor
 
+            # L'agent a disparu entre l'insertion et sa relecture : un changement d'adresse ou une suppression
+            # simultanés. Une 500 et non une 404, qui dirait la route inexistante : l'appelant peut rejouer,
+            # et l'agent sera alors créé.
+            class AgentVanished < StandardError; end
+
             def call
               ActiveRecord::Base.transaction do
                 agent, created = find_or_create_agent
@@ -29,13 +34,14 @@ module API
             # connu n'est jamais modifiée.
             # Le verrou fait attendre un autre enregistrement du même agent jusqu'à la fin de cette transaction :
             # sa règle « un rattachement par SIRET », qu'aucun index ne peut tenir, voit alors celui créé ici.
-            # `insert` ne passe pas par les validations d'Agent : c'est AgentForm qui les porte.
+            # `insert` ne passe pas par les validations d'Agent : c'est AgentCreateForm qui les porte.
             def find_or_create_agent
               inserted = Agent.insert(
                 {email: form.email, first_name: form.first_name, last_name: form.last_name, civility: form.civility},
                 unique_by: :email
               )
-              [Agent.lock.find_by!(email: form.email), inserted.any?]
+              agent = Agent.lock.find_by(email: form.email) or raise AgentVanished, "agent relu introuvable après insertion"
+              [agent, inserted.any?]
             end
 
             def create_membership(agent)

@@ -1,6 +1,6 @@
 # Le cas standard : un membre habilité sur un flux, d'une organisation du référentiel.
 FactoryBot.define do
-  factory :api_internal_v1_agent_form, class: "API::Internal::V1::AgentForm" do
+  factory :api_internal_v1_agent_create_form, class: "API::Internal::V1::AgentCreateForm" do
     sequence(:email) { |n| "agent-api#{n}@ville.fr" }
     first_name { "Alice" }
     last_name { "Martin" }

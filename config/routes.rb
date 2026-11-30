@@ -96,6 +96,9 @@ Rails.application.routes.draw do
     namespace :internal do
       namespace :v1 do
         resources :agents, only: %i[index show create]
+        # PATCH seul : une mise à jour partielle. PUT obligerait à renvoyer le prénom et le nom, que ProConnect
+        # réécrit, pour les ignorer.
+        patch "agents/:id", to: "agents#update", as: nil
       end
     end
 

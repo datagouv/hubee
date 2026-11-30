@@ -14,7 +14,7 @@ RSpec.describe OauthApplicationRight, type: :model do
       expect(build(:oauth_application_right, right: "internal:agents:create")).to be_valid
     end
 
-    %w[read].each do |operation|
+    %w[read update].each do |operation|
       it "accepts the right to #{operation} agents" do
         expect(build(:oauth_application_right, right: "internal:agents:#{operation}")).to be_valid
       end

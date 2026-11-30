@@ -1,0 +1,135 @@
+# frozen_string_literal: true
+
+require "rails_helper"
+
+RSpec.describe API::Internal::V1::Agents::Update::Write do
+  let(:api_client) { create(:oauth_application, name: "admin-portal") }
+
+  describe ".call" do
+    def write(form)
+      described_class.call(form: form.tap(&:validate), api_client:, request_id: "req-1", declared_actor: "admin:42")
+    end
+
+    def written
+      [Agent.count, OrganizationLink.count, Membership.count, DataStreamAccess.count, Event.count]
+    end
+
+    def traced(**fields)
+      {"api_client" => "admin-portal", "api_client_uid" => api_client.uid, "request_id" => "req-1",
+       "declared_actor" => "admin:42", **fields.deep_stringify_keys}
+    end
+
+    def member_state(role: "member", codes: ["CERTDC"], job_title: nil)
+      {role:, data_stream_codes: codes, job_title:, phone_number: nil, mobile_phone_number: nil}
+    end
+
+    it "writes identity, removals, modifications and creations with one trace per changed object" do
+      agent = habilitated_agent(civility: "ms")
+      paris = agent.memberships.sole
+      lyon = attach_agent(agent, siret: "21690123100011", insee_code: "69123")
+      form = agent_update_form(agent.reload, {"email" => "a.martin@ville.fr", "civility" => "mr", "memberships" => [
+        {"id" => lyon.id, "_destroy" => true},
+        {"id" => paris.id, "role" => "local_administrator", "job_title" => "DGS"},
+        {"siret" => "21130055300016", "insee_code" => "13055", "role" => "member", "data_stream_codes" => ["DECES"]}
+      ]})
+
+      result = write(form)
+
+      expect(result).to be_success
+      marseille = Membership.joins(:organization_link).find_by!(organization_links: {siret: "21130055300016"})
+      expect(result.agent.reload).to have_attributes(email: "a.martin@ville.fr", civility: "mr")
+      expect(result.agent.memberships).to contain_exactly(paris, marseille)
+      expect(paris.reload).to have_attributes(role: "local_administrator", job_title: "DGS", data_stream_codes: ["CERTDC"])
+      expect(marseille).to have_attributes(role: "member", data_stream_codes: ["DECES"])
+      expect(Membership.exists?(lyon.id)).to be(false)
+      expect(Event.order(:created_at).pluck(:event_type, :eventable_type, :eventable_id, :metadata)).to eq([
+        ["agent.updated", "Agent", agent.id, traced(
+          email: "a.martin@ville.fr",
+          before: {email: "alice.martin@ville.fr", civility: "ms"}, after: {email: "a.martin@ville.fr", civility: "mr"}
+        )],
+        ["membership.deleted", "Membership", lyon.id, traced(
+          email: "a.martin@ville.fr", siret: "21690123100011", insee_code: "69123", before: member_state, after: nil
+        )],
+        ["membership.updated", "Membership", paris.id, traced(
+          email: "a.martin@ville.fr", siret: "21750056000016", insee_code: "75056",
+          before: {role: "member", job_title: nil}, after: {role: "local_administrator", job_title: "DGS"}
+        )],
+        ["membership.created", "Membership", marseille.id, traced(
+          email: "a.martin@ville.fr", siret: "21130055300016", insee_code: "13055",
+          before: nil, after: member_state(codes: ["DECES"])
+        )]
+      ])
+    end
+
+    it "replaces the habilitations of a membership, adding and removing codes" do
+      agent = habilitated_agent
+      membership = agent.memberships.sole
+
+      result = write(agent_update_form(agent, {"memberships" => [{"id" => membership.id, "data_stream_codes" => ["DECES", "AEC"]}]}))
+
+      expect(result).to be_success
+      expect(membership.reload.data_stream_codes).to contain_exactly("DECES", "AEC")
+      expect(Event.sole.metadata).to include(
+        "before" => {"data_stream_codes" => ["CERTDC"]}, "after" => {"data_stream_codes" => ["AEC", "DECES"]}
+      )
+    end
+
+    it "writes nothing and leaves no trace for a call without effect" do
+      agent = habilitated_agent(civility: "ms")
+      membership = agent.memberships.sole
+      form = agent_update_form(agent, {"email" => "Alice.Martin@ville.fr", "civility" => "ms", "memberships" => [
+        {"id" => membership.id, "role" => "member", "data_stream_codes" => ["CERTDC"], "siret" => "21750056000016"}
+      ]})
+
+      result = nil
+      expect { result = write(form) }.not_to change { [written, agent.reload.updated_at, membership.reload.updated_at] }
+
+      expect(result).to be_success
+      expect(result.agent).to eq(agent)
+    end
+
+    it "moves an agent to another branch of the same SIRET by removing then creating in one call" do
+      agent = habilitated_agent
+      paris = agent.memberships.sole
+      form = agent_update_form(agent, {"memberships" => [
+        {"id" => paris.id, "_destroy" => true},
+        {"siret" => "21750056000016", "insee_code" => "75101", "role" => "member", "data_stream_codes" => ["CERTDC"]}
+      ]})
+
+      result = write(form)
+
+      expect(result).to be_success
+      expect(result.agent.memberships.map(&:organization_link)).to contain_exactly(
+        have_attributes(siret: "21750056000016", insee_code: "75101")
+      )
+      expect(Event.order(:created_at).pluck(:event_type)).to eq(%w[membership.deleted membership.created])
+    end
+
+    it "re-judges under lock and writes nothing when the membership it modifies was removed meanwhile" do
+      agent = habilitated_agent
+      lyon = attach_agent(agent, siret: "21690123100011", insee_code: "69123")
+      form = agent_update_form(agent.reload, {"memberships" => [{"id" => lyon.id, "job_title" => "DGS"}]}).tap(&:validate)
+      lyon.destroy!
+
+      result = nil
+      expect { result = write(form) }.not_to change { written }
+
+      expect(result).to be_failure
+      expect(result.form.error_details).to eq(memberships: {"0" => {id: ["ne désigne aucun rattachement de cet agent"]}})
+    end
+
+    it "refuses an address another agent took meanwhile, and writes nothing" do
+      agent = habilitated_agent
+      form = agent_update_form(agent, {"email" => "bob.durand@ville.fr", "memberships" => [
+        {"id" => agent.memberships.sole.id, "job_title" => "DGS"}
+      ]}).tap(&:validate)
+      create(:agent, email: "bob.durand@ville.fr")
+
+      result = nil
+      expect { result = write(form) }.not_to change { [Membership.sole.job_title, Event.count] }
+
+      expect(result).to be_failure
+      expect(result.refusals).to eq([:email_taken])
+    end
+  end
+end
