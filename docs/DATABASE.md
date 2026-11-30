@@ -421,6 +421,34 @@ Event.expired.delete_all  # created_at <= il y a 1 an : la borne est incluse
 # Aucun archivage : une trace purgée disparaît.
 ```
 
+**Forme des métadonnées.** Une trace se compose de trois parties, dans cet ordre :
+
+- **l'origine** : pour l'API, le client (`api_client`, `api_client_uid`), la requête (`request_id`) et,
+  quand le client la déclare (en-tête `X-Actor-Id`), la personne (`declared_actor`) ; pour le portail,
+  la requête seule, l'acteur étant l'agent désigné ;
+- **la désignation** de l'objet, lisible après sa suppression : `email`, et `siret` + `insee_code` pour
+  un rattachement ;
+- **le contenu**, selon l'action : l'état à plat pour une création ou un retrait, `before` et `after`
+  (les seuls champs changés) pour une modification.
+
+| Type | Contenu après l'origine et la désignation |
+|------|-------------------------------------------|
+| `agent.created` | `siret`, `insee_code`, `role`, `data_stream_codes` (le rattachement initial), `send_invitation`, `source_info` facultatif |
+| `agent.updated` | `before`, `after` : `email`, `civility` changés |
+| `agent.invited` | `siret`, `insee_code` de l'organisation de l'invitation |
+| `membership.created` | `role`, `data_stream_codes` (dans l'ordre de la demande), `source_info` facultatif |
+| `membership.updated` | `before`, `after` : `role`, `data_stream_codes`, `job_title`, `phone_number`, `mobile_phone_number` changés |
+| `membership.deleted` | `role`, `data_stream_codes` retirés |
+| `subscription_credentials.consulted` | `agent_id`, `subscription_id`, `data_stream_code` |
+
+Une création ou un retrait ne porte aucune donnée personnelle au-delà de l'adresse : ni nom, ni
+téléphone, ni fonction. Seule une modification les porte, quand elle les change.
+
+**Évolution.** Une trace est immuable : elle n'est jamais réécrite, même pour suivre un changement de
+forme. On n'ajoute donc que des clés facultatives, absentes (et non `null`) quand l'information n'existe
+pas, comme `source_info` ou `declared_actor` ; on ne renomme ni ne retire jamais une clé. Une trace se
+lit ainsi avec la description actuelle jusqu'à sa purge.
+
 ## Migrations Critiques
 
 ### Strong Migrations

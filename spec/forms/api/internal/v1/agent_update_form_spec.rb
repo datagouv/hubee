@@ -27,11 +27,16 @@ RSpec.describe API::Internal::V1::AgentUpdateForm do
     {
       "a null address" => {email: nil, details: [{error: :blank}]},
       "an address that is not a string" => {email: 42, details: [{error: :not_a_string}]},
-      "a malformed address" => {email: "alice", details: [{error: :invalid, value: "alice"}]}
+      "a malformed address" => {email: "alice", details: [{error: :invalid, value: "alice"}]},
+      "an address longer than 254 characters" => {email: "#{"a" * 246}@ville.fr", details: [{error: :too_long, count: 254}]}
     }.each do |case_name, data|
       it "refuses #{case_name}" do
         expect(validated(habilitated_agent, {"email" => data[:email]}).errors.details).to eq(email: data[:details])
       end
+    end
+
+    it "accepts an address of 254 characters" do
+      expect(form(habilitated_agent, {"email" => "#{"a" * 245}@ville.fr"})).to be_valid
     end
 
     it "accepts a civility cleared by null or an empty string" do
@@ -53,10 +58,36 @@ RSpec.describe API::Internal::V1::AgentUpdateForm do
     end
 
     it "refuses more memberships than the bound" do
-      memberships = Array.new(101) { creation }
+      memberships = Array.new(11) { creation }
 
       expect(validated(habilitated_agent, {"memberships" => memberships}).errors.details)
-        .to eq(memberships: [{error: :too_many, count: 100}])
+        .to eq(memberships: [{error: :too_many, count: 10}])
+    end
+
+    # Chaque code distinct coûte une question à hub-api : chaque élément n'est borné que seul.
+    it "refuses, under base, more distinct codes to verify than the bound, and verifies none" do
+      agent = habilitated_agent
+      codes = Array.new(101) { "CODE#{it}" }
+
+      submitted = validated(agent, {"memberships" => [
+        creation.merge("data_stream_codes" => codes.first(60)),
+        creation(siret: "21690123100011", insee_code: "69123").merge("data_stream_codes" => codes.last(60))
+      ]})
+
+      expect(submitted.errors.details).to eq(memberships: [{error: :too_many_data_stream_codes, count: 100}])
+      expect(submitted.data_stream_entries).to eq([])
+    end
+
+    it "counts once a code cited twice, and never a code already held" do
+      agent = habilitated_agent
+      codes = ["CERTDC", *Array.new(99) { "CODE#{it}" }]
+
+      submitted = validated(agent, {"memberships" => [
+        {"id" => agent.memberships.sole.id, "data_stream_codes" => codes},
+        creation.merge("data_stream_codes" => codes.drop(1))
+      ]})
+
+      expect(submitted).to be_valid
     end
 
     it "refuses an element that is not an object, designating it by its position" do
@@ -84,6 +115,20 @@ RSpec.describe API::Internal::V1::AgentUpdateForm do
       ]}
 
       expect(form(agent, move)).to be_valid
+    end
+
+    it "refuses a creation on an organisation the agent already holds, as a line to drop" do
+      submitted = validated(habilitated_agent, {"memberships" => [creation(siret: "21750056000016", insee_code: "75056")]})
+
+      expect(submitted).not_to be_valid
+      expect(submitted.entries.sole.errors.details).to eq(siret: [{error: :organization_already_attached}])
+    end
+
+    it "refuses the second of two creations on the same organisation, as a line to drop" do
+      submitted = validated(habilitated_agent, {"memberships" => [creation, creation]})
+
+      expect(submitted.entries.first.errors).to be_empty
+      expect(submitted.entries.second.errors.details).to eq(siret: [{error: :organization_already_attached}])
     end
 
     it "refuses a creation on a SIRET the agent already holds through a membership not cited" do
@@ -167,14 +212,19 @@ RSpec.describe API::Internal::V1::AgentUpdateForm do
       submitted = validated(agent, {"email" => "alice", "memberships" => [
         {"id" => agent.memberships.sole.id, "_destroy" => true},
         creation.merge("role" => "chef"),
-        creation(insee_code: "13201")
+        creation(insee_code: "13201"),
+        creation
       ]})
 
       expect(submitted.error_details).to eq(
         email: ["n'est pas valide"],
         memberships: {
           "1" => {role: ["n'est pas inclus(e) dans la liste"]},
-          "2" => {siret: ["désigne un SIRET auquel l'agent est déjà rattaché"]}
+          "2" => {siret: [
+            "désigne un SIRET auquel l'agent est déjà rattaché sous un autre code INSEE : retirez l'autre " \
+            "rattachement pour changer d'organisation"
+          ]},
+          "3" => {siret: ["désigne une organisation à laquelle l'agent est déjà rattaché"]}
         }
       )
     end
