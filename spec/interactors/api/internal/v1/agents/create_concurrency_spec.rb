@@ -32,7 +32,7 @@ RSpec.describe API::Internal::V1::Agents::Create do
       results = %w[alice.martin@ville.fr bruno.durand@ville.fr].map { |email|
         Thread.new do
           ActiveRecord::Base.connection_pool.with_connection do
-            described_class.call(form: build(:api_internal_v1_agent_form, email:), api_client:, request_id: email)
+            described_class.call(form: build(:api_internal_v1_agent_create_form, email:), api_client:, request_id: email)
           end
         end
       }.map(&:value)
@@ -64,7 +64,7 @@ RSpec.describe API::Internal::V1::Agents::Create do
       results = %w[req-1 req-2].map { |request_id|
         Thread.new do
           ActiveRecord::Base.connection_pool.with_connection do
-            form = build(:api_internal_v1_agent_form, email: "alice.martin@ville.fr")
+            form = build(:api_internal_v1_agent_create_form, email: "alice.martin@ville.fr")
             described_class.call(form:, api_client:, request_id:)
           end
         end
@@ -101,7 +101,7 @@ RSpec.describe API::Internal::V1::Agents::Create do
         original.call(**attributes)
       end
 
-      result = described_class.call(form: build(:api_internal_v1_agent_form, email: "alice.martin@ville.fr"),
+      result = described_class.call(form: build(:api_internal_v1_agent_create_form, email: "alice.martin@ville.fr"),
         api_client:, request_id: "req-1")
 
       expect(outside.value).to eq(ActiveRecord::LockWaitTimeout)
@@ -136,7 +136,7 @@ RSpec.describe API::Internal::V1::Agents::Create do
       results = %w[req-1 req-2].map { |request_id|
         Thread.new do
           ActiveRecord::Base.connection_pool.with_connection do
-            form = build(:api_internal_v1_agent_form, email: "alice.martin@ville.fr")
+            form = build(:api_internal_v1_agent_create_form, email: "alice.martin@ville.fr")
             described_class.call(form:, api_client:, request_id:)
           end
         end
@@ -169,7 +169,7 @@ RSpec.describe API::Internal::V1::Agents::Create do
       results = %w[75056 75101].map { |insee_code|
         Thread.new do
           ActiveRecord::Base.connection_pool.with_connection do
-            form = build(:api_internal_v1_agent_form, email: "alice.martin@ville.fr", insee_code:)
+            form = build(:api_internal_v1_agent_create_form, email: "alice.martin@ville.fr", insee_code:)
             described_class.call(form:, api_client:, request_id: insee_code)
           end
         end

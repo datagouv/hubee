@@ -7,16 +7,20 @@ module API
         REFUSALS = {
           already_attached: {attribute: :email, status: :conflict},
           siret_already_attached: {attribute: :insee_code, status: :conflict},
-          unknown_organization: {attribute: :siret, status: :unprocessable_content},
-          unknown_data_stream: {attribute: :data_stream_codes, status: :unprocessable_content}
+          email_taken: {attribute: :email, status: :conflict}
         }.freeze
+
+        # Qui, chez le client, demande l'opération : un identifiant de personne ou de traitement
+        # (`datapass:<demande>`, `job:<nom>`…), recopié tel quel dans les traces.
+        ACTOR_FORMAT = /\A[[:graph:]]{1,255}\z/
 
         # Sans quoi Rails envelopperait lui-même un payload qui a oublié la clé `agent`.
         wrap_parameters false
 
         # L'autorisation passe avant la recherche : un client sans le droit reçoit 403 même sur un agent inconnu.
         before_action :authorize_agent
-        before_action :set_agent, only: %i[show]
+        before_action :require_declared_actor, only: %i[update]
+        before_action :set_agent, only: %i[show update]
         rescue_from ActionController::ParameterMissing, with: :missing_envelope
 
         # La chaîne de requête seule : un corps de GET n'a pas à compter. Pagy compose les liens de l'en-tête Link
@@ -34,7 +38,7 @@ module API
         end
 
         def create
-          form = AgentForm.new(**agent_params, **source_info_param)
+          form = AgentCreateForm.new(**agent_params, **source_info_param)
           result = Agents::Create.call(form:, api_client: current_api_client, request_id: request.request_id)
 
           if result.success?
@@ -45,9 +49,35 @@ module API
           end
         end
 
+        # Une mise à jour partielle : seul ce que la demande cite change. Lue dans le JSON brut, comme
+        # les codes de flux de l'enregistrement : le form refuse ce qui n'a pas le bon type.
+        def update
+          payload = raw_body["agent"]
+          return missing_envelope unless payload.is_a?(Hash)
+
+          form = AgentUpdateForm.new(agent: @agent, memberships: @agent.memberships.to_a, payload:)
+          result = Agents::Update.call(form:, api_client: current_api_client, request_id: request.request_id,
+            declared_actor:)
+
+          if result.success?
+            @agent = result.agent
+            render :show
+          else
+            render_refusal(result.form, Array(result.refusals))
+          end
+        end
+
         private
 
-        # Pundit juge la question de l'action : `index?`, `show?` ou `create?`.
+        def declared_actor = request.headers["X-Actor-Id"]
+
+        def require_declared_actor
+          return if declared_actor.is_a?(String) && declared_actor.match?(ACTOR_FORMAT)
+
+          render json: {error: "invalid_actor", message: I18n.t("api.internal.v1.agents.invalid_actor")}, status: :bad_request
+        end
+
+        # Pundit juge la question de l'action : `index?`, `show?`, `create?` ou `update?`.
         def authorize_agent = authorize(:agent, policy_class: AgentPolicy)
 
         # Les rattachements, leur organisation et leurs flux d'un coup : la représentation les parcourt tous.
@@ -101,13 +131,14 @@ module API
         # l'emporte ; l'indisponibilité seule n'est rendue que sans aucun motif.
         def render_refusal(form, refusals)
           refusals.each { |reason, options = {}| form.errors.add(REFUSALS.fetch(reason)[:attribute], reason, **options) }
+          details = form.error_details
 
-          if form.errors.empty?
+          if details.empty?
             render json: {error: "service_unavailable", message: I18n.t("api.internal.v1.agents.unavailable")}, status: :service_unavailable
           elsif refusals.any? { |reason, _| REFUSALS.fetch(reason)[:status] == :conflict }
-            render json: form.error_details, status: :conflict
+            render json: details, status: :conflict
           else
-            render json: form.error_details, status: :unprocessable_content
+            render json: details, status: :unprocessable_content
           end
         end
 

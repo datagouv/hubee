@@ -24,7 +24,7 @@ RSpec.describe API::Internal::V1::Agents::Create::Register do
     end
 
     it "writes a new agent, his organisation, his membership, his habilitations and their traces" do
-      form = build(:api_internal_v1_agent_form, email: "alice.martin@ville.fr", civility: "ms",
+      form = build(:api_internal_v1_agent_create_form, email: "alice.martin@ville.fr", civility: "ms",
         job_title: "Officier d'état civil", phone_number: "+33123456789", mobile_phone_number: "+33612345678",
         data_stream_codes: ["CERTDC", "AEC"])
 
@@ -49,7 +49,7 @@ RSpec.describe API::Internal::V1::Agents::Create::Register do
     end
 
     it "traces on the agent alone that the invitation was asked for" do
-      result = register(build(:api_internal_v1_agent_form, send_invitation: true))
+      result = register(build(:api_internal_v1_agent_create_form, send_invitation: true))
 
       expect(Event.order(:created_at).map { [it.event_type, it.metadata["send_invitation"]] })
         .to eq([["agent.created", true], ["membership.created", nil]])
@@ -59,7 +59,7 @@ RSpec.describe API::Internal::V1::Agents::Create::Register do
     it "traces the source of the call on the agent and on his membership" do
       source_info = {"import" => true, "job_id" => nil, "report_id" => 45}
 
-      register(build(:api_internal_v1_agent_form, source_info:))
+      register(build(:api_internal_v1_agent_create_form, source_info:))
 
       expect(Event.order(:created_at).map { [it.event_type, it.metadata["source_info"]] })
         .to eq([["agent.created", source_info], ["membership.created", source_info]])
@@ -69,7 +69,7 @@ RSpec.describe API::Internal::V1::Agents::Create::Register do
     it "attaches an agent known for another SIRET, his identity unchanged, tracing the membership only" do
       agent = create(:agent, email: "alice.martin@ville.fr", first_name: "Alicia", last_name: "Martin-Durand")
       create(:membership, agent:, organization_link: create(:organization_link, siret: "13002526500013"))
-      form = build(:api_internal_v1_agent_form, email: "alice.martin@ville.fr", civility: "ms")
+      form = build(:api_internal_v1_agent_create_form, email: "alice.martin@ville.fr", civility: "ms")
 
       result = nil
       expect { result = register(form) }.not_to change(Agent, :count)
@@ -84,13 +84,13 @@ RSpec.describe API::Internal::V1::Agents::Create::Register do
       link = create(:organization_link, siret: "21750056000016", insee_code: "75056")
 
       result = nil
-      expect { result = register(build(:api_internal_v1_agent_form)) }.not_to change(OrganizationLink, :count)
+      expect { result = register(build(:api_internal_v1_agent_create_form)) }.not_to change(OrganizationLink, :count)
 
       expect(result.membership.organization_link).to eq(link)
     end
 
     it "registers a local administrator without habilitation" do
-      result = register(build(:api_internal_v1_agent_form, :local_administrator))
+      result = register(build(:api_internal_v1_agent_create_form, :local_administrator))
 
       expect(result.membership).to have_attributes(role: "local_administrator", data_stream_codes: [])
     end
@@ -101,7 +101,7 @@ RSpec.describe API::Internal::V1::Agents::Create::Register do
       create(:membership, agent:, organization_link: create(:organization_link, siret: "21750056000016", insee_code: "75056"))
 
       result = nil
-      expect { result = register(build(:api_internal_v1_agent_form, email: "alice.martin@ville.fr")) }
+      expect { result = register(build(:api_internal_v1_agent_create_form, email: "alice.martin@ville.fr")) }
         .not_to change { [Membership.count, Event.count] }
 
       expect(result).to be_failure
@@ -114,7 +114,7 @@ RSpec.describe API::Internal::V1::Agents::Create::Register do
       create(:membership, agent:, organization_link: create(:organization_link, siret: "21750056000016", insee_code: "75101"))
 
       result = nil
-      expect { result = register(build(:api_internal_v1_agent_form, email: "alice.martin@ville.fr")) }
+      expect { result = register(build(:api_internal_v1_agent_create_form, email: "alice.martin@ville.fr")) }
         .not_to change { [Membership.count, Event.count] }
 
       expect(result).to be_failure
@@ -122,20 +122,33 @@ RSpec.describe API::Internal::V1::Agents::Create::Register do
     end
 
     it "lets any other refusal of the membership raise" do
-      form = build(:api_internal_v1_agent_form, job_title: "x" * 256)
+      form = build(:api_internal_v1_agent_create_form, job_title: "x" * 256)
 
       expect { described_class.call(form:, api_client:, request_id: "req-1") }
         .to raise_error(ActiveRecord::RecordInvalid)
     end
 
     it "writes nothing when a trace cannot be written" do
-      form = build(:api_internal_v1_agent_form)
+      form = build(:api_internal_v1_agent_create_form)
       expect(Event).to receive(:create!).and_raise(ActiveRecord::RecordInvalid)
 
       expect { register(form) }.to raise_error(ActiveRecord::RecordInvalid)
 
       expect([Agent.count, OrganizationLink.count, Membership.count, DataStreamAccess.count, Event.count])
         .to eq([0, 0, 0, 0, 0])
+    end
+
+    # Une modification d'adresse (ou une suppression) simultanée retire l'agent entre l'insertion, qui
+    # ne fait rien puisque l'adresse existe, et sa relecture. Ce n'est pas une ressource introuvable :
+    # l'appelant peut rejouer, et l'agent sera alors créé.
+    it "raises an error that is not a not-found when the agent vanishes between insert and read" do
+      create(:agent, email: "alice.martin@ville.fr")
+      expect(Agent).to receive(:insert).and_wrap_original do |original, *arguments, **options|
+        original.call(*arguments, **options).tap { Agent.where(email: "alice.martin@ville.fr").update_all(email: "a.martin@ville.fr") }
+      end
+
+      expect { register(build(:api_internal_v1_agent_create_form, email: "alice.martin@ville.fr")) }
+        .to raise_error(described_class::AgentVanished)
     end
   end
 end

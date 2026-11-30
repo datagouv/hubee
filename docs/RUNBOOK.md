@@ -24,6 +24,7 @@ accorder que les droits dont il a besoin.
 |-------|-----------|---------------|
 | `internal:agents:create` | `POST /api/internal/v1/agents` | systèmes internes, dont hub-api ; admin-portal |
 | `internal:agents:read` | lister et consulter les agents | admin-portal |
+| `internal:agents:update` | `PATCH /api/internal/v1/agents/:id` | admin-portal |
 
 hub-api ne reçoit que `internal:agents:create`, et aucun autre droit.
 L'enregistrement vérifie chaque code de flux auprès de hub-api. Ces droits ne
@@ -31,8 +32,8 @@ sont délivrés aux systèmes internes, en recette comme en production, qu'une f
 `/api/internal` réservé à leurs adresses par le reverse proxy, en amont :
 l'application ne filtre pas par adresse.
 
-Un droit par ligne, `<opération>` valant `create` ou `read` ; admin-portal reçoit
-les deux :
+Un droit par ligne, `<opération>` valant `create`, `read` ou `update` ; admin-portal
+reçoit les trois :
 
     app = Doorkeeper::Application.find_by!(name: "nom-du-client")
     OauthApplicationRight.create!(oauth_application: app, right: "internal:agents:<opération>")  # accorder

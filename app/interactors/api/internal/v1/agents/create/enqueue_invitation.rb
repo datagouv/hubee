@@ -24,7 +24,7 @@ module API
             def enqueue
               InviteAgentJob.perform_later(
                 context.membership.agent,
-                organization_name: context.organization_name, siret: form.siret, insee_code: form.insee_code,
+                organization_name: form.organization_name, siret: form.siret, insee_code: form.insee_code,
                 api_client: context.api_client.name, api_client_uid: context.api_client.uid, request_id: context.request_id
               )
             rescue => e

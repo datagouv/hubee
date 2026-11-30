@@ -69,7 +69,10 @@ RSpec.describe Event, type: :model do
     it "accepts the closed list and nothing else" do
       expect(build(:event, event_type: "agent.created")).to be_valid
       expect(build(:event, event_type: "agent.invited")).to be_valid
+      expect(build(:event, event_type: "agent.updated")).to be_valid
       expect(build(:event, event_type: "membership.created")).to be_valid
+      expect(build(:event, event_type: "membership.updated")).to be_valid
+      expect(build(:event, event_type: "membership.deleted")).to be_valid
       expect(build(:event, event_type: "subscription_credentials.consulted")).to be_valid
       expect(build(:event, event_type: "agent.deleted")).not_to be_valid
     end

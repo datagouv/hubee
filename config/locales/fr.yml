@@ -56,16 +56,16 @@ fr:
               not_a_string: *not_a_string
             search:
               not_a_string: *not_a_string
-        api/internal/v1/agent_form:
+        api/internal/v1/agent_create_form:
           attributes:
             email:
               already_attached: désigne un agent déjà rattaché à cette organisation
             siret:
-              invalid: doit comporter 14 chiffres
-              unknown_organization: ne désigne, avec ce code INSEE, aucune organisation du référentiel
+              invalid: &siret_invalid doit comporter 14 chiffres
+              unknown_organization: &unknown_organization ne désigne, avec ce code INSEE, aucune organisation du référentiel
             insee_code:
               siret_already_attached: diffère de celui sous lequel l'agent est déjà rattaché à ce SIRET
-            data_stream_codes:
+            data_stream_codes: &data_stream_codes_messages
               missing: "doit être fournie : une liste de codes, vide pour un administrateur local qui a accès à tous les flux"
               not_a_list: doit être une liste de codes
               required_for_member: doit compter au moins un code pour un membre
@@ -76,6 +76,50 @@ fr:
               inclusion: doit être le booléen JSON true ou false
             source_info:
               invalid: doit être un objet aux seules clés import (booléen JSON), job_id et report_id (entier ou null)
+        api/internal/v1/agent_update_form:
+          attributes:
+            email:
+              not_a_string: *not_a_string
+              email_taken: est déjà celle d'un autre agent
+            civility:
+              not_a_string: *not_a_string
+            memberships:
+              not_a_list: doit être une liste de rattachements
+              too_many: "ne peut pas compter plus de %{count} rattachements"
+              at_least_one: "doit compter au moins un rattachement : pour retirer tout accès, supprimez l'agent"
+              siret_already_attached: "compte deux rattachements sur un même SIRET : retirez l'un d'eux"
+        api/internal/v1/membership_entry_form:
+          attributes:
+            base:
+              not_an_object: doit être un objet
+            id:
+              not_a_string: *not_a_string
+              unknown: ne désigne aucun rattachement de cet agent
+              duplicated: désigne un rattachement déjà cité plus haut dans la liste
+            _destroy:
+              inclusion: doit être le booléen JSON true ou false
+            siret:
+              invalid: *siret_invalid
+              not_a_string: *not_a_string
+              immutable: &immutable "ne se modifie pas : retirez le rattachement et créez-en un autre"
+              siret_already_attached: désigne un SIRET auquel l'agent est déjà rattaché
+              unknown_organization: *unknown_organization
+            insee_code:
+              not_a_string: *not_a_string
+              immutable: *immutable
+            role:
+              not_a_string: *not_a_string
+            job_title:
+              not_a_string: *not_a_string
+            phone_number:
+              not_a_string: *not_a_string
+            mobile_phone_number:
+              not_a_string: *not_a_string
+            data_stream_codes: *data_stream_codes_messages
+            all_data_streams:
+              inclusion: doit être le booléen JSON true ou false
+              required: "doit valoir true pour donner à un administrateur local l'accès à tous les flux, avec une liste de codes vide"
+              inconsistent: "ne vaut true que pour un administrateur local sans code de flux"
 
   api:
     agent_mailer:
@@ -91,6 +135,7 @@ fr:
       v1:
         agents:
           missing_envelope: La demande doit porter l'agent sous la clé « agent ».
+          invalid_actor: "L'en-tête X-Actor-Id doit désigner qui demande l'opération : 1 à 255 caractères visibles, sans espace."
           unavailable: Le référentiel V1 ne répond pas. Réessayez dans quelques instants.
 
   portail:
@@ -339,6 +384,7 @@ fr:
         info: Qu'est-ce que ProConnect ?
         info_title: Qu'est-ce que ProConnect ? - nouvelle fenêtre
       expired: Votre session a expiré, reconnectez-vous pour continuer.
+      email_changed: Votre adresse électronique a changé, reconnectez-vous avec la nouvelle adresse.
       create:
         signed_in: Vous êtes connecté.
       destroy:

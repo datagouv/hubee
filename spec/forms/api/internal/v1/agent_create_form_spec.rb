@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-RSpec.describe API::Internal::V1::AgentForm do
+RSpec.describe API::Internal::V1::AgentCreateForm do
   # Le cas standard : un membre habilité sur un flux.
   def payload(identity = {}, membership = {})
     {

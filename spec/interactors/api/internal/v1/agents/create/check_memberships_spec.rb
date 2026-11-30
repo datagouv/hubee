@@ -5,7 +5,7 @@ require "rails_helper"
 RSpec.describe API::Internal::V1::Agents::Create::CheckMemberships do
   describe ".call" do
     def validated_form(**attributes)
-      build(:api_internal_v1_agent_form, **attributes).tap(&:validate)
+      build(:api_internal_v1_agent_create_form, **attributes).tap(&:validate)
     end
 
     def attach(email:, siret:, insee_code:)
