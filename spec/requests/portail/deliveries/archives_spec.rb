@@ -78,6 +78,7 @@ RSpec.describe "Portail::Deliveries::Archives", type: :request do
       )
       expect(response.headers["Cache-Control"]).to eq("no-store")
       expect(response.headers["Content-Length"]).to eq(response.body.bytesize.to_s)
+      expect(response.headers["ETag"]).to be_nil
       expect(entries(response.body)).to eq([
         ["20260923-14.05_DGS-CERTDC-0000000000001-01/certificat.pdf", "%PDF-1.7\n\xFF\xFE\x00binaire".b],
         ["20260923-14.05_DGS-CERTDC-0000000000001-01/flux.xml", "<xml/>".b]
