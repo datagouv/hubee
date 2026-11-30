@@ -8,6 +8,7 @@ module API
           # Une écriture sans sa trace n'a pas lieu : tout se fait dans une seule transaction.
           class Register
             include Interactor
+            include TraceOrigin
 
             # L'agent a disparu entre l'insertion et sa relecture : un changement d'adresse ou une suppression
             # simultanés. Une 500 et non une 404, qui dirait la route inexistante : l'appelant peut rejouer,
@@ -81,9 +82,7 @@ module API
             # Ni nom ni téléphone : l'adresse suffit à désigner l'agent, même après sa suppression.
             def metadata
               {
-                api_client: context.api_client.name,
-                api_client_uid: context.api_client.uid,
-                request_id: context.request_id,
+                **trace_origin,
                 email: form.email,
                 siret: form.siret,
                 insee_code: form.insee_code,

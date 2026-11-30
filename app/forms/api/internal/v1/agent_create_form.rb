@@ -8,6 +8,7 @@ module API
         include ActiveModel::Model
         include ActiveModel::Attributes
         include ActiveModel::Attributes::Normalization
+        include FieldValidity
 
         MEMBERSHIP_ATTRIBUTES = %i[siret insee_code role job_title phone_number mobile_phone_number data_stream_codes].freeze
 
@@ -64,9 +65,6 @@ module API
           @source_info_given = true
           super
         end
-
-        # Une vérification ne porte que sur des champs valides : les autres ont déjà leur motif.
-        def valid_on?(*attributes) = attributes.none? { errors.include?(it) }
 
         # Les entrées que vérifient les étapes partagées avec la modification : le form lui-même, seul
         # rattachement demandé, quand ce qu'elles examinent est valide.

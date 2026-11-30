@@ -14,6 +14,7 @@ module API
       # rattachement lisent valid_on? sur leurs champs.
       class DesiredMembership
         include ActiveModel::Validations
+        include FieldValidity
 
         STRING_ATTRIBUTES = %i[siret insee_code role job_title phone_number mobile_phone_number].freeze
 
@@ -38,9 +39,6 @@ module API
         def final_state
           {role:, data_stream_codes: data_stream_codes.sort, job_title:, phone_number:, mobile_phone_number:}
         end
-
-        # Une vérification ne porte que sur des champs valides : les autres ont déjà leur motif.
-        def valid_on?(*attributes) = attributes.none? { errors.include?(it) }
 
         # La valeur reçue, que les messages citent : `all_data_streams` n'a pas de lecteur.
         def read_attribute_for_validation(attribute) = @attributes[attribute.to_s]
