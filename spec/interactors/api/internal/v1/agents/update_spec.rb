@@ -51,7 +51,7 @@ RSpec.describe API::Internal::V1::Agents::Update do
 
       expect(result).to be_failure
       expect(result.form.errors.details).to eq(email: [{error: :invalid, value: "alice"}])
-      expect(result.form.entries.sole.errors.details).to eq(
+      expect(result.form.membership_list.entries.sole.errors.details).to eq(
         siret: [{error: :unknown_organization}], data_stream_codes: [{error: :unknown_data_stream, code: "INCONNU"}]
       )
     end

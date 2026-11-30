@@ -155,7 +155,7 @@ RSpec.describe API::Internal::V1::Agents::Update::Write do
 
         expect(result).to be_failure
         expect(result.refusals).to be_nil
-        expect(result.form.entries.sole.errors.details).to eq(siret: [{error: data[:reason]}])
+        expect(result.form.membership_list.entries.sole.errors.details).to eq(siret: [{error: data[:reason]}])
       end
     end
   end

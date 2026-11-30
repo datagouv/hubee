@@ -13,6 +13,7 @@ module API
           # l'ont été à leur attribution.
           class Write
             include Interactor
+            include TraceOrigin
 
             def call
               ActiveRecord::Base.transaction do
@@ -131,13 +132,7 @@ module API
             end
 
             def trace(eventable, event_type, **fields)
-              Event.create!(eventable:, event_type:, metadata: {
-                api_client: context.api_client.name,
-                api_client_uid: context.api_client.uid,
-                request_id: context.request_id,
-                declared_actor: context.declared_actor,
-                **fields
-              })
+              Event.create!(eventable:, event_type:, metadata: {**trace_origin, **fields})
             end
           end
         end

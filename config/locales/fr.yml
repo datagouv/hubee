@@ -83,7 +83,10 @@ fr:
               email_taken: est déjà celle d'un autre agent
             civility:
               not_a_string: *not_a_string
-            memberships:
+        # Les motifs de la liste entière, rendus sous `memberships.base`.
+        api/internal/v1/membership_list:
+          attributes:
+            base:
               not_a_list: doit être une liste de rattachements
               too_many: "ne peut pas compter plus de %{count} rattachements"
               too_many_data_stream_codes: "ne peut pas demander la vérification de plus de %{count} codes de flux distincts"
