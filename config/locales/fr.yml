@@ -68,7 +68,7 @@ fr:
             data_stream_codes: &data_stream_codes_messages
               missing: "doit être fournie : une liste de codes, vide pour un administrateur local qui a accès à tous les flux"
               not_a_list: doit être une liste de codes
-              required_for_member: doit compter au moins un code pour un membre
+              required_for_member: doit compter au moins un flux pour un membre
               too_many: "ne peut pas compter plus de %{count} codes distincts"
               invalid_code: "contient un code invalide : « %{code} »"
               unknown_data_stream: "contient un code de flux inconnu du référentiel : « %{code} »"
@@ -86,6 +86,7 @@ fr:
             memberships:
               not_a_list: doit être une liste de rattachements
               too_many: "ne peut pas compter plus de %{count} rattachements"
+              too_many_data_stream_codes: "ne peut pas demander la vérification de plus de %{count} codes de flux distincts"
               at_least_one: "doit compter au moins un rattachement : pour retirer tout accès, supprimez l'agent"
               siret_already_attached: "compte deux rattachements sur un même SIRET : retirez l'un d'eux"
         api/internal/v1/membership_entry_form:
@@ -102,7 +103,8 @@ fr:
               invalid: *siret_invalid
               not_a_string: *not_a_string
               immutable: &immutable "ne se modifie pas : retirez le rattachement et créez-en un autre"
-              siret_already_attached: désigne un SIRET auquel l'agent est déjà rattaché
+              organization_already_attached: désigne une organisation à laquelle l'agent est déjà rattaché
+              siret_already_attached: "désigne un SIRET auquel l'agent est déjà rattaché sous un autre code INSEE : retirez l'autre rattachement pour changer d'organisation"
               unknown_organization: *unknown_organization
             insee_code:
               not_a_string: *not_a_string
@@ -118,8 +120,8 @@ fr:
             data_stream_codes: *data_stream_codes_messages
             all_data_streams:
               inclusion: doit être le booléen JSON true ou false
-              required: "doit valoir true pour donner à un administrateur local l'accès à tous les flux, avec une liste de codes vide"
-              inconsistent: "ne vaut true que pour un administrateur local sans code de flux"
+              required: doit être confirmé pour donner à cet administrateur local l'accès à tous les flux de l'organisation
+              inconsistent: ne s'applique qu'à un administrateur local sans flux sélectionné
 
   api:
     agent_mailer:
@@ -135,7 +137,8 @@ fr:
       v1:
         agents:
           missing_envelope: La demande doit porter l'agent sous la clé « agent ».
-          invalid_actor: "L'en-tête X-Actor-Id doit désigner qui demande l'opération : 1 à 255 caractères visibles, sans espace."
+          missing_actor: La demande doit désigner dans l'en-tête X-Actor-Id la personne ou le traitement qui agit.
+          invalid_actor: "L'en-tête X-Actor-Id ne doit contenir que des lettres ASCII sans accent, des chiffres et les caractères . _ : @ - (de 1 à 255 caractères)."
           unavailable: Le référentiel V1 ne répond pas. Réessayez dans quelques instants.
 
   portail:

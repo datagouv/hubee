@@ -11,8 +11,9 @@ module API
         }.freeze
 
         # Qui, chez le client, demande l'opération : un identifiant de personne ou de traitement
-        # (`datapass:<demande>`, `job:<nom>`…), recopié tel quel dans les traces.
-        ACTOR_FORMAT = /\A[[:graph:]]{1,255}\z/
+        # (`admin:<id>`, `job:<nom>`…), recopié tel quel dans les traces. Un identifiant, pas un texte :
+        # rien n'est nettoyé ni tronqué, la trace porte la valeur exacte ou l'écriture n'a pas lieu.
+        ACTOR_FORMAT = /\A[A-Za-z0-9._:@-]{1,255}\z/
 
         # Sans quoi Rails envelopperait lui-même un payload qui a oublié la clé `agent`.
         wrap_parameters false
@@ -72,9 +73,13 @@ module API
         def declared_actor = request.headers["X-Actor-Id"]
 
         def require_declared_actor
-          return if declared_actor.is_a?(String) && declared_actor.match?(ACTOR_FORMAT)
+          return render_actor_refusal(:missing_actor) if declared_actor.blank?
 
-          render json: {error: "invalid_actor", message: I18n.t("api.internal.v1.agents.invalid_actor")}, status: :bad_request
+          render_actor_refusal(:invalid_actor) unless declared_actor.match?(ACTOR_FORMAT)
+        end
+
+        def render_actor_refusal(error)
+          render json: {error:, message: I18n.t("api.internal.v1.agents.#{error}")}, status: :bad_request
         end
 
         # Pundit juge la question de l'action : `index?`, `show?`, `create?` ou `update?`.

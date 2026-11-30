@@ -126,7 +126,10 @@ RSpec.describe "PATCH /api/internal/v1/agents/:id", type: :request do
     }.not_to change { written }
 
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json).to eq("memberships" => {"0" => {"siret" => ["désigne un SIRET auquel l'agent est déjà rattaché"]}})
+    expect(json).to eq("memberships" => {"0" => {"siret" => [
+      "désigne un SIRET auquel l'agent est déjà rattaché sous un autre code INSEE : retirez l'autre rattachement " \
+      "pour changer d'organisation"
+    ]}})
   end
 
   it "refuses to remove the last membership" do
@@ -206,22 +209,52 @@ RSpec.describe "PATCH /api/internal/v1/agents/:id", type: :request do
   end
 
   {
-    "without X-Actor-Id" => nil,
-    "with an empty X-Actor-Id" => "",
-    "with an X-Actor-Id holding a space" => "admin 42",
-    "with an X-Actor-Id longer than 255 characters" => "a" * 256
-  }.each do |case_name, actor|
+    "without X-Actor-Id" => {actor: nil, error: "missing_actor"},
+    "with an empty X-Actor-Id" => {actor: "", error: "missing_actor"},
+    "with an X-Actor-Id holding a space" => {actor: "admin 42", error: "invalid_actor"},
+    "with an X-Actor-Id holding a character outside the identifier set" => {actor: "admin<42>", error: "invalid_actor"},
+    "with an X-Actor-Id longer than 255 characters" => {actor: "a" * 256, error: "invalid_actor"}
+  }.each do |case_name, data|
     it "answers 400 #{case_name}" do
       agent = habilitated_agent
 
-      expect { modify(agent.id, {agent: {civility: "ms"}}, actor:) }.not_to change { written }
+      expect { modify(agent.id, {agent: {civility: "ms"}}, actor: data[:actor]) }.not_to change { written }
 
       expect(response).to have_http_status(:bad_request)
-      expect(json).to eq(
-        "error" => "invalid_actor",
-        "message" => "L'en-tête X-Actor-Id doit désigner qui demande l'opération : 1 à 255 caractères visibles, sans espace."
-      )
+      expect(json).to eq("error" => data[:error], "message" => I18n.t("api.internal.v1.agents.#{data[:error]}"))
     end
+  end
+
+  it "says what X-Actor-Id must hold" do
+    agent = habilitated_agent
+
+    modify(agent.id, {agent: {civility: "ms"}}, actor: nil)
+    missing = JSON.parse(response.body)["message"]
+    modify(agent.id, {agent: {civility: "ms"}}, actor: "admin 42")
+
+    expect(response).to have_http_status(:bad_request)
+    expect(missing).to eq("La demande doit désigner dans l'en-tête X-Actor-Id la personne ou le traitement qui agit.")
+    expect(json["message"]).to eq(
+      "L'en-tête X-Actor-Id ne doit contenir que des lettres ASCII sans accent, des chiffres et les caractères . _ : @ - " \
+      "(de 1 à 255 caractères)."
+    )
+  end
+
+  it "accepts an X-Actor-Id made of letters, digits and . _ : @ -" do
+    agent = habilitated_agent
+
+    modify(agent.id, {agent: {civility: "ms"}}, actor: "job:purge_2026-11.v2@admin-portal")
+
+    expect(response).to have_http_status(:ok)
+    expect(Event.sole.metadata["declared_actor"]).to eq("job:purge_2026-11.v2@admin-portal")
+  end
+
+  # L'ordre des contrôles fait partie du contrat : l'en-tête est jugé avant la recherche de l'agent.
+  it "answers 400 without X-Actor-Id, even on an unknown agent" do
+    modify("0190a0a0-0000-7000-8000-000000000000", {agent: {civility: "ms"}}, actor: nil)
+
+    expect(response).to have_http_status(:bad_request)
+    expect(json).to include("error" => "missing_actor")
   end
 
   it "answers 404 for an unknown agent" do

@@ -182,9 +182,11 @@ RSpec.describe API::Internal::V1::MembershipEntryForm do
       unrestricted = entry(creation("role" => "local_administrator", "data_stream_codes" => [])).tap(&:validate)
 
       expect(submitted.errors.to_hash).to eq(_destroy: ["doit être le booléen JSON true ou false"])
+      restricted = entry({"id" => membership.id, "all_data_streams" => true}, membership:).tap(&:validate)
       expect(unrestricted.errors.to_hash).to eq(all_data_streams: [
-        "doit valoir true pour donner à un administrateur local l'accès à tous les flux, avec une liste de codes vide"
+        "doit être confirmé pour donner à cet administrateur local l'accès à tous les flux de l'organisation"
       ])
+      expect(restricted.errors.to_hash).to eq(all_data_streams: ["ne s'applique qu'à un administrateur local sans flux sélectionné"])
     end
   end
 

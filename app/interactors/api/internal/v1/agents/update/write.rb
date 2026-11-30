@@ -16,18 +16,12 @@ module API
 
             def call
               ActiveRecord::Base.transaction do
-                form = locked_form
-                context.fail!(form:) unless form.valid?
+                @form = locked_form
+                context.fail!(form: @form) unless @form.valid?
 
-                apply(form)
+                apply(@form)
               end
               context.agent = Agent.includes(memberships: %i[organization_link data_stream_accesses]).find(context.form.agent.id)
-            rescue ActiveRecord::RecordNotUnique
-              context.fail!(refusals: [:email_taken])
-            rescue ActiveRecord::RecordInvalid => e
-              raise unless e.record.is_a?(Agent) && e.record.errors.of_kind?(:email, :taken)
-
-              context.fail!(refusals: [:email_taken])
             end
 
             private
@@ -51,17 +45,30 @@ module API
               changes = form.identity_changes
               return if changes.empty?
 
-              form.agent.update!(email: form.email, civility: form.civility)
+              write_identity(form)
               trace(form.agent, "agent.updated", email: form.agent.email,
                 before: changes.transform_values(&:first), after: changes.transform_values(&:last))
             end
 
-            # Les habilitations et les sessions ouvertes sur ce rattachement suivent, par la base.
+            # Un appel simultané a pris l'adresse depuis CheckEmailAvailability : la validation d'unicité
+            # d'Agent la voit le plus souvent, l'index unique sinon.
+            def write_identity(form)
+              form.agent.update!(email: form.email, civility: form.civility)
+            rescue ActiveRecord::RecordNotUnique
+              context.fail!(refusals: [:email_taken])
+            rescue ActiveRecord::RecordInvalid => e
+              raise unless e.record.errors.of_kind?(:email, :taken)
+
+              context.fail!(refusals: [:email_taken])
+            end
+
+            # Les habilitations et les sessions ouvertes sur ce rattachement suivent, par la base. La trace dit
+            # l'accès retiré, lu avant la suppression.
             def remove(agent, entry)
               membership = entry.membership
-              before = MembershipEntryForm.state_of(membership)
+              access = {role: membership.role, data_stream_codes: membership.data_stream_codes.sort}
               membership.destroy!
-              trace_membership(agent, membership, "membership.deleted", before:, after: nil)
+              trace_membership(agent, membership, "membership.deleted", **access)
             end
 
             def modify(agent, entry)
@@ -82,10 +89,31 @@ module API
 
             def create_membership(agent, entry)
               state = entry.final_state
-              membership = Membership.create!(agent:, organization_link: find_or_create_organization_link(entry),
-                **state.except(:data_stream_codes))
+              membership = attach(agent, entry, state)
               state[:data_stream_codes].each { membership.data_stream_accesses.create!(data_stream_code: it) }
-              trace_membership(agent, membership, "membership.created", before: nil, after: state)
+              # La trace de l'enregistrement : les codes dans l'ordre de la demande, ni fonction ni téléphone.
+              trace_membership(agent, membership, "membership.created", role: state[:role], data_stream_codes: entry.data_stream_codes)
+            end
+
+            # Sous le verrou de l'agent, le rejugement a déjà vu toute organisation présente : ce filet garde une
+            # 422 sur la ligne, si le verrou disparaît un jour, plutôt qu'une 500.
+            def attach(agent, entry, state)
+              Membership.create!(agent:, organization_link: find_or_create_organization_link(entry), **state.except(:data_stream_codes))
+            rescue ActiveRecord::RecordNotUnique
+              refuse_line(entry, :organization_already_attached)
+            rescue ActiveRecord::RecordInvalid => e
+              if e.record.errors.of_kind?(:organization_link, :siret_already_attached)
+                refuse_line(entry, :siret_already_attached)
+              elsif e.record.errors.of_kind?(:agent_id, :taken)
+                refuse_line(entry, :organization_already_attached)
+              else
+                raise
+              end
+            end
+
+            def refuse_line(entry, reason)
+              entry.errors.add(:siret, reason)
+              context.fail!(form: @form)
             end
 
             # Deux premiers agents d'une organisation rattachés en parallèle créent le même lien.
@@ -94,11 +122,12 @@ module API
               OrganizationLink.find_by!(siret: entry.siret, insee_code: entry.insee_code)
             end
 
-            # L'adresse et l'organisation désignent l'objet, même après la suppression de l'agent.
-            def trace_membership(agent, membership, event_type, before:, after:)
+            # L'adresse et l'organisation désignent l'objet, même après la suppression de l'agent. La suite
+            # dépend de l'action (cf. docs/DATABASE.md) : l'état à plat pour une création ou un retrait,
+            # l'avant et l'après des seuls champs changés pour une modification.
+            def trace_membership(agent, membership, event_type, **content)
               link = membership.organization_link
-              trace(membership, event_type, email: agent.email, siret: link.siret, insee_code: link.insee_code,
-                before:, after:)
+              trace(membership, event_type, email: agent.email, siret: link.siret, insee_code: link.insee_code, **content)
             end
 
             def trace(eventable, event_type, **fields)

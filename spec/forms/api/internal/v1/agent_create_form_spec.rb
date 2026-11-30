@@ -266,7 +266,7 @@ RSpec.describe API::Internal::V1::AgentCreateForm do
         email: ["doit être rempli(e)"],
         membership: {
           siret: ["doit comporter 14 chiffres"],
-          data_stream_codes: ["doit compter au moins un code pour un membre"]
+          data_stream_codes: ["doit compter au moins un flux pour un membre"]
         }
       )
     end

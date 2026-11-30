@@ -19,10 +19,6 @@ RSpec.describe API::Internal::V1::Agents::Update::Write do
        "declared_actor" => "admin:42", **fields.deep_stringify_keys}
     end
 
-    def member_state(role: "member", codes: ["CERTDC"], job_title: nil)
-      {role:, data_stream_codes: codes, job_title:, phone_number: nil, mobile_phone_number: nil}
-    end
-
     it "writes identity, removals, modifications and creations with one trace per changed object" do
       agent = habilitated_agent(civility: "ms")
       paris = agent.memberships.sole
@@ -30,7 +26,8 @@ RSpec.describe API::Internal::V1::Agents::Update::Write do
       form = agent_update_form(agent.reload, {"email" => "a.martin@ville.fr", "civility" => "mr", "memberships" => [
         {"id" => lyon.id, "_destroy" => true},
         {"id" => paris.id, "role" => "local_administrator", "job_title" => "DGS"},
-        {"siret" => "21130055300016", "insee_code" => "13055", "role" => "member", "data_stream_codes" => ["DECES"]}
+        {"siret" => "21130055300016", "insee_code" => "13055", "role" => "member", "data_stream_codes" => ["DECES", "CERTDC"],
+         "job_title" => "Officier d'état civil", "phone_number" => "+33123456789"}
       ]})
 
       result = write(form)
@@ -40,23 +37,24 @@ RSpec.describe API::Internal::V1::Agents::Update::Write do
       expect(result.agent.reload).to have_attributes(email: "a.martin@ville.fr", civility: "mr")
       expect(result.agent.memberships).to contain_exactly(paris, marseille)
       expect(paris.reload).to have_attributes(role: "local_administrator", job_title: "DGS", data_stream_codes: ["CERTDC"])
-      expect(marseille).to have_attributes(role: "member", data_stream_codes: ["DECES"])
+      expect(marseille).to have_attributes(role: "member", data_stream_codes: contain_exactly("CERTDC", "DECES"))
       expect(Membership.exists?(lyon.id)).to be(false)
       expect(Event.order(:created_at).pluck(:event_type, :eventable_type, :eventable_id, :metadata)).to eq([
         ["agent.updated", "Agent", agent.id, traced(
           email: "a.martin@ville.fr",
           before: {email: "alice.martin@ville.fr", civility: "ms"}, after: {email: "a.martin@ville.fr", civility: "mr"}
         )],
+        # Création et retrait : l'état à plat, comme la trace de l'enregistrement, ni fonction ni téléphone.
         ["membership.deleted", "Membership", lyon.id, traced(
-          email: "a.martin@ville.fr", siret: "21690123100011", insee_code: "69123", before: member_state, after: nil
+          email: "a.martin@ville.fr", siret: "21690123100011", insee_code: "69123", role: "member", data_stream_codes: ["CERTDC"]
         )],
         ["membership.updated", "Membership", paris.id, traced(
           email: "a.martin@ville.fr", siret: "21750056000016", insee_code: "75056",
           before: {role: "member", job_title: nil}, after: {role: "local_administrator", job_title: "DGS"}
         )],
         ["membership.created", "Membership", marseille.id, traced(
-          email: "a.martin@ville.fr", siret: "21130055300016", insee_code: "13055",
-          before: nil, after: member_state(codes: ["DECES"])
+          email: "a.martin@ville.fr", siret: "21130055300016", insee_code: "13055", role: "member",
+          data_stream_codes: ["DECES", "CERTDC"]
         )]
       ])
     end
@@ -130,6 +128,35 @@ RSpec.describe API::Internal::V1::Agents::Update::Write do
 
       expect(result).to be_failure
       expect(result.refusals).to eq([:email_taken])
+    end
+
+    # Le verrou de l'agent rend ces courses impossibles aujourd'hui : le filet garde une 422 sur la ligne si
+    # le verrou disparaît, jamais une 500 ni une adresse prise.
+    {
+      "the unique index" => {error: ActiveRecord::RecordNotUnique, reason: :organization_already_attached},
+      "the uniqueness validation" => {
+        error: ActiveRecord::RecordInvalid.new(Membership.new.tap { it.errors.add(:agent_id, :taken) }),
+        reason: :organization_already_attached
+      },
+      "the rule of one membership per SIRET" => {
+        error: ActiveRecord::RecordInvalid.new(Membership.new.tap { it.errors.add(:organization_link, :siret_already_attached) }),
+        reason: :siret_already_attached
+      }
+    }.each do |case_name, data|
+      it "refuses on its line a creation that #{case_name} rejects meanwhile, and writes nothing" do
+        agent = habilitated_agent
+        form = agent_update_form(agent, {"email" => "a.martin@ville.fr", "memberships" => [
+          {"siret" => "21130055300016", "insee_code" => "13055", "role" => "member", "data_stream_codes" => ["CERTDC"]}
+        ]})
+        expect(Membership).to receive(:create!).and_raise(data[:error])
+
+        result = nil
+        expect { result = write(form) }.not_to change { [Agent.sole.email, Event.count] }
+
+        expect(result).to be_failure
+        expect(result.refusals).to be_nil
+        expect(result.form.entries.sole.errors.details).to eq(siret: [{error: data[:reason]}])
+      end
     end
   end
 end

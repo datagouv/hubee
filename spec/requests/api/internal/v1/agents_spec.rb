@@ -371,7 +371,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
         expect { register(payload({}, data_stream_codes: [])) }.not_to change { written }
 
         expect(response).to have_http_status(:unprocessable_content)
-        expect(json).to eq("membership" => {"data_stream_codes" => ["doit compter au moins un code pour un membre"]})
+        expect(json).to eq("membership" => {"data_stream_codes" => ["doit compter au moins un flux pour un membre"]})
       end
 
       it "refuses an incomplete identity and a malformed phone, each on its field" do

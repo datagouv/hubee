@@ -14,7 +14,9 @@ module API
         include ActiveModel::Validations
 
         # Une fiche d'admin-portal en compte une poignée : la borne arrête un appel abusif, même interne.
-        MAX_MEMBERSHIPS = 100
+        MAX_MEMBERSHIPS = 10
+        # La borne d'une adresse (RFC 5321) : le format seul n'en pose aucune.
+        EMAIL_MAX_LENGTH = 254
 
         attr_reader :agent, :payload, :entries
 
@@ -56,7 +58,12 @@ module API
         # créations, les codes de tout élément qui en apporte.
         def organization_entries = entries.select { it.creation? && it.valid_on?(:siret, :insee_code) }
 
-        def data_stream_entries = entries.select { it.applied? && it.valid_on?(:data_stream_codes) }
+        # Au-delà de la borne, aucun code n'est demandé au référentiel.
+        def data_stream_entries
+          return [] if errors.of_kind?(:memberships, :too_many_data_stream_codes)
+
+          entries.select { it.applied? && it.valid_on?(:data_stream_codes) }
+        end
 
         # Les motifs reprennent l'imbrication de la requête, enveloppe `agent` en moins. Un élément est
         # désigné par sa position, seul repère d'un rattachement à créer ; seuls ceux en erreur figurent.
@@ -97,6 +104,8 @@ module API
             errors.add(:email, :not_a_string)
           elsif value.blank?
             errors.add(:email, :blank)
+          elsif value.length > EMAIL_MAX_LENGTH
+            errors.add(:email, :too_long, count: EMAIL_MAX_LENGTH)
           elsif !value.match?(URI::MailTo::EMAIL_REGEXP)
             errors.add(:email, :invalid, value:)
           end
@@ -123,6 +132,7 @@ module API
           entries.each(&:validate)
           refuse_duplicated_ids
           judge_final_memberships
+          bound_data_stream_codes
         end
 
         # Le même rattachement cité deux fois : le motif va sur la seconde ligne, celle à corriger.
@@ -143,14 +153,31 @@ module API
         # Au plus un rattachement par SIRET : sur deux, le motif va à la ligne citée le plus bas dans la
         # requête, jamais à un rattachement que la demande ne cite pas. Deux rattachements non cités qui se
         # le partagent (une donnée antérieure à la règle) ne désignent aucune ligne : le motif va à la liste.
+        #
+        # Le motif dit quoi corriger : la même organisation fait de la ligne un doublon à supprimer ; un
+        # autre code INSEE demande de retirer l'ancien rattachement dans le même appel.
         def refuse_shared_sirets(rows)
           rows.group_by { it[:siret] }.each_value do |sharing|
-            sharing.sort_by { it[:position] }.drop(1).each do |row|
-              next row[:entry].errors.add(:siret, :siret_already_attached) if row[:entry]
+            sharing.sort_by! { it[:position] }
+            sharing.each_with_index.drop(1).each do |row, index|
+              next refuse_sharing_row(row, sharing.first(index)) if row[:entry]
 
               errors.add(:memberships, :siret_already_attached) unless errors.added?(:memberships, :siret_already_attached)
             end
           end
+        end
+
+        def refuse_sharing_row(row, above)
+          same_organization = above.any? { it[:insee_code] == row[:insee_code] }
+          row[:entry].errors.add(:siret, same_organization ? :organization_already_attached : :siret_already_attached)
+        end
+
+        # Chaque code distinct à vérifier coûte une question à hub-api, chaque élément n'étant borné que seul.
+        def bound_data_stream_codes
+          codes = entries.select { it.applied? && it.valid_on?(:data_stream_codes) }.flat_map(&:data_stream_codes_to_verify)
+          return if codes.uniq.size <= MembershipRules::MAX_DATA_STREAM_CODES
+
+          errors.add(:memberships, :too_many_data_stream_codes, count: MembershipRules::MAX_DATA_STREAM_CODES)
         end
 
         def final_memberships
@@ -160,10 +187,11 @@ module API
 
           kept = (@memberships - removed).map do |membership|
             entry, index = cited[membership]
-            {siret: membership.organization_link.siret, entry:, position: index || -1}
+            link = membership.organization_link
+            {siret: link.siret, insee_code: link.insee_code, entry:, position: index || -1}
           end
           created = effective.filter_map do |entry, index|
-            {siret: entry.siret, entry:, position: index} if entry.creation? && entry.valid_on?(:siret)
+            {siret: entry.siret, insee_code: entry.insee_code, entry:, position: index} if entry.creation? && entry.valid_on?(:siret)
           end
           kept + created
         end

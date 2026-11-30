@@ -355,7 +355,7 @@ appel) ne passe donc par aucun état intermédiaire. `PUT` n'existe pas (404).
 **Mise à jour partielle**, sur le modèle des attributs imbriqués de Rails (`fields_for`, `_destroy`) :
 
 - une clé absente ne change rien ; `null` ou `""` efface un champ facultatif (`civility`, `job_title`,
-  les téléphones) ;
+  les téléphones) ; l'adresse compte 254 caractères au plus ;
 - `first_name` et `last_name` sont ignorés : ProConnect les réécrit à chaque connexion ;
 - un rattachement que la liste ne cite pas est inchangé ; un retrait est toujours explicite ;
 - **avec `id`** : modification partielle de `role`, `data_stream_codes`, `job_title`, `phone_number`,
@@ -365,7 +365,8 @@ appel) ne passe donc par aucun état intermédiaire. `PUT` n'existe pas (404).
   rattachement disparaissent avec lui ;
 - **sans `id`** : création. `siret`, `insee_code`, `role` et `data_stream_codes` sont obligatoires,
   comme à l'enregistrement ; l'organisation est vérifiée au référentiel V1 ;
-- `data_stream_codes` remplace la liste entière. Seuls les codes ajoutés sont vérifiés auprès de hub-api ;
+- `data_stream_codes` remplace la liste entière. Seuls les codes ajoutés sont vérifiés auprès de hub-api,
+  100 codes distincts au plus sur toute la liste, chaque code n'étant demandé qu'une fois ;
 - `"all_data_streams": true` est exigé quand un rattachement devient « administrateur local avec
   `[]` », c'est-à-dire accès à tous les flux, sans l'être déjà ; il est refusé sur tout autre état final ;
 - les valeurs sont lues telles quelles : une valeur du mauvais type (`"role": 1`, `"_destroy": "true"`)
@@ -373,7 +374,16 @@ appel) ne passe donc par aucun état intermédiaire. `PUT` n'existe pas (404).
 
 Règles de l'agent, sur l'état final : au moins un rattachement (retirer le dernier est refusé : pour
 retirer tout accès, supprimer l'agent), au plus un rattachement par SIRET, un même `id` cité une
-seule fois, et seulement les `id` des rattachements de cet agent. Au plus 100 éléments par liste.
+seule fois, et seulement les `id` des rattachements de cet agent. Au plus 10 éléments par liste.
+
+Le motif d'un SIRET déjà présent dit quoi corriger : une ligne qui reprend une organisation déjà
+présente est un doublon ; une ligne sur le même SIRET avec un autre code INSEE demande de retirer
+l'autre rattachement (`_destroy`) dans le même appel.
+
+Les motifs qu'un administrateur peut provoquer (organisation, codes, rôle, confirmation de tous les
+flux) sont rédigés pour être affichés tels quels sous le champ du formulaire. Ceux que seul un client
+défaillant provoque (type erroné, `id` inconnu ou en double, liste mal formée) s'adressent au
+développeur du client.
 
 Une valeur renvoyée à l'identique ne produit ni modification ni trace : admin-portal peut renvoyer
 toute la fiche affichée. Un appel sans effet répond 200, comme les autres.
@@ -392,7 +402,7 @@ celui cité le plus bas, la ligne à corriger.
   "memberships": {
     "base": ["doit compter au moins un rattachement : pour retirer tout accès, supprimez l'agent"],
     "2": {"siret": ["ne désigne, avec ce code INSEE, aucune organisation du référentiel"]},
-    "3": {"siret": ["désigne un SIRET auquel l'agent est déjà rattaché"]}
+    "3": {"siret": ["désigne une organisation à laquelle l'agent est déjà rattaché"]}
   }
 }
 ```
@@ -400,7 +410,8 @@ celui cité le plus bas, la ligne à corriger.
 | Statut | Quand | Corps |
 |--------|-------|-------|
 | 400 | corps illisible (JSON mal formé) | `{"error": "bad_request", "message": "…"}` |
-| 400 | en-tête `X-Actor-Id` absent ou invalide | `{"error": "invalid_actor", "message": "…"}` |
+| 400 | en-tête `X-Actor-Id` absent ou vide | `{"error": "missing_actor", "message": "…"}` |
+| 400 | en-tête `X-Actor-Id` hors format | `{"error": "invalid_actor", "message": "…"}` |
 | 400 | enveloppe `agent` absente | `{"error": "missing_agent", "message": "…"}` |
 | 401 | jeton absent, inconnu, expiré ou révoqué | `{"error": "invalid_token", "message": "…"}` |
 | 403 | client sans le droit `internal:agents:update`, dont hub-api | `{"error": "forbidden", "message": "…"}` |
@@ -413,8 +424,8 @@ Un refus n'écrit rien. Pas de contrôle de version (`ETag`) : une modification 
 qu'elle cite, et deux modifications simultanées du même champ laissent la dernière, les traces
 gardant l'avant et l'après de chacune.
 
-**`X-Actor-Id`** : qui, chez le client, demande l'opération (1 à 255 caractères visibles, sans
-espace). Un identifiant de personne pour admin-portal ; pour un traitement sans personne derrière,
+**`X-Actor-Id`** : qui, chez le client, demande l'opération : de 1 à 255 caractères parmi les lettres
+ASCII sans accent, les chiffres et `. _ : @ -`, sans rien nettoyer ni tronquer. Un identifiant de personne pour admin-portal ; pour un traitement sans personne derrière,
 une forme `<origine>:<identifiant>` (`datapass:<demande>`, `import:<lot>`, `job:<nom>`). Il est
 recopié tel quel dans les traces, sans être vérifié : il dit qui le client déclare, pas qui s'est
 authentifié.
@@ -427,9 +438,10 @@ nouvelle adresse : l'ancienne est refusée.
 Chaque objet modifié laisse sa trace : `agent.updated`, `membership.created`, `membership.updated`,
 `membership.deleted`. Chacune porte le client appelant (nom et uid), la requête (`request_id`, commun
 aux traces d'un même appel), `declared_actor`, l'adresse finale de l'agent, l'organisation (`siret`,
-`insee_code`) pour un rattachement, puis `before` et `after` : les seuls champs changés pour une
-modification, l'état complet pour une création (`before` à `null`) ou un retrait (`after` à `null`).
-Elles restent lisibles après la suppression de l'agent, et sont conservées un an.
+`insee_code`) pour un rattachement. Une création et un retrait portent ensuite l'accès, à plat (`role`,
+`data_stream_codes`), comme la trace de l'enregistrement ; une modification, `before` et `after`, avec
+les seuls champs changés. La forme de chaque trace est décrite dans `docs/DATABASE.md`. Elles restent
+lisibles après la suppression de l'agent, et sont conservées un an.
 
 ### Ordre des contrôles
 
@@ -440,7 +452,7 @@ réponse :
 |-------|----------|-------|
 | 1 | jeton | 401 |
 | 2 | droit du client | 403, même sur une ressource inconnue, même si le corps est illisible |
-| 2 bis | en-tête `X-Actor-Id` (modification seulement) | 400 `invalid_actor` |
+| 2 bis | en-tête `X-Actor-Id` (modification seulement) | 400 `missing_actor` ou `invalid_actor` |
 | 3 | corps lisible | 400 `bad_request`, même sur une ressource inconnue |
 | 4 | ressource désignée par l'URL (agent) | 404 |
 | 5 | enveloppe présente (`agent`) | 400 `missing_agent` |
