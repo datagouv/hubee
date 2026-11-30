@@ -20,6 +20,7 @@ module API
 
         attr_reader :agent, :payload, :entries
 
+        validates_with StringValidator, attributes: %i[email civility]
         validate :email_well_formed, :civility_admitted, :memberships_well_formed
 
         def initialize(agent:, memberships:, payload:)
@@ -131,13 +132,12 @@ module API
         # Les éléments qui apportent des codes bien formés : leurs codes ajoutés se vérifient.
         def codes_carriers = entries.grep(DesiredMembership).select { it.valid_on?(:data_stream_codes) }
 
+        # Après StringValidator : une valeur qui n'est pas une chaîne a déjà son motif.
         def email_well_formed
-          return unless given?("email")
+          return unless given?("email") && valid_on?(:email)
 
           value = email
-          if !(value.nil? || value.is_a?(String))
-            errors.add(:email, :not_a_string)
-          elsif value.blank?
+          if value.blank?
             errors.add(:email, :blank)
           elsif value.length > EMAIL_MAX_LENGTH
             errors.add(:email, :too_long, count: EMAIL_MAX_LENGTH)
@@ -147,14 +147,10 @@ module API
         end
 
         def civility_admitted
-          return unless given?("civility")
+          return unless given?("civility") && valid_on?(:civility)
 
           value = @payload["civility"]
-          if !(value.nil? || value.is_a?(String))
-            errors.add(:civility, :not_a_string)
-          elsif value.present? && !Agent.civilities.key?(value)
-            errors.add(:civility, :inclusion, value:)
-          end
+          errors.add(:civility, :inclusion, value:) if value.present? && !Agent.civilities.key?(value)
         end
 
         def memberships_well_formed
@@ -202,9 +198,9 @@ module API
         # Chaque code distinct à vérifier coûte une question à hub-api, chaque élément n'étant borné que seul.
         def bound_data_stream_codes
           codes = codes_carriers.flat_map(&:data_stream_codes_to_verify)
-          return if codes.uniq.size <= MembershipRules::MAX_DATA_STREAM_CODES
+          return if codes.uniq.size <= MembershipRulesValidator::MAX_DATA_STREAM_CODES
 
-          errors.add(:memberships, :too_many_data_stream_codes, count: MembershipRules::MAX_DATA_STREAM_CODES)
+          errors.add(:memberships, :too_many_data_stream_codes, count: MembershipRulesValidator::MAX_DATA_STREAM_CODES)
         end
 
         def final_memberships

@@ -5,18 +5,17 @@ module API
     module V1
       # Un élément de `memberships` qui décrit l'état voulu d'un rattachement : une création
       # (MembershipCreation) ou une modification (MembershipUpdate). Les deux sont jugées par les règles de
-      # l'enregistrement (MembershipRules), sur l'état final.
+      # l'enregistrement (MembershipRulesValidator), sur l'état final.
       #
       # Lu dans le JSON brut, jamais converti : une valeur du mauvais type a son motif. Une clé absente garde
       # la valeur actuelle (aucune pour une création) ; une clé à `null` ou vide efface un champ facultatif.
       #
-      # Chaque sous-classe déclare toutes ses validations, dans l'ordre : ses règles propres d'abord, car
-      # celles du rattachement lisent valid_on? sur leurs champs.
+      # Chaque sous-classe déclare ses validations, dans l'ordre : ses règles propres d'abord, car celles du
+      # rattachement lisent valid_on? sur leurs champs.
       class DesiredMembership
         include ActiveModel::Validations
-        include MembershipRules
 
-        STRING_ATTRIBUTES = %w[siret insee_code role job_title phone_number mobile_phone_number].freeze
+        STRING_ATTRIBUTES = %i[siret insee_code role job_title phone_number mobile_phone_number].freeze
 
         def initialize(attributes)
           @attributes = attributes
@@ -27,7 +26,7 @@ module API
         def data_stream_codes
           return current(:data_stream_codes).to_a unless data_stream_codes_given?
 
-          MembershipRules.normalize_data_stream_codes(@attributes["data_stream_codes"])
+          MembershipRulesValidator.normalize_data_stream_codes(@attributes["data_stream_codes"])
         end
 
         def job_title = given?("job_title") ? @attributes["job_title"].presence : current(:job_title)
@@ -46,6 +45,8 @@ module API
         # La valeur reçue, que les messages citent : `all_data_streams` n'a pas de lecteur.
         def read_attribute_for_validation(attribute) = @attributes[attribute.to_s]
 
+        def data_stream_codes_given? = given?("data_stream_codes")
+
         # L'état d'un rattachement en base, sous la forme de final_state : l'avant d'une trace.
         def self.state_of(membership)
           {
@@ -58,8 +59,6 @@ module API
 
         def given?(key) = @attributes.key?(key)
 
-        def data_stream_codes_given? = given?("data_stream_codes")
-
         # La valeur que garde une clé absente : celle du rattachement modifié, aucune pour une création.
         def current(_attribute) = nil
 
@@ -71,13 +70,6 @@ module API
 
           value = @attributes[key]
           value.is_a?(String) ? Membership.normalize_value_for(:phone_number, value) : value
-        end
-
-        def strings_given
-          STRING_ATTRIBUTES.each do |attribute|
-            value = @attributes[attribute]
-            errors.add(attribute, :not_a_string) unless value.nil? || value.is_a?(String)
-          end
         end
 
         # Donner accès à tous les flux se demande explicitement : une liste vidée par erreur ne doit pas

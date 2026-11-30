@@ -9,7 +9,10 @@ module API
         # Le nom que le référentiel donne à l'organisation, posé par sa vérification (Shared::CheckOrganizations).
         attr_accessor :organization_name
 
-        validate :strings_given, :creation_complete, :membership_rules_respected, :all_data_streams_consistent
+        validates_with StringValidator, attributes: STRING_ATTRIBUTES
+        validate :creation_complete
+        validates_with MembershipRulesValidator
+        validate :all_data_streams_consistent
 
         def siret = @attributes["siret"]
 

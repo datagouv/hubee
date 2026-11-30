@@ -8,7 +8,10 @@ module API
       class MembershipUpdate < DesiredMembership
         attr_reader :membership
 
-        validate :strings_given, :organization_unchanged, :membership_rules_respected, :all_data_streams_consistent
+        validates_with StringValidator, attributes: STRING_ATTRIBUTES
+        validate :organization_unchanged
+        validates_with MembershipRulesValidator
+        validate :all_data_streams_consistent
 
         def initialize(membership, attributes)
           super(attributes)
