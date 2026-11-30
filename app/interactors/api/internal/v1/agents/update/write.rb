@@ -36,9 +36,9 @@ module API
             # le SIRET avant de le reprendre.
             def apply(form)
               update_identity(form)
-              form.entries.select(&:removal?).each { remove(form.agent, it) }
-              form.entries.select(&:modification?).each { modify(form.agent, it) }
-              form.entries.select(&:creation?).each { create_membership(form.agent, it) }
+              form.removals.each { remove(form.agent, it) }
+              form.updates.each { modify(form.agent, it) }
+              form.creations.each { create_membership(form.agent, it) }
             end
 
             def update_identity(form)
@@ -64,19 +64,19 @@ module API
 
             # Les habilitations et les sessions ouvertes sur ce rattachement suivent, par la base. La trace dit
             # l'accès retiré, lu avant la suppression.
-            def remove(agent, entry)
-              membership = entry.membership
+            def remove(agent, removal)
+              membership = removal.membership
               access = {role: membership.role, data_stream_codes: membership.data_stream_codes.sort}
               membership.destroy!
               trace_membership(agent, membership, "membership.deleted", **access)
             end
 
-            def modify(agent, entry)
-              changes = entry.changes
+            def modify(agent, update)
+              changes = update.changes
               return if changes.empty?
 
-              membership = entry.membership
-              membership.update!(entry.final_state.except(:data_stream_codes))
+              membership = update.membership
+              membership.update!(update.final_state.except(:data_stream_codes))
               replace_data_stream_codes(membership, changes[:data_stream_codes]) if changes.key?(:data_stream_codes)
               trace_membership(agent, membership, "membership.updated",
                 before: changes.transform_values(&:first), after: changes.transform_values(&:last))
@@ -87,39 +87,39 @@ module API
               (after - before).each { membership.data_stream_accesses.create!(data_stream_code: it) }
             end
 
-            def create_membership(agent, entry)
-              state = entry.final_state
-              membership = attach(agent, entry, state)
+            def create_membership(agent, creation)
+              state = creation.final_state
+              membership = attach(agent, creation, state)
               state[:data_stream_codes].each { membership.data_stream_accesses.create!(data_stream_code: it) }
               # La trace de l'enregistrement : les codes dans l'ordre de la demande, ni fonction ni téléphone.
-              trace_membership(agent, membership, "membership.created", role: state[:role], data_stream_codes: entry.data_stream_codes)
+              trace_membership(agent, membership, "membership.created", role: state[:role], data_stream_codes: creation.data_stream_codes)
             end
 
             # Sous le verrou de l'agent, le rejugement a déjà vu toute organisation présente : ce filet garde une
             # 422 sur la ligne, si le verrou disparaît un jour, plutôt qu'une 500.
-            def attach(agent, entry, state)
-              Membership.create!(agent:, organization_link: find_or_create_organization_link(entry), **state.except(:data_stream_codes))
+            def attach(agent, creation, state)
+              Membership.create!(agent:, organization_link: find_or_create_organization_link(creation), **state.except(:data_stream_codes))
             rescue ActiveRecord::RecordNotUnique
-              refuse_line(entry, :organization_already_attached)
+              refuse_line(creation, :organization_already_attached)
             rescue ActiveRecord::RecordInvalid => e
               if e.record.errors.of_kind?(:organization_link, :siret_already_attached)
-                refuse_line(entry, :siret_already_attached)
+                refuse_line(creation, :siret_already_attached)
               elsif e.record.errors.of_kind?(:agent_id, :taken)
-                refuse_line(entry, :organization_already_attached)
+                refuse_line(creation, :organization_already_attached)
               else
                 raise
               end
             end
 
-            def refuse_line(entry, reason)
-              entry.errors.add(:siret, reason)
+            def refuse_line(creation, reason)
+              creation.errors.add(:siret, reason)
               context.fail!(form: @form)
             end
 
             # Deux premiers agents d'une organisation rattachés en parallèle créent le même lien.
-            def find_or_create_organization_link(entry)
-              OrganizationLink.insert({siret: entry.siret, insee_code: entry.insee_code}, unique_by: %i[siret insee_code])
-              OrganizationLink.find_by!(siret: entry.siret, insee_code: entry.insee_code)
+            def find_or_create_organization_link(creation)
+              OrganizationLink.insert({siret: creation.siret, insee_code: creation.insee_code}, unique_by: %i[siret insee_code])
+              OrganizationLink.find_by!(siret: creation.siret, insee_code: creation.insee_code)
             end
 
             # L'adresse et l'organisation désignent l'objet, même après la suppression de l'agent. La suite

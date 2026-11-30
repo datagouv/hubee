@@ -54,15 +54,21 @@ module API
         # Une vérification ne porte que sur des champs valides : les autres ont déjà leur motif.
         def valid_on?(*attributes) = attributes.none? { errors.include?(it) }
 
+        def creations = entries.grep(MembershipCreation)
+
+        def updates = entries.grep(MembershipUpdate)
+
+        def removals = entries.grep(MembershipRemoval)
+
         # Les entrées que vérifient les étapes partagées avec l'enregistrement : les organisations des
         # créations, les codes de tout élément qui en apporte.
-        def organization_entries = entries.select { it.creation? && it.valid_on?(:siret, :insee_code) }
+        def organization_entries = creations.select { it.valid_on?(:siret, :insee_code) }
 
         # Au-delà de la borne, aucun code n'est demandé au référentiel.
         def data_stream_entries
           return [] if errors.of_kind?(:memberships, :too_many_data_stream_codes)
 
-          entries.select { it.applied? && it.valid_on?(:data_stream_codes) }
+          codes_carriers
         end
 
         # Les motifs reprennent l'imbrication de la requête, enveloppe `agent` en moins. Un élément est
@@ -88,13 +94,42 @@ module API
           return [] unless list.is_a?(Array) && list.size <= MAX_MEMBERSHIPS
 
           by_id = @memberships.index_by(&:id)
-          list.map { |attributes| MembershipEntryForm.new(attributes:, membership: designated(attributes, by_id)) }
+          cited = Set.new
+          list.map { read_entry(it, by_id, cited) }
         end
 
-        def designated(attributes, by_id)
-          id = attributes["id"] if attributes.is_a?(Hash)
-          by_id[id] if id.is_a?(String)
+        # Chaque élément est lu une fois, à la construction : ce qu'il demande décide des règles qui le
+        # jugent. Un élément qu'on ne peut pas lire est rejeté avec son seul motif.
+        def read_entry(element, by_id, cited)
+          return MembershipRejection.new(element, :base, :not_an_object) unless element.is_a?(Hash)
+
+          destroy = element["_destroy"]
+          # Pas d'`inclusion` : Rails y admet une liste dont chaque élément est dans l'ensemble, [true] compris.
+          if element.key?("_destroy") && ![true, false].include?(destroy)
+            return MembershipRejection.new(element, :_destroy, :inclusion, value: destroy)
+          end
+          return read_designating_entry(element, by_id, cited) if element.key?("id")
+
+          # Un retrait sans `id` ne désigne rien.
+          (destroy == true) ? MembershipRejection.new(element, :id, :blank) : MembershipCreation.new(element)
         end
+
+        # Un `id` nul ne désigne rien : ce n'est ni une création, qui se demande sans `id`, ni un retrait à
+        # ignorer. Un `id` n'est cherché que parmi les rattachements de cet agent, jamais en base : celui d'un
+        # autre agent est inconnu, sans rien révéler de lui. L'inconnu passe avant le doublon.
+        def read_designating_entry(element, by_id, cited)
+          id = element["id"]
+          return MembershipRejection.new(element, :id, :blank) if id.nil?
+          return MembershipRejection.new(element, :id, :not_a_string) unless id.is_a?(String)
+          return MembershipRejection.new(element, :id, :unknown) unless by_id.key?(id)
+          # Le motif va sur la seconde citation, la ligne à corriger.
+          return MembershipRejection.new(element, :id, :duplicated) unless cited.add?(id)
+
+          (element["_destroy"] == true) ? MembershipRemoval.new(by_id[id]) : MembershipUpdate.new(by_id[id], element)
+        end
+
+        # Les éléments qui apportent des codes bien formés : leurs codes ajoutés se vérifient.
+        def codes_carriers = entries.grep(DesiredMembership).select { it.valid_on?(:data_stream_codes) }
 
         def email_well_formed
           return unless given?("email")
@@ -130,20 +165,12 @@ module API
           return errors.add(:memberships, :too_many, count: MAX_MEMBERSHIPS) if list.size > MAX_MEMBERSHIPS
 
           entries.each(&:validate)
-          refuse_duplicated_ids
           judge_final_memberships
           bound_data_stream_codes
         end
 
-        # Le même rattachement cité deux fois : le motif va sur la seconde ligne, celle à corriger.
-        def refuse_duplicated_ids
-          entries.select { it.id.is_a?(String) }.group_by(&:id).each_value do |citations|
-            citations.drop(1).each { it.errors.add(:id, :duplicated) }
-          end
-        end
-
-        # L'état final : les rattachements qui restent, puis les créations. Un élément dont l'`id` a un
-        # motif ne compte pas, sa ligne est déjà refusée.
+        # L'état final : les rattachements qui restent, puis les créations. Un élément rejeté ne compte pas,
+        # sa ligne est déjà refusée.
         def judge_final_memberships
           rows = final_memberships
           errors.add(:memberships, :at_least_one) if rows.empty?
@@ -174,24 +201,25 @@ module API
 
         # Chaque code distinct à vérifier coûte une question à hub-api, chaque élément n'étant borné que seul.
         def bound_data_stream_codes
-          codes = entries.select { it.applied? && it.valid_on?(:data_stream_codes) }.flat_map(&:data_stream_codes_to_verify)
+          codes = codes_carriers.flat_map(&:data_stream_codes_to_verify)
           return if codes.uniq.size <= MembershipRules::MAX_DATA_STREAM_CODES
 
           errors.add(:memberships, :too_many_data_stream_codes, count: MembershipRules::MAX_DATA_STREAM_CODES)
         end
 
         def final_memberships
-          effective = entries.each_with_index.select { |entry, _| entry.valid_on?(:id) }
-          removed = effective.filter_map { |entry, _| entry.membership if entry.removal? }
-          cited = effective.filter_map { |entry, index| [entry.membership, [entry, index]] if entry.modification? }.to_h
+          positioned = entries.each_with_index
+          cited = positioned.filter_map { |entry, index| [entry.membership, [entry, index]] if entry.is_a?(MembershipUpdate) }.to_h
 
-          kept = (@memberships - removed).map do |membership|
+          kept = (@memberships - removals.map(&:membership)).map do |membership|
             entry, index = cited[membership]
             link = membership.organization_link
             {siret: link.siret, insee_code: link.insee_code, entry:, position: index || -1}
           end
-          created = effective.filter_map do |entry, index|
-            {siret: entry.siret, insee_code: entry.insee_code, entry:, position: index} if entry.creation? && entry.valid_on?(:siret)
+          created = positioned.filter_map do |entry, index|
+            next unless entry.is_a?(MembershipCreation) && entry.valid_on?(:siret)
+
+            {siret: entry.siret, insee_code: entry.insee_code, entry:, position: index}
           end
           kept + created
         end
