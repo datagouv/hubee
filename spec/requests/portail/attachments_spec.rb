@@ -2,8 +2,9 @@
 
 require "rails_helper"
 
-# Ces exemples bouchonnent Portail::HubAPI et construisent des Portail::Delivery. La traduction
-# de la gem est éprouvée dans les specs de la frontière, la chaîne entière dans Cucumber.
+# Ces exemples bouchonnent Portail::HubAPI et construisent des Portail::Delivery, sauf la pièce
+# reçue entière ou en partie, de bout en bout contre le FakeClient. La traduction de la gem est
+# éprouvée dans les specs de la frontière, la chaîne entière dans Cucumber.
 RSpec.describe "Portail::Attachments", type: :request do
   let(:delivery_id) { "94b1b09d-b47f-4480-9b48-93b8b36108f2" }
   let(:attachment_id) { "a1111111-1111-1111-1111-111111111111" }
@@ -508,6 +509,84 @@ RSpec.describe "Portail::Attachments", type: :request do
           expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(delivery_on("CERTDC"))
 
           expect_a_refusal
+        end
+      end
+    end
+
+    # Une pièce reçue entière ou en partie, de bout en bout contre le FakeClient : la trace
+    # s'observe dans ses requêtes, et son absence aussi. Le fake sert la taille qu'il annonce,
+    # 1024 octets par défaut, et l'inventaire du portail la reprend.
+    whole_pieces = {
+      "received whole" => {byte_size: 1024},
+      "announced and received empty" => {byte_size: 0, body: ""}
+    }
+    incomplete_pieces = {
+      "without size" => {byte_size: nil},
+      "with a negative size" => {byte_size: -1},
+      "of another size than announced" => {byte_size: 1024, body: "x" * 1000},
+      "cut before the first block" => {byte_size: 1024, cut_after: 0},
+      "cut in the middle" => {byte_size: 1024, cut_after: 512},
+      "cut just before the end" => {byte_size: 1024, cut_after: 1023}
+    }
+    {
+      "a deposit piece" => ->(piece) { {data_package: build_v2_data_package(attachments: [piece])} },
+      "a piece added by an event" => lambda { |piece|
+        {data_package: build_v2_data_package(attachments: []),
+         events: [build_v2_event(id: "e2222222-2222-2222-2222-222222222222", event_type: :"attachment.created",
+           attachments: [piece])]}
+      }
+    }.each do |kind, placement|
+      context "with #{kind} served by the upstream" do
+        define_method(:placed) { |piece| instance_exec(piece, &placement) }
+
+        def serve_piece(byte_size:, body: nil, cut_after: nil)
+          client = use_hub_api_fake_client(HubApiV1::Testing::FakeClient.new(download_chunk_size: 256))
+          client.add_case(build_v2_delivery(id: delivery_id,
+            recipient: build_v2_recipient(siret: ProConnectTestHelper::TEST_SIRET,
+              code_insee: ProConnectTestHelper::TEST_INSEE_CODE),
+            **placed(build_v2_attachment(id: attachment_id, byte_size: byte_size))))
+          client.add_attachment_content(attachment_id: attachment_id, body: body) if body
+          client.interrupt_next_download(after_bytes: cut_after) if cut_after
+          client
+        end
+
+        def trace_requests(client) = client.requests_to("#{HubApiV1::Case::PATH}/#{delivery_id}/events")
+
+        whole_pieces.each do |situation, piece|
+          it "hands over a piece #{situation}, traced, leaving no file behind" do
+            sign_in_member
+            client = serve_piece(**piece)
+            files = watch_tempfiles
+            expect(Rails.error).not_to receive(:report)
+
+            get path
+
+            expect(response).to have_http_status(:success)
+            expect(response.body.b).to eq(piece.fetch(:body) { attachment_body_for(build_v2_attachment(id: attachment_id)) })
+            expect(trace_requests(client)).not_to be_empty
+            expect(files).to contain_exactly(be_released)
+          end
+        end
+
+        incomplete_pieces.each do |situation, piece|
+          it "renders the dedicated page for a piece #{situation}, reported, untraced, leaving no file behind" do
+            sign_in_member
+            client = serve_piece(**piece)
+            files = watch_tempfiles
+            # `hash_including` : le contexte entier est éprouvé à la frontière.
+            expect(Rails.error).to receive(:report).with(an_instance_of(Portail::HubAPI::IncompleteContent),
+              handled: true, context: hash_including(delivery_id: delivery_id, attachment_id: attachment_id))
+
+            get path
+
+            expect(response).to have_http_status(:service_unavailable)
+            expect(response.headers["Content-Disposition"]).to be_nil
+            page = Capybara.string(response.body)
+            expect(page).to have_css("h1", exact_text: "Cette pièce n'a pas pu être remise")
+            expect(page).to have_link("Retour au télédossier", href: "/teledossiers/#{delivery_id}")
+            expect(trace_requests(client)).to be_empty
+            expect(files).to contain_exactly(be_released)
+          end
         end
       end
     end

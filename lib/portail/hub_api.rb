@@ -19,6 +19,10 @@ module Portail
     # l'autre promettrait un réessai qui n'aboutira peut-être jamais.
     class ContentUnavailable < Error; end
 
+    # Une pièce reçue en partie (coupure, taille autre que celle annoncée) : même page que le contenu
+    # non servi, l'agent n'a rien d'autre à faire, mais signalée pour que sa fréquence se voie.
+    class IncompleteContent < ContentUnavailable; end
+
     # Paramètre refusé avant tout aller-retour réseau, typiquement un état ou une page trafiqués.
     # Montré à l'agent plutôt que corrigé en silence.
     class InvalidRequest < Error; end

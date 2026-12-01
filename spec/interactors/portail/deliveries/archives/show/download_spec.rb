@@ -7,8 +7,8 @@ RSpec.describe Portail::Deliveries::Archives::Show::Download do
   let(:delivery_id) { "94b1b09d-b47f-4480-9b48-93b8b36108f2" }
   let(:delivery) do
     build(:portail_delivery, id: delivery_id, attachments: [
-      build(:portail_attachment, id: "a1111111-1111-1111-1111-111111111111", filename: "certificat.pdf"),
-      build(:portail_attachment, id: "a2222222-2222-2222-2222-222222222222", filename: "flux.xml")
+      build(:portail_attachment, id: "a1111111-1111-1111-1111-111111111111", filename: "certificat.pdf", byte_size: 19),
+      build(:portail_attachment, id: "a2222222-2222-2222-2222-222222222222", filename: "flux.xml", byte_size: 6)
     ])
   end
   let(:membership) do
@@ -21,7 +21,7 @@ RSpec.describe Portail::Deliveries::Archives::Show::Download do
     client.add_case(build_v2_delivery(id: delivery_id,
       recipient: build_v2_recipient(siret: "12345678901234", code_insee: "75056"),
       data_package: build_v2_data_package(attachments: delivery.attachments.map { |attachment|
-        build_v2_attachment(id: attachment.id)
+        build_v2_attachment(id: attachment.id, byte_size: attachment.byte_size)
       })))
     client
   end
@@ -89,9 +89,10 @@ RSpec.describe Portail::Deliveries::Archives::Show::Download do
     client = serve_delivery
     previous_events = history(client)
     first_id, second_id = delivery.attachments.map(&:id)
-    stub_hub_api_v2_attachment_downloaded(first_id)
+    stub_hub_api_v2_attachment_downloaded(first_id, body: "%PDF-1.7\n\xFF\xFE\x00binaire".b)
     stub_hub_api_v2_attachment_unavailable(second_id)
     files = watch_tempfiles
+    expect(Rails.error).not_to receive(:report)
 
     result = nil
     events = capture_semantic_logger_events { result = fetch }
@@ -148,7 +149,7 @@ RSpec.describe Portail::Deliveries::Archives::Show::Download do
     client.add_case(build_v2_delivery(id: delivery_id,
       recipient: build_v2_recipient(siret: "98765432109876", code_insee: "75056"),
       data_package: build_v2_data_package(attachments: delivery.attachments.map { |attachment|
-        build_v2_attachment(id: attachment.id)
+        build_v2_attachment(id: attachment.id, byte_size: attachment.byte_size)
       })))
     previous_events = HubApiV1::V2::Delivery.find(id: delivery_id, siret: "98765432109876",
       code_insee: "75056", client: client).events
