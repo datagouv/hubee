@@ -15,6 +15,12 @@ RSpec.describe Portail::HubAPI::Attachments do
     {filename: "certificat.pdf", author: "Alice Martin", siret: "12345678901234", insee_code: "75056"}
   end
 
+  def events_path = "#{HubApiV1::Case::PATH}/#{delivery_id}/events"
+
+  # Les octets que le fake et les bouchons servent par défaut pour cette pièce, de la taille que
+  # la factory annonce.
+  def served_body(id = attachment_id) = attachment_body_for(build_v2_attachment(id: id))
+
   # Un dossier que le fake sert vraiment, avec les pièces demandées dedans — et servi à
   # l'organisation qui trace : le verbe d'écriture rejoue cette borne avant d'écrire.
   def add_served_case(client, attachment_ids = [attachment_id])
@@ -71,21 +77,41 @@ RSpec.describe Portail::HubAPI::Attachments do
   }
 
   describe ".download" do
-    let(:delivery) do
-      build(:portail_delivery, id: delivery_id, attachments: [build(:portail_attachment, id: attachment_id)])
-    end
+    let(:attachment) { build(:portail_attachment, id: attachment_id) }
+    let(:delivery) { build(:portail_delivery, id: delivery_id, attachments: [attachment]) }
 
-    # Des octets qui ne sont pas de l'UTF-8 valide : un ré-encodage en route se verrait.
-    it "returns the bytes of the attachment untouched" do
+    # Des octets qui ne sont pas de l'UTF-8 valide : un ré-encodage en route se verrait. Sans nom,
+    # le fichier ne peut être rouvert par personne : il se lit par son descripteur.
+    it "returns the bytes of the attachment untouched, in an unnamed file, rewound" do
       client = HubApiV1::Testing::FakeClient.new
       add_served_case(client)
       body = "%PDF-1.7\n\xFF\xFE\x00binaire".b
       client.add_attachment_content(attachment_id: attachment_id, body: body)
+      piece = build(:portail_attachment, id: attachment_id, byte_size: body.bytesize)
 
-      content = described_class.download(delivery: delivery, id: attachment_id, **trace, client: client)
+      file = described_class.download(delivery: delivery, attachment: piece, **trace, client: client)
 
-      expect(content).to eq(body)
-      expect(content.encoding).to eq(Encoding::BINARY)
+      expect(file.path).to be_nil
+      expect(file.pos).to eq(0)
+      expect(file.read).to eq(body)
+    ensure
+      file&.close!
+    end
+
+    # La pièce n'est jamais entière en mémoire : chaque bloc part sur le disque dès son arrivée.
+    it "writes each block to the file as it arrives" do
+      client = HubApiV1::Testing::FakeClient.new(download_chunk_size: 400)
+      add_served_case(client)
+      written = []
+      expect(Tempfile).to receive(:new).and_wrap_original do |new, *args, **options|
+        new.call(*args, **options).tap do |file|
+          expect(file).to receive(:write).exactly(3).times.and_wrap_original { |write, block| written << write.call(block) }
+        end
+      end
+
+      described_class.download(delivery: delivery, attachment: attachment, **trace, client: client).close!
+
+      expect(written).to eq([400, 400, 224])
     end
 
     # L'invariant du chantier : les octets reviennent ET l'historique du dossier a gagné la trace.
@@ -94,7 +120,7 @@ RSpec.describe Portail::HubAPI::Attachments do
       client = HubApiV1::Testing::FakeClient.new
       add_served_case(client)
 
-      described_class.download(delivery: delivery, id: attachment_id, **trace, client: client)
+      described_class.download(delivery: delivery, attachment: attachment, **trace, client: client).close!
 
       history = HubApiV1::V2::Delivery.find(id: delivery_id, siret: trace[:siret],
         code_insee: trace[:insee_code], client: client).events
@@ -107,52 +133,78 @@ RSpec.describe Portail::HubAPI::Attachments do
       client = HubApiV1::Testing::FakeClient.new
       expect(HubApiV1::V2::Attachment).to receive(:download).with(
         delivery_id: delivery_id, id: attachment_id, client: client
-      ).and_return("octets".b)
+      ).and_yield(served_body)
       # `notify: false` est une décision, pas un défaut hérité : elle se lit au site d'appel.
       expect(HubApiV1::V2::Delivery).to receive(:record_attachment_download).with(
         id: delivery_id, filename: "certificat.pdf", author: "Alice Martin",
         siret: "12345678901234", code_insee: "75056", notify: false, client: client
       ).and_return(build_v2_event)
 
-      described_class.download(delivery: delivery, id: attachment_id, **trace, client: client)
+      described_class.download(delivery: delivery, attachment: attachment, **trace, client: client).close!
     end
 
     it "hands the gem its shared client when none is injected" do
       shared = use_hub_api_fake_client
       expect(HubApiV1::V2::Attachment).to receive(:download).with(
         delivery_id: delivery_id, id: attachment_id, client: shared
-      ).and_return("octets".b)
+      ).and_yield(served_body)
       # `hash_including` : le hash complet est éprouvé par l'exemple précédent ; celui-ci ne porte
       # que sur le client servi par défaut.
       expect(HubApiV1::V2::Delivery).to receive(:record_attachment_download)
         .with(hash_including(client: shared)).and_return(build_v2_event)
 
-      described_class.download(delivery: delivery, id: attachment_id, **trace)
+      described_class.download(delivery: delivery, attachment: attachment, **trace).close!
     end
 
     # « Pas de trace, pas de fichier » : l'écriture refusée, l'appelant n'obtient rien. Le dossier
     # plein est un état durable de l'amont, pas un incident — rien ne part vers la supervision.
-    it "serves nothing when the history of the delivery is full" do
+    it "serves nothing and closes the file when the history of the delivery is full" do
       client = HubApiV1::Testing::FakeClient.new
       add_served_case(client)
       client.saturate_case(delivery_id)
+      files = watch_tempfiles
       expect(Rails.error).not_to receive(:report)
 
       expect {
-        described_class.download(delivery: delivery, id: attachment_id, **trace, client: client)
+        described_class.download(delivery: delivery, attachment: attachment, **trace, client: client)
       }.to raise_error(Portail::HubAPI::EventLimitReached)
+      expect(files).to contain_exactly(be_released)
     end
 
     # L'ordre est le contrat : sans octets, rien à tracer — une pièce que l'amont ne sert pas ne
     # doit pas consommer un des emplacements d'événements du dossier.
-    it "writes no trace when the content itself could not be served" do
+    it "writes no trace and closes the file when the content itself could not be served" do
       use_hub_api_fake_client
       stub_hub_api_v2_attachment_unavailable(attachment_id)
+      files = watch_tempfiles
       expect(HubApiV1::V2::Delivery).not_to receive(:record_attachment_download)
 
       expect {
-        described_class.download(delivery: delivery, id: attachment_id, **trace)
+        described_class.download(delivery: delivery, attachment: attachment, **trace)
       }.to raise_error(Portail::HubAPI::ContentUnavailable)
+      expect(files).to contain_exactly(be_released)
+    end
+
+    # Une erreur qui n'est pas de la gem (disque plein…) remonte telle quelle, sans trace. Le
+    # dernier bloc peut attendre dans le tampon de Ruby : le disque plein ne se révèle qu'au vidage.
+    {"writing" => :write, "flushing" => :rewind}.each do |step, method|
+      it "closes the file and writes no trace when #{step} the file fails" do
+        client = HubApiV1::Testing::FakeClient.new
+        add_served_case(client)
+        files = []
+        expect(Tempfile).to receive(:new).and_wrap_original do |new, *args, **options|
+          new.call(*args, **options).tap do |file|
+            expect(file).to receive(method).and_raise(Errno::ENOSPC)
+            files << file
+          end
+        end
+
+        expect {
+          described_class.download(delivery: delivery, attachment: attachment, **trace, client: client)
+        }.to raise_error(Errno::ENOSPC)
+        expect(client.requests_to(events_path)).to be_empty
+        expect(files).to contain_exactly(be_released)
+      end
     end
 
     # Rien n'est bouchonné : c'est le vrai « non trouvé » de l'amont qui doit se produire. Le
@@ -166,7 +218,8 @@ RSpec.describe Portail::HubAPI::Attachments do
       expect(Rails.error).not_to receive(:report)
 
       expect {
-        described_class.download(delivery: delivery, id: missing_id, **trace, client: client)
+        described_class.download(delivery: delivery, attachment: build(:portail_attachment, id: missing_id),
+          **trace, client: client)
       }.to raise_error(Portail::HubAPI::NotFound)
     end
 
@@ -174,7 +227,8 @@ RSpec.describe Portail::HubAPI::Attachments do
       client = HubApiV1::Testing::FakeClient.new
 
       expect {
-        described_class.download(delivery: delivery, id: "..", **trace, client: client)
+        described_class.download(delivery: delivery, attachment: build(:portail_attachment, id: ".."),
+          **trace, client: client)
       }.to raise_error(Portail::HubAPI::InvalidRequest)
       expect(client.requests).to be_empty
     end
@@ -188,7 +242,7 @@ RSpec.describe Portail::HubAPI::Attachments do
         delivery_id: delivery_id, attachment_id: attachment_id)
 
       expect {
-        described_class.download(delivery: delivery, id: attachment_id, **trace)
+        described_class.download(delivery: delivery, attachment: attachment, **trace)
       }.to raise_error(Portail::HubAPI::ContentUnavailable)
     end
 
@@ -203,7 +257,7 @@ RSpec.describe Portail::HubAPI::Attachments do
         end
 
         expect {
-          described_class.download(delivery: delivery, id: attachment_id, **trace)
+          described_class.download(delivery: delivery, attachment: attachment, **trace)
         }.to raise_error(error[:translated])
       end
     end
@@ -211,7 +265,7 @@ RSpec.describe Portail::HubAPI::Attachments do
     trace_errors.each do |situation, error|
       it "raises #{error[:translated].name.demodulize} for #{situation}, reported: #{error[:reported]}" do
         use_hub_api_fake_client
-        expect(HubApiV1::V2::Attachment).to receive(:download).and_return("octets".b)
+        expect(HubApiV1::V2::Attachment).to receive(:download).and_yield(served_body)
         expect(HubApiV1::V2::Delivery).to receive(:record_attachment_download).and_raise(error[:raised])
         if error[:reported]
           expect(Rails.error).to receive(:report).with(instance_of(error[:raised]), handled: true)
@@ -220,7 +274,7 @@ RSpec.describe Portail::HubAPI::Attachments do
         end
 
         expect {
-          described_class.download(delivery: delivery, id: attachment_id, **trace)
+          described_class.download(delivery: delivery, attachment: attachment, **trace)
         }.to raise_error(error[:translated])
       end
     end
@@ -228,9 +282,10 @@ RSpec.describe Portail::HubAPI::Attachments do
 
   describe ".download, for an attachment added by an event" do
     let(:event_id) { "e2222222-2222-2222-2222-222222222222" }
+    let(:attachment) { build(:portail_attachment, id: attachment_id) }
     let(:delivery) do
       build(:portail_delivery, id: delivery_id, attachments: [],
-        events: [build(:portail_event, id: event_id, attachments: [build(:portail_attachment, id: attachment_id)])])
+        events: [build(:portail_event, id: event_id, attachments: [attachment])])
     end
 
     # La pièce sur un événement du dossier, aucune au dépôt : seule la route de l'événement la sert.
@@ -242,16 +297,19 @@ RSpec.describe Portail::HubAPI::Attachments do
           attachments: [build_v2_attachment(id: attachment_id)])]))
     end
 
-    it "returns the bytes of the event attachment untouched" do
+    it "returns the bytes of the event attachment untouched, in an unnamed file" do
       client = HubApiV1::Testing::FakeClient.new
       add_case_with_event_piece(client)
       body = "%PDF-1.7\n\xFF\xFE\x00binaire".b
       client.add_attachment_content(attachment_id: attachment_id, body: body)
+      piece = build(:portail_attachment, id: attachment_id, byte_size: body.bytesize)
 
-      content = described_class.download(delivery: delivery, id: attachment_id, **trace, client: client)
+      file = described_class.download(delivery: delivery, attachment: piece, **trace, client: client)
 
-      expect(content).to eq(body)
-      expect(content.encoding).to eq(Encoding::BINARY)
+      expect(file.path).to be_nil
+      expect(file.read).to eq(body)
+    ensure
+      file&.close!
     end
 
     # La trace d'une pièce du dépôt, telle quelle : la lecture V1 apparie l'une et l'autre par le
@@ -260,8 +318,8 @@ RSpec.describe Portail::HubAPI::Attachments do
       client = HubApiV1::Testing::FakeClient.new
       add_case_with_event_piece(client)
 
-      described_class.download(delivery: delivery, id: attachment_id,
-        **trace, filename: "Décision n°1 (signée).pdf", client: client)
+      described_class.download(delivery: delivery, attachment: attachment,
+        **trace, filename: "Décision n°1 (signée).pdf", client: client).close!
 
       history = HubApiV1::V2::Delivery.find(id: delivery_id, siret: trace[:siret],
         code_insee: trace[:insee_code], client: client).events
@@ -274,14 +332,13 @@ RSpec.describe Portail::HubAPI::Attachments do
       client = HubApiV1::Testing::FakeClient.new
       expect(HubApiV1::V2::Attachment).to receive(:download_from_event).with(
         delivery_id: delivery_id, event_id: event_id, id: attachment_id, client: client
-      ).ordered.and_return("octets".b)
+      ).ordered.and_yield(served_body)
       expect(HubApiV1::V2::Delivery).to receive(:record_attachment_download).with(
         id: delivery_id, filename: "certificat.pdf", author: "Alice Martin",
         siret: "12345678901234", code_insee: "75056", notify: false, client: client
       ).ordered.and_return(build_v2_event)
 
-      described_class.download(delivery: delivery, id: attachment_id,
-        **trace, client: client)
+      described_class.download(delivery: delivery, attachment: attachment, **trace, client: client).close!
     end
 
     # Par bouchons : saturer le dossier du fake en remplacerait l'historique, événement de la pièce
@@ -292,8 +349,7 @@ RSpec.describe Portail::HubAPI::Attachments do
       stub_hub_api_v2_attachment_download_limit_reached(delivery_id)
 
       expect {
-        described_class.download(delivery: delivery, id: attachment_id,
-          **trace)
+        described_class.download(delivery: delivery, attachment: attachment, **trace)
       }.to raise_error(Portail::HubAPI::EventLimitReached)
     end
 
@@ -305,8 +361,7 @@ RSpec.describe Portail::HubAPI::Attachments do
         delivery_id: delivery_id, attachment_id: attachment_id)
 
       expect {
-        described_class.download(delivery: delivery, id: attachment_id,
-          **trace)
+        described_class.download(delivery: delivery, attachment: attachment, **trace)
       }.to raise_error(Portail::HubAPI::ContentUnavailable)
     end
 
@@ -315,23 +370,23 @@ RSpec.describe Portail::HubAPI::Attachments do
       other = build(:portail_event, id: "e3333333-3333-3333-3333-333333333333",
         attachments: [build(:portail_attachment, id: "d4c3b2a1-6e5f-4a7b-8c9d-0e1f2a3b4c5d")])
       delivery = build(:portail_delivery, id: delivery_id, attachments: [],
-        events: [other, build(:portail_event, id: event_id, attachments: [build(:portail_attachment, id: attachment_id)])])
+        events: [other, build(:portail_event, id: event_id, attachments: [attachment])])
       client = HubApiV1::Testing::FakeClient.new
       expect(HubApiV1::V2::Attachment).to receive(:download_from_event).with(
         delivery_id: delivery_id, event_id: event_id, id: attachment_id, client: client
-      ).and_return("octets".b)
+      ).and_yield(served_body)
       expect(HubApiV1::V2::Delivery).to receive(:record_attachment_download).and_return(build_v2_event)
 
-      described_class.download(delivery: delivery, id: attachment_id, **trace, client: client)
+      described_class.download(delivery: delivery, attachment: attachment, **trace, client: client).close!
     end
 
     it "refuses an event identifier that is not a UUID before any upstream call" do
       delivery = build(:portail_delivery, id: delivery_id, attachments: [],
-        events: [build(:portail_event, id: "../attachments", attachments: [build(:portail_attachment, id: attachment_id)])])
+        events: [build(:portail_event, id: "../attachments", attachments: [attachment])])
       client = HubApiV1::Testing::FakeClient.new
 
       expect {
-        described_class.download(delivery: delivery, id: attachment_id, **trace, client: client)
+        described_class.download(delivery: delivery, attachment: attachment, **trace, client: client)
       }.to raise_error(Portail::HubAPI::InvalidRequest)
       expect(client.requests).to be_empty
     end
@@ -347,8 +402,7 @@ RSpec.describe Portail::HubAPI::Attachments do
         end
 
         expect {
-          described_class.download(delivery: delivery, id: attachment_id,
-            **trace)
+          described_class.download(delivery: delivery, attachment: attachment, **trace)
         }.to raise_error(error[:translated])
       end
     end
@@ -359,8 +413,6 @@ RSpec.describe Portail::HubAPI::Attachments do
 
     def content_path(id) = "#{HubApiV1::Case::PATH}/#{delivery_id}/attachments/#{id}"
 
-    def events_path = "#{HubApiV1::Case::PATH}/#{delivery_id}/events"
-
     def content_requests(client) = client.requests.count { |request| request.verb == :get_binary }
 
     def recorded_events(client)
@@ -368,28 +420,28 @@ RSpec.describe Portail::HubAPI::Attachments do
         client: client).events
     end
 
+    # Sans nom, l'archive se relit par son descripteur.
     def entries_of(archive)
-      Zip::File.open(archive.path) do |zip|
-        zip.entries.map { |entry| {name: entry.name, body: entry.get_input_stream.read} }
-      end
+      Zip::File.open_buffer(StringIO.new(archive.read)).entries
+        .map { |entry| {name: entry.name, body: entry.get_input_stream.read} }
     end
 
     def intercept_archive(&on_archive)
       expect(Portail::Archive).to receive(:new).and_wrap_original { |new, *args| new.call(*args).tap(&on_archive) }
     end
 
-    # La taille du fichier temporaire au moment de sa suppression.
-    def watch_size_at_deletion
+    # La taille du fichier temporaire au moment de sa fermeture.
+    def watch_size_at_closing
       sizes = []
       expect(Tempfile).to receive(:new).and_wrap_original do |new, *args, **options|
-        new.call(*args, **options).tap { |file| record_size_at_deletion(file, sizes) }
+        new.call(*args, **options).tap { |file| record_size_at_closing(file, sizes) }
       end
       sizes
     end
 
-    def record_size_at_deletion(file, sizes)
+    def record_size_at_closing(file, sizes)
       expect(file).to receive(:close!).and_wrap_original do |close|
-        sizes << File.size(file.path)
+        sizes << file.size
         close.call
       end
     end
@@ -416,46 +468,36 @@ RSpec.describe Portail::HubAPI::Attachments do
           content: "20260923-14.05_DOSSIER-42.zip", author: "Alice Martin", metadata: {})
       end
 
-      # Une pièce écrite avant que la suivante ne soit lue : jamais deux en mémoire.
-      it "writes each content to the archive before reading the next one" do
-        client = HubApiV1::Testing::FakeClient.new
+      # Aucune pièce n'est jamais entière en mémoire : chaque bloc entre dans le zip dès son
+      # arrivée, la pièce suivante n'est lue qu'une fois la précédente écrite.
+      it "writes each block to the archive as it arrives, one piece after the other" do
+        client = HubApiV1::Testing::FakeClient.new(download_chunk_size: 400)
         add_served_case(client, delivery.attachments.map(&:id))
-        reads_at_write = []
-        intercept_archive do |archive|
-          expect(archive).to receive(:add).twice.and_wrap_original do |add, *add_args|
-            reads_at_write << content_requests(client)
-            add.call(*add_args)
+        writes = []
+        expect(Zip::OutputStream).to receive(:new).and_wrap_original do |new, *args, **options|
+          new.call(*args, **options).tap do |zip|
+            expect(zip).to receive(:<<).exactly(6).times.and_wrap_original do |write, block|
+              writes << [content_requests(client), block.bytesize]
+              write.call(block)
+            end
           end
         end
 
         described_class.download_all(delivery: delivery, **archive_trace, client: client).close!
 
-        expect(reads_at_write).to eq([1, 2])
+        expect(writes).to eq([[1, 400], [1, 400], [1, 224], [2, 400], [2, 400], [2, 224]])
       end
 
-      # Rendue à l'allocateur dès son écriture : la pièce suivante ne s'ajoute pas à elle en mémoire.
-      it "empties each content once written to the archive" do
+      # Une archive sans nom : rien ne reste après un arrêt brutal, et rien ne la rouvre par son
+      # chemin.
+      it "writes the archive into an unnamed file" do
         client = HubApiV1::Testing::FakeClient.new
         add_served_case(client, delivery.attachments.map(&:id))
-        contents = ["premier".b, "second".b]
-        delivery.attachments.zip(contents) do |attachment, content|
-          expect(HubApiV1::V2::Attachment).to receive(:download)
-            .with(delivery_id: delivery_id, id: attachment.id, client: client).and_return(content)
-        end
-
-        described_class.download_all(delivery: delivery, **archive_trace, client: client).close!
-
-        expect(contents).to all(be_empty)
-      end
-
-      it "leaves a frozen content as it is" do
-        client = HubApiV1::Testing::FakeClient.new
-        add_served_case(client, delivery.attachments.map(&:id))
-        expect(HubApiV1::V2::Attachment).to receive(:download).twice.and_return("octets".b.freeze)
 
         archive = described_class.download_all(delivery: delivery, **archive_trace, client: client)
 
-        expect(entries_of(archive).map { |entry| entry[:body] }).to eq(%w[octets octets])
+        expect(archive.path).to be_nil
+        expect(entries_of(archive).size).to eq(2)
       ensure
         archive&.close!
       end
@@ -465,7 +507,7 @@ RSpec.describe Portail::HubAPI::Attachments do
         client = HubApiV1::Testing::FakeClient.new
         delivery.attachments.each do |attachment|
           expect(HubApiV1::V2::Attachment).to receive(:download)
-            .with(delivery_id: delivery_id, id: attachment.id, client: client).ordered.and_return("octets".b)
+            .with(delivery_id: delivery_id, id: attachment.id, client: client).ordered.and_yield(served_body(attachment.id))
         end
         # `notify: false` est une décision, pas un défaut hérité : elle se lit au site d'appel.
         expect(HubApiV1::V2::Delivery).to receive(:record_all_attachments_download).with(
@@ -480,7 +522,7 @@ RSpec.describe Portail::HubAPI::Attachments do
         shared = use_hub_api_fake_client
         delivery.attachments.each do |attachment|
           expect(HubApiV1::V2::Attachment).to receive(:download)
-            .with(delivery_id: delivery_id, id: attachment.id, client: shared).ordered.and_return("octets".b)
+            .with(delivery_id: delivery_id, id: attachment.id, client: shared).ordered.and_yield(served_body(attachment.id))
         end
         # `hash_including` : le hash complet est éprouvé par l'exemple précédent ; celui-ci ne porte
         # que sur le client servi par défaut.
@@ -491,25 +533,24 @@ RSpec.describe Portail::HubAPI::Attachments do
       end
 
       # Pas d'archive partielle : la pièce déjà écrite disparaît avec le fichier.
-      it "stops at a content the upstream does not serve, untraced, and deletes the archive" do
+      it "stops at a content the upstream does not serve, untraced, and closes the archive" do
         client = use_hub_api_fake_client
         add_served_case(client, delivery.attachments.map(&:id))
         stub_hub_api_v2_attachment_downloaded(attachment_id)
         stub_hub_api_v2_attachment_unavailable(delivery.attachments.last.id)
-        paths = watch_tempfile_paths
+        files = watch_tempfiles
 
         expect {
           described_class.download_all(delivery: delivery, **archive_trace)
         }.to raise_error(Portail::HubAPI::ContentUnavailable)
         expect(client.requests_to(events_path)).to be_empty
-        expect(paths.size).to eq(1)
-        expect(File.exist?(paths.first)).to be(false)
+        expect(files).to contain_exactly(be_released)
       end
 
-      it "stops at a content the upstream fails to read, reported, untraced, and deletes the archive" do
+      it "stops at a content the upstream fails to read, reported, untraced, and closes the archive" do
         client = HubApiV1::Testing::FakeClient.new
         add_served_case(client, delivery.attachments.map(&:id))
-        paths = watch_tempfile_paths
+        files = watch_tempfiles
         expect(HubApiV1::V2::Attachment).to receive(:download).and_raise(HubApiV1::Client::Error)
         expect(Rails.error).to receive(:report).with(instance_of(HubApiV1::Client::Error), handled: true)
 
@@ -517,15 +558,15 @@ RSpec.describe Portail::HubAPI::Attachments do
           described_class.download_all(delivery: delivery, **archive_trace, client: client)
         }.to raise_error(Portail::HubAPI::Unavailable)
         expect(client.requests_to(events_path)).to be_empty
-        expect(File.exist?(paths.first)).to be(false)
+        expect(files).to contain_exactly(be_released)
       end
 
       # La copie du descripteur tenue par rubyzip garderait sinon l'espace disque jusqu'au GC.
-      it "empties the archive before deleting it when the writing stops" do
+      it "empties the archive before closing it when the writing stops" do
         use_hub_api_fake_client
-        stub_hub_api_v2_attachment_downloaded(attachment_id, body: Random.new(42).bytes(2 * Portail::Archive::CHUNK_SIZE))
+        stub_hub_api_v2_attachment_downloaded(attachment_id)
         stub_hub_api_v2_attachment_unavailable(delivery.attachments.last.id)
-        sizes = watch_size_at_deletion
+        sizes = watch_size_at_closing
 
         expect {
           described_class.download_all(delivery: delivery, **archive_trace)
@@ -537,7 +578,7 @@ RSpec.describe Portail::HubAPI::Attachments do
       it "lets an attachment the delivery does not carry reach the upstream refusal, untraced" do
         client = HubApiV1::Testing::FakeClient.new
         add_served_case(client, [attachment_id])
-        paths = watch_tempfile_paths
+        files = watch_tempfiles
         expect(Rails.error).not_to receive(:report)
 
         expect {
@@ -545,7 +586,7 @@ RSpec.describe Portail::HubAPI::Attachments do
         }.to raise_error(Portail::HubAPI::NotFound)
         expect(client.requests_to(content_path(delivery.attachments.last.id))).not_to be_empty
         expect(client.requests_to(events_path)).to be_empty
-        expect(File.exist?(paths.first)).to be(false)
+        expect(files).to contain_exactly(be_released)
       end
 
       # Un état durable de l'amont, pas un incident : rien ne part vers la supervision. Le fake
@@ -555,21 +596,21 @@ RSpec.describe Portail::HubAPI::Attachments do
         add_served_case(client, delivery.attachments.map(&:id))
         client.saturate_case(delivery_id)
         full = recorded_events(client).size
-        paths = watch_tempfile_paths
+        files = watch_tempfiles
         expect(Rails.error).not_to receive(:report)
 
         expect {
           described_class.download_all(delivery: delivery, **archive_trace, client: client)
         }.to raise_error(Portail::HubAPI::EventLimitReached)
         expect(recorded_events(client).size).to eq(full)
-        expect(File.exist?(paths.first)).to be(false)
+        expect(files).to contain_exactly(be_released)
       end
 
       # L'écriture refuse un dossier hors du périmètre de l'organisation, avant tout POST.
       it "refuses a delivery outside the perimeter at the write, unreported, untraced and without archive" do
         client = HubApiV1::Testing::FakeClient.new
         add_served_case(client, delivery.attachments.map(&:id))
-        paths = watch_tempfile_paths
+        files = watch_tempfiles
         expect(Rails.error).not_to receive(:report)
 
         expect {
@@ -577,29 +618,29 @@ RSpec.describe Portail::HubAPI::Attachments do
             client: client)
         }.to raise_error(Portail::HubAPI::NotFound)
         expect(client.requests_to(events_path)).to be_empty
-        expect(File.exist?(paths.first)).to be(false)
+        expect(files).to contain_exactly(be_released)
       end
 
       # Une erreur qui n'est pas de la gem (disque plein…) remonte telle quelle, sans trace.
-      it "deletes the archive and writes no trace when writing the archive fails" do
+      it "closes the archive and writes no trace when writing the archive fails" do
         client = HubApiV1::Testing::FakeClient.new
         add_served_case(client, delivery.attachments.map(&:id))
-        paths = watch_tempfile_paths
+        files = watch_tempfiles
         intercept_archive { |archive| expect(archive).to receive(:add).and_raise(Errno::ENOSPC) }
 
         expect {
           described_class.download_all(delivery: delivery, **archive_trace, client: client)
         }.to raise_error(Errno::ENOSPC)
         expect(client.requests_to(events_path)).to be_empty
-        expect(File.exist?(paths.first)).to be(false)
+        expect(files).to contain_exactly(be_released)
       end
 
       # Le répertoire central s'écrit à la fermeture : un zip qui n'a pas pu se fermer n'est pas remis,
       # donc pas tracé.
-      it "deletes the archive and writes no trace when closing the archive fails" do
+      it "closes the archive and writes no trace when closing the archive fails" do
         client = HubApiV1::Testing::FakeClient.new
         add_served_case(client, delivery.attachments.map(&:id))
-        paths = watch_tempfile_paths
+        files = watch_tempfiles
         expect(Zip::OutputStream).to receive(:new).and_wrap_original do |new, *args, **options|
           new.call(*args, **options).tap { |zip| expect(zip).to receive(:close_buffer).and_raise(Errno::ENOSPC) }
         end
@@ -608,14 +649,14 @@ RSpec.describe Portail::HubAPI::Attachments do
           described_class.download_all(delivery: delivery, **archive_trace, client: client)
         }.to raise_error(Errno::ENOSPC)
         expect(client.requests_to(events_path)).to be_empty
-        expect(File.exist?(paths.first)).to be(false)
+        expect(files).to contain_exactly(be_released)
       end
 
       trace_errors.each do |situation, error|
         it "raises #{error[:translated].name.demodulize} for #{situation}, reported: #{error[:reported]}" do
           use_hub_api_fake_client
-          paths = watch_tempfile_paths
-          expect(HubApiV1::V2::Attachment).to receive(:download).twice.and_return("octets".b)
+          files = watch_tempfiles
+          expect(HubApiV1::V2::Attachment).to receive(:download).twice.and_yield(served_body)
           expect(HubApiV1::V2::Delivery).to receive(:record_all_attachments_download).and_raise(error[:raised])
           if error[:reported]
             expect(Rails.error).to receive(:report).with(instance_of(error[:raised]), handled: true)
@@ -626,7 +667,7 @@ RSpec.describe Portail::HubAPI::Attachments do
           expect {
             described_class.download_all(delivery: delivery, **archive_trace)
           }.to raise_error(error[:translated])
-          expect(File.exist?(paths.first)).to be(false)
+          expect(files).to contain_exactly(be_released)
         end
       end
     end
@@ -640,9 +681,9 @@ RSpec.describe Portail::HubAPI::Attachments do
       client.add_attachment_content(attachment_id: attachment_id, body: "%PDF-1.7\n\xFF\xFE\x00premier".b)
       client.add_attachment_content(attachment_id: received_id, body: "<annexe/>".b)
       delivery = build(:portail_delivery, id: delivery_id, attachments: [
-        build(:portail_attachment, id: attachment_id, filename: "certificat.pdf"),
+        build(:portail_attachment, id: attachment_id, filename: "certificat.pdf", byte_size: 19),
         build(:portail_attachment, id: pending_id, state: "pending"),
-        build(:portail_attachment, id: received_id, filename: "annexe.xml")
+        build(:portail_attachment, id: received_id, filename: "annexe.xml", byte_size: 9)
       ])
 
       archive = described_class.download_all(delivery: delivery, **archive_trace, client: client)
@@ -660,18 +701,18 @@ RSpec.describe Portail::HubAPI::Attachments do
     end
 
     # La liste s'arrête sur l'identifiant refusé : la pièce d'avant a été lue, rien n'est tracé.
-    it "stops at an identifier that is not a UUID, untraced, and deletes the archive" do
+    it "stops at an identifier that is not a UUID, untraced, and closes the archive" do
       client = HubApiV1::Testing::FakeClient.new
       add_served_case(client)
       delivery = build(:portail_delivery, id: delivery_id,
         attachments: [build(:portail_attachment, id: attachment_id), build(:portail_attachment, id: "..")])
-      paths = watch_tempfile_paths
+      files = watch_tempfiles
 
       expect {
         described_class.download_all(delivery: delivery, **archive_trace, client: client)
       }.to raise_error(Portail::HubAPI::InvalidRequest)
       expect(client.requests.map(&:path)).to eq([content_path(attachment_id)])
-      expect(File.exist?(paths.first)).to be(false)
+      expect(files).to contain_exactly(be_released)
     end
 
     # Une archive vide ne se trace pas : l'appelant répond introuvable avant d'en arriver là.
@@ -708,8 +749,9 @@ RSpec.describe Portail::HubAPI::Attachments do
       it "returns the deposit pieces then the received added ones, each from its own route" do
         client = HubApiV1::Testing::FakeClient.new
         pending_id = "b0000000-0000-0000-0000-000000000000"
-        delivery = serve(client, deposited: [{id: attachment_id, filename: "certificat.pdf"}],
-          added: [{id: added_id, filename: "complement.pdf"}, {id: pending_id, filename: "annexe.pdf", state: :pending}])
+        delivery = serve(client, deposited: [{id: attachment_id, filename: "certificat.pdf", byte_size: 7}],
+          added: [{id: added_id, filename: "complement.pdf", byte_size: 5},
+            {id: pending_id, filename: "annexe.pdf", state: :pending}])
         client.add_attachment_content(attachment_id: attachment_id, body: "deposit".b)
         client.add_attachment_content(attachment_id: added_id, body: "added".b)
 
@@ -733,7 +775,7 @@ RSpec.describe Portail::HubAPI::Attachments do
         expect(HubApiV1::V2::Attachment).not_to receive(:download)
         expect(HubApiV1::V2::Attachment).to receive(:download_from_event).with(
           delivery_id: delivery_id, event_id: event_id, id: added_id, client: client
-        ).ordered.and_return("octets".b)
+        ).ordered.and_yield(served_body(added_id))
         expect(HubApiV1::V2::Delivery).to receive(:record_all_attachments_download).ordered.and_return(build_v2_event)
 
         described_class.download_all(delivery: delivery, **archive_trace, client: client).close!
@@ -742,8 +784,8 @@ RSpec.describe Portail::HubAPI::Attachments do
       # Le dépôt passe d'abord et garde son nom ; la pièce ajoutée homonyme prend le suffixe.
       it "keeps both pieces when an added one bears the name of a deposit piece" do
         client = HubApiV1::Testing::FakeClient.new
-        delivery = serve(client, deposited: [{id: attachment_id, filename: "certificat.pdf"}],
-          added: [{id: added_id, filename: "Certificat.pdf"}])
+        delivery = serve(client, deposited: [{id: attachment_id, filename: "certificat.pdf", byte_size: 7}],
+          added: [{id: added_id, filename: "Certificat.pdf", byte_size: 5}])
         client.add_attachment_content(attachment_id: attachment_id, body: "deposit".b)
         client.add_attachment_content(attachment_id: added_id, body: "added".b)
 
@@ -758,18 +800,18 @@ RSpec.describe Portail::HubAPI::Attachments do
       end
 
       # Pas d'archive partielle, d'où que vienne la pièce manquante.
-      it "stops at an added piece the upstream does not serve, untraced, and deletes the archive" do
+      it "stops at an added piece the upstream does not serve, untraced, and closes the archive" do
         client = use_hub_api_fake_client
         delivery = serve(client, deposited: [{id: attachment_id}], added: [{id: added_id}])
         stub_hub_api_v2_attachment_downloaded(attachment_id)
         stub_hub_api_v2_event_attachment_unavailable(delivery_id: delivery_id, event_id: event_id, id: added_id)
-        paths = watch_tempfile_paths
+        files = watch_tempfiles
 
         expect {
           described_class.download_all(delivery: delivery, **archive_trace)
         }.to raise_error(Portail::HubAPI::ContentUnavailable)
         expect(client.requests_to(events_path)).to be_empty
-        expect(File.exist?(paths.first)).to be(false)
+        expect(files).to contain_exactly(be_released)
       end
     end
   end

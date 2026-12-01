@@ -70,7 +70,9 @@ group :hub_api_v1 do
   if (path = ENV["HUB_API_V1_PATH"])
     gem "hub-api-v1", path: path, require: "hub_api_v1"
   else
-    gem "hub-api-v1", git: "https://gitlab.hubee.numerique.gouv.fr/hubee/v2/hub-api-v1.git", tag: "5.9.0", require: "hub_api_v1"
+    # ⚠️ PROVISOIRE (#960) : branche de la MR de la gem, en attendant sa fusion. Repasser sur
+    # tag: "6.0.0" avant de fusionner cette PR.
+    gem "hub-api-v1", git: "https://gitlab.hubee.numerique.gouv.fr/hubee/v2/hub-api-v1.git", branch: "feat/960-telechargement-par-blocs", require: "hub_api_v1"
   end
 end
 

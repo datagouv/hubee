@@ -4,10 +4,6 @@ module Portail
   # L'écrivain zip des pièces d'un télédossier, pièce par pièce dans un fichier déjà ouvert, sous un
   # sous-dossier. Compense localement une route d'archive absente chez hub-api.
   class Archive
-    # Le deflater rend d'un bloc ce qu'il reçoit d'un bloc : par tranches, il ne double pas la
-    # pièce en mémoire.
-    CHUNK_SIZE = 1.megabyte
-
     # Ce que Windows refuse à l'extraction, propre aux entrées : l'en-tête d'une pièce seule n'y est
     # pas soumis. Les barres pleine chasse aussi : la conversion « best fit » de Windows les ramène
     # aux barres ASCII. 200 octets laissent au suffixe de doublon sa marge sous la limite de 255.
@@ -20,7 +16,7 @@ module Portail
       # Le répertoire central s'écrit au retour du bloc.
       def write(io, folder)
         # rubyzip écrit sur une copie du descripteur : elle ne doit pas survivre à l'écriture.
-        # Si le bloc lève, `close!` de l'original supprime le fichier ; la copie attend le GC.
+        # Si le bloc lève, la copie attend le GC et garde le disque jusque-là.
         Zip::OutputStream.write_buffer(io) { |zip| yield new(zip, folder) }.close
       end
     end
@@ -33,12 +29,13 @@ module Portail
       @time = Zip::DOSTime.from_time(Time.current.in_time_zone("Europe/Paris"))
     end
 
-    def add(filename, content)
+    # Cède le flux de l'entrée : l'appelant y pousse la pièce par `<<`, à mesure qu'elle arrive.
+    def add(filename)
       entry = Zip::Entry.new("", "#{@folder}/#{unique(entry_name(filename))}", time: @time)
       # Sans le drapeau UTF-8, un nom accentué s'extrait illisible.
       entry.gp_flags |= Zip::Entry::EFS
       @zip.put_next_entry(entry)
-      0.step(content.bytesize - 1, CHUNK_SIZE) { |offset| @zip << content.byteslice(offset, CHUNK_SIZE) }
+      yield @zip
     end
 
     private
