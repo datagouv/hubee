@@ -588,6 +588,31 @@ RSpec.describe "Portail::Attachments", type: :request do
             expect(files).to contain_exactly(be_released)
           end
         end
+
+        # Le disque se remplit sur un bloc, ou au vidage du dernier resté dans le tampon de Ruby.
+        {"a block" => :write, "the last block" => :rewind}.each do |step, method|
+          it "renders a service unavailable page, untraced, when the disk is full on #{step}" do
+            sign_in_member
+            client = serve_piece(byte_size: 1024)
+            files = []
+            expect(Tempfile).to receive(:new).and_wrap_original do |new, *args, **options|
+              new.call(*args, **options).tap do |file|
+                expect(file).to receive(method).and_raise(Errno::ENOSPC)
+                files << file
+              end
+            end
+            expect(Rails.error).to receive(:report).with(instance_of(Errno::ENOSPC), handled: true)
+
+            get path
+
+            expect(response).to have_http_status(:service_unavailable)
+            expect(response.media_type).to eq("text/html")
+            expect(response.headers["Content-Disposition"]).to be_nil
+            expect(Capybara.string(response.body)).to have_text("momentanément indisponible")
+            expect(trace_requests(client)).to be_empty
+            expect(files).to contain_exactly(be_released)
+          end
+        end
       end
     end
   end
