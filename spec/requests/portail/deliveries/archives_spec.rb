@@ -299,6 +299,24 @@ RSpec.describe "Portail::Deliveries::Archives", type: :request do
       expect(files).to contain_exactly(be_released)
     end
 
+    it "renders a service unavailable page, untraced, when the disk of the portal is full" do
+      sign_in_member
+      client = serve_delivery
+      files = watch_tempfiles
+      expect(Zip::OutputStream).to receive(:new).and_wrap_original do |new, *args, **options|
+        new.call(*args, **options).tap { |zip| expect(zip).to receive(:<<).and_raise(Errno::ENOSPC) }
+      end
+
+      get path
+
+      expect(response).to have_http_status(:service_unavailable)
+      expect(response.media_type).to eq("text/html")
+      expect(response.headers["Content-Disposition"]).to be_nil
+      expect(Capybara.string(response.body)).to have_text("momentanément indisponible")
+      expect(events_requests(client)).to be_empty
+      expect(files).to contain_exactly(be_released)
+    end
+
     # Chaque pièce se contrôle comme une pièce seule, de bout en bout contre le FakeClient : celle
     # du dépôt varie, celle de l'historique arrive entière. Une seule pièce incomplète, et l'agent
     # ne reçoit rien.

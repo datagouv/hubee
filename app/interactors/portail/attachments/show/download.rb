@@ -18,6 +18,10 @@ module Portail
           Rails.logger.info("Pièce récupérée", delivery_id:, id: attachment_id, agent_id: agent.id)
         rescue HubAPI::Error => e
           context.fail!(error: failure_for(e))
+        rescue Errno::ENOSPC => e
+          # Le disque du portail, que la frontière laisse passer : personne d'autre ne le signale.
+          Rails.error.report(e, handled: true)
+          context.fail!(error: unavailable(e))
         end
 
         private
