@@ -21,8 +21,8 @@ RSpec.describe "Portail::Deliveries::Archives", type: :request do
   def serve_delivery(client = use_hub_api_fake_client, **overrides)
     client.add_case(build_v2_delivery(id: delivery_id, recipient: upstream_recipient,
       data_package: build_v2_data_package(attachments: [
-        build_v2_attachment(id: "a1111111-1111-1111-1111-111111111111", filename: "certificat.pdf"),
-        build_v2_attachment(id: "b2222222-2222-2222-2222-222222222222", filename: "flux.xml"),
+        build_v2_attachment(id: "a1111111-1111-1111-1111-111111111111", filename: "certificat.pdf", byte_size: 19),
+        build_v2_attachment(id: "b2222222-2222-2222-2222-222222222222", filename: "flux.xml", byte_size: 6),
         build_v2_attachment(id: "c3333333-3333-3333-3333-333333333333", filename: "acte.pdf", state: :pending)
       ]), **overrides))
   end
@@ -31,11 +31,11 @@ RSpec.describe "Portail::Deliveries::Archives", type: :request do
   def serve_delivery_with_added_pieces(client = use_hub_api_fake_client, **overrides)
     client.add_case(build_v2_delivery(id: delivery_id, recipient: upstream_recipient,
       data_package: build_v2_data_package(attachments: [
-        build_v2_attachment(id: "a1111111-1111-1111-1111-111111111111", filename: "certificat.pdf")
+        build_v2_attachment(id: "a1111111-1111-1111-1111-111111111111", filename: "certificat.pdf", byte_size: 7)
       ]),
       events: [build_v2_event(id: "e2222222-2222-2222-2222-222222222222", event_type: :"attachment.created",
         attachments: [
-          build_v2_attachment(id: "d4444444-4444-4444-4444-444444444444", filename: "certificat.pdf"),
+          build_v2_attachment(id: "d4444444-4444-4444-4444-444444444444", filename: "certificat.pdf", byte_size: 5),
           build_v2_attachment(id: "f5555555-5555-5555-5555-555555555555", filename: "annexe.pdf", state: :pending)
         ])], **overrides))
   end
@@ -239,9 +239,10 @@ RSpec.describe "Portail::Deliveries::Archives", type: :request do
     it "renders the dedicated page, untraced, when the upstream serves no content for a piece" do
       sign_in_member
       client = serve_delivery
-      stub_hub_api_v2_attachment_downloaded("a1111111-1111-1111-1111-111111111111")
+      stub_hub_api_v2_attachment_downloaded("a1111111-1111-1111-1111-111111111111", body: "%PDF-1.7\n\xFF\xFE\x00binaire".b)
       stub_hub_api_v2_attachment_unavailable("b2222222-2222-2222-2222-222222222222")
       files = watch_tempfiles
+      expect(Rails.error).not_to receive(:report)
 
       get path
 
@@ -296,6 +297,72 @@ RSpec.describe "Portail::Deliveries::Archives", type: :request do
       expect(Capybara.string(response.body)).to have_text("momentanément indisponible")
       expect(events_requests(client)).to be_empty
       expect(files).to contain_exactly(be_released)
+    end
+
+    # Chaque pièce se contrôle comme une pièce seule, de bout en bout contre le FakeClient : celle
+    # du dépôt varie, celle de l'historique arrive entière. Une seule pièce incomplète, et l'agent
+    # ne reçoit rien.
+    context "with a deposit piece served whole or in part by the upstream" do
+      def serve_archive(byte_size:, body: nil, cut_after: nil)
+        client = use_hub_api_fake_client(HubApiV1::Testing::FakeClient.new(download_chunk_size: 256))
+        client.add_case(build_v2_delivery(id: delivery_id, recipient: upstream_recipient,
+          data_package: build_v2_data_package(attachments: [
+            build_v2_attachment(id: "a1111111-1111-1111-1111-111111111111", filename: "certificat.pdf", byte_size: byte_size)
+          ]),
+          events: [build_v2_event(id: "e2222222-2222-2222-2222-222222222222", event_type: :"attachment.created",
+            attachments: [build_v2_attachment(id: "d4444444-4444-4444-4444-444444444444", filename: "complement.pdf")])]))
+        client.add_attachment_content(attachment_id: "a1111111-1111-1111-1111-111111111111", body: body) if body
+        client.interrupt_next_download(after_bytes: cut_after) if cut_after
+        client
+      end
+
+      {
+        "received whole" => {byte_size: 1024},
+        "announced and received empty" => {byte_size: 0, body: ""}
+      }.each do |situation, piece|
+        it "hands over the archive with a piece #{situation}, traced, leaving no file behind" do
+          sign_in_member
+          client = serve_archive(**piece)
+          files = watch_tempfiles
+          expect(Rails.error).not_to receive(:report)
+
+          get path
+
+          expect(response).to have_http_status(:success)
+          expect(entries(response.body).map { |name, body| [File.basename(name), body.bytesize] })
+            .to eq([["certificat.pdf", piece[:byte_size]], ["complement.pdf", 1024]])
+          expect(events_requests(client)).not_to be_empty
+          expect(files).to contain_exactly(be_released)
+        end
+      end
+
+      {
+        "without size" => {byte_size: nil},
+        "with a negative size" => {byte_size: -1},
+        "of another size than announced" => {byte_size: 1024, body: "x" * 1000},
+        "cut before the first block" => {byte_size: 1024, cut_after: 0},
+        "cut in the middle" => {byte_size: 1024, cut_after: 512},
+        "cut just before the end" => {byte_size: 1024, cut_after: 1023}
+      }.each do |situation, piece|
+        it "renders the dedicated page for a piece #{situation}, reported, untraced, leaving no file behind" do
+          sign_in_member
+          client = serve_archive(**piece)
+          files = watch_tempfiles
+          # `hash_including` : le contexte entier est éprouvé à la frontière.
+          expect(Rails.error).to receive(:report).with(an_instance_of(Portail::HubAPI::IncompleteContent),
+            handled: true, context: hash_including(delivery_id: delivery_id, attachment_id: "a1111111-1111-1111-1111-111111111111"))
+
+          get path
+
+          expect(response).to have_http_status(:service_unavailable)
+          expect(response.headers["Content-Disposition"]).to be_nil
+          page = Capybara.string(response.body)
+          expect(page).to have_css("h1", exact_text: "L'archive n'a pas pu être remise")
+          expect(page).to have_link("Retour au télédossier", href: "/teledossiers/#{delivery_id}")
+          expect(events_requests(client)).to be_empty
+          expect(files).to contain_exactly(be_released)
+        end
+      end
     end
 
     # La matrice rôle × habilitation, sur l'archive et non déduite du détail : c'est ici que les

@@ -58,8 +58,16 @@ module Portail
         end
 
         # En BINARY, bloc par bloc, jamais la pièce entière en mémoire ; ni conservés ni journalisés.
+        # Seule une pièce entière rend la main.
         def receive(delivery, attachment, client)
-          read(delivery, attachment.id, client) { |chunk| yield chunk }
+          received = 0
+          read(delivery, attachment.id, client) do |chunk|
+            received += chunk.bytesize
+            yield chunk
+          end
+          incomplete!(:size_mismatch, delivery.id, attachment, received) unless received == attachment.byte_size
+        rescue HubApiV1::V2::AttachmentTransferInterruptedError
+          incomplete!(:transfer_interrupted, delivery.id, attachment, received)
         rescue HubApiV1::V2::AttachmentUnavailableError => e
           # L'amont rend la même réponse pour une pièce purgée et pour une panne de la route :
           # seule la fréquence de cette ligne distingue l'une de l'autre. Message stable, à compter.
@@ -79,6 +87,17 @@ module Portail
           else
             HubApiV1::V2::Attachment.download(delivery_id: delivery.id, id:, client:, &)
           end
+        end
+
+        # Un incident, pas un refus : signalé ici, `translated` ne signalant que les pannes. Ni l'agent
+        # ni le nom de la pièce : la supervision tourne sans donnée personnelle.
+        def incomplete!(reason, delivery_id, attachment, received)
+          details = {delivery_id:, attachment_id: attachment.id, reason:, expected_size: attachment.byte_size,
+                     received_size: received}
+          Rails.logger.warn("Pièce reçue incomplète", **details)
+          error = IncompleteContent.new(reason.to_s)
+          Rails.error.report(error, handled: true, context: details)
+          raise error
         end
 
         # `notify: false` explicite : c'est une décision, pas un défaut hérité.

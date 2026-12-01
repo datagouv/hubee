@@ -55,6 +55,17 @@ RSpec.describe Portail::HubAPI::Attachments do
     }
   }
 
+  # Une pièce reçue autrement qu'entière : ni remise ni tracée, mais signalée, à la différence d'un
+  # contenu non servi. Le fake sert 1024 octets ; `byte_size` est ce que l'inventaire annonce.
+  incomplete_pieces = {
+    "a transfer cut before the first block" => {cut_after: 0, reason: :transfer_interrupted, received: 0},
+    "a transfer cut in the middle" => {cut_after: 512, reason: :transfer_interrupted, received: 512},
+    "a transfer cut just before the end" => {cut_after: 1023, reason: :transfer_interrupted, received: 1023},
+    "a size other than the announced one" => {byte_size: 1000, reason: :size_mismatch, received: 1024},
+    "a size the inventory does not give" => {byte_size: nil, reason: :size_mismatch, received: 1024},
+    "a negative size" => {byte_size: -1, reason: :size_mismatch, received: 1024}
+  }
+
   # L'écriture a son propre rescue, et ses propres refus : ce qui survient APRÈS les octets se
   # traduit comme ce qui survient avant, sans quoi une panne de la trace passerait pour un fichier
   # absent.
@@ -183,6 +194,48 @@ RSpec.describe Portail::HubAPI::Attachments do
         described_class.download(delivery: delivery, attachment: attachment, **trace)
       }.to raise_error(Portail::HubAPI::ContentUnavailable)
       expect(files).to contain_exactly(be_released)
+    end
+
+    # Un fichier vide attend 0 octet : il est entier.
+    it "returns an empty file, traced, for a piece announced and received empty" do
+      client = HubApiV1::Testing::FakeClient.new
+      add_served_case(client)
+      client.add_attachment_content(attachment_id: attachment_id, body: "")
+      empty = build(:portail_attachment, id: attachment_id, byte_size: 0)
+
+      file = described_class.download(delivery: delivery, attachment: empty, **trace, client: client)
+
+      expect(file.read).to eq("")
+      expect(client.requests_to(events_path)).not_to be_empty
+    ensure
+      file&.close!
+    end
+
+    incomplete_pieces.each do |situation, piece|
+      it "raises IncompleteContent for #{situation}, reported and logged, untraced, the file closed" do
+        client = HubApiV1::Testing::FakeClient.new(download_chunk_size: 256)
+        add_served_case(client)
+        client.interrupt_next_download(after_bytes: piece[:cut_after]) if piece[:cut_after]
+        announced = build(:portail_attachment, id: attachment_id, byte_size: piece.fetch(:byte_size, 1024))
+        files = watch_tempfiles
+        # Les identifiants techniques et les tailles, ni l'agent ni le nom de la pièce.
+        details = {delivery_id: delivery_id, attachment_id: attachment_id, reason: piece[:reason],
+                   expected_size: announced.byte_size, received_size: piece[:received]}
+        expect(Rails.error).to receive(:report)
+          .with(an_instance_of(Portail::HubAPI::IncompleteContent), handled: true, context: details)
+
+        events = capture_semantic_logger_events do
+          expect {
+            described_class.download(delivery: delivery, attachment: announced, **trace, client: client)
+          }.to raise_error(Portail::HubAPI::IncompleteContent, piece[:reason].to_s)
+        end
+
+        expect(events).to contain_exactly(be_a_semantic_logger_event(
+          level: :warn, message: "Pièce reçue incomplète", payload: details
+        ))
+        expect(client.requests_to(events_path)).to be_empty
+        expect(files).to contain_exactly(be_released)
+      end
     end
 
     # Une erreur qui n'est pas de la gem (disque plein…) remonte telle quelle, sans trace. Le
@@ -363,6 +416,21 @@ RSpec.describe Portail::HubAPI::Attachments do
       expect {
         described_class.download(delivery: delivery, attachment: attachment, **trace)
       }.to raise_error(Portail::HubAPI::ContentUnavailable)
+    end
+
+    # La coupure se rattrape avant le contenu non servi, dont elle descend : sur cette route aussi.
+    it "raises IncompleteContent, reported, untraced, for a transfer cut on the route of the event" do
+      client = HubApiV1::Testing::FakeClient.new
+      add_case_with_event_piece(client)
+      client.interrupt_next_download(after_bytes: 512)
+      expect(Rails.error).to receive(:report).with(an_instance_of(Portail::HubAPI::IncompleteContent),
+        handled: true, context: {delivery_id: delivery_id, attachment_id: attachment_id, reason: :transfer_interrupted,
+                                 expected_size: 1024, received_size: 512})
+
+      expect {
+        described_class.download(delivery: delivery, attachment: attachment, **trace, client: client)
+      }.to raise_error(Portail::HubAPI::IncompleteContent)
+      expect(client.requests_to(events_path)).to be_empty
     end
 
     # Hash complet sur la route : parmi plusieurs événements, celui qui porte la pièce, et lui seul.
@@ -557,6 +625,40 @@ RSpec.describe Portail::HubAPI::Attachments do
         expect {
           described_class.download_all(delivery: delivery, **archive_trace, client: client)
         }.to raise_error(Portail::HubAPI::Unavailable)
+        expect(client.requests_to(events_path)).to be_empty
+        expect(files).to contain_exactly(be_released)
+      end
+
+      # La première pièce est déjà dans le zip : c'est l'archive entière qui est abandonnée.
+      it "abandons the archive, untraced, when the second piece is cut" do
+        client = use_hub_api_fake_client
+        add_served_case(client, delivery.attachments.map(&:id))
+        stub_hub_api_v2_attachment_downloaded(attachment_id)
+        stub_hub_api_v2_attachment_transfer_interrupted(delivery.attachments.last.id)
+        files = watch_tempfiles
+        expect(Rails.error).to receive(:report).with(an_instance_of(Portail::HubAPI::IncompleteContent),
+          handled: true, context: {delivery_id: delivery_id, attachment_id: delivery.attachments.last.id,
+                                   reason: :transfer_interrupted, expected_size: 1024, received_size: 512})
+
+        expect {
+          described_class.download_all(delivery: delivery, **archive_trace)
+        }.to raise_error(Portail::HubAPI::IncompleteContent, "transfer_interrupted")
+        expect(client.requests_to(events_path)).to be_empty
+        expect(files).to contain_exactly(be_released)
+      end
+
+      it "abandons the archive, untraced, when the second piece differs from its announced size" do
+        client = HubApiV1::Testing::FakeClient.new
+        add_served_case(client, delivery.attachments.map(&:id))
+        client.add_attachment_content(attachment_id: delivery.attachments.last.id, body: "court".b)
+        files = watch_tempfiles
+        expect(Rails.error).to receive(:report).with(an_instance_of(Portail::HubAPI::IncompleteContent),
+          handled: true, context: {delivery_id: delivery_id, attachment_id: delivery.attachments.last.id,
+                                   reason: :size_mismatch, expected_size: 1024, received_size: 5})
+
+        expect {
+          described_class.download_all(delivery: delivery, **archive_trace, client: client)
+        }.to raise_error(Portail::HubAPI::IncompleteContent, "size_mismatch")
         expect(client.requests_to(events_path)).to be_empty
         expect(files).to contain_exactly(be_released)
       end
