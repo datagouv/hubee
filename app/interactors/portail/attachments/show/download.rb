@@ -37,8 +37,8 @@ module Portail
           end
         end
 
-        # L'amont a répondu, sans les octets, et ne dit pas si la pièce est purgée ou son stockage
-        # en panne : ni une panne du service, ni une absence. L'agent doit lire cette nuance.
+        # Pas de pièce reçue entière, pour une cause que l'amont ne dit pas (purge, stockage, coupure) :
+        # ni une panne du service, ni une absence. L'agent doit lire cette nuance.
         def content_unavailable
           Rails.logger.warn("Pièce non remise", delivery_id:, id: attachment_id, reason: :content_unavailable)
           :content_unavailable

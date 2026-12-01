@@ -23,7 +23,7 @@ module Portail
 
     private
 
-    # Fichier ouvert et rembobiné, confié d'abord à `Rack::TempfileReaper`, qui le supprime
+    # Fichier ouvert et rembobiné, confié d'abord à `Rack::TempfileReaper`, qui le ferme
     # même sur erreur. `sending_file` après le type : avant, Rails y remettrait un charset.
     def send_in_chunks(file, filename:, type:)
       request.env[Rack::RACK_TEMPFILES] << file
