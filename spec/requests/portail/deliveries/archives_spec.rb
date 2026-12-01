@@ -126,28 +126,26 @@ RSpec.describe "Portail::Deliveries::Archives", type: :request do
     it "leaves no archive behind once it is sent" do
       sign_in_member
       serve_delivery
-      paths = watch_tempfile_paths
+      files = watch_tempfiles
 
       get path
 
       expect(response).to have_http_status(:success)
       expect(entries(response.body).size).to eq(2)
-      expect(paths.size).to eq(1)
-      expect(File.exist?(paths.first)).to be(false)
+      expect(files).to contain_exactly(be_released)
     end
 
     # Une erreur après l'action, ici dans un `after_action` : le corps n'est jamais fermé, Rack
-    # supprime l'archive quand même.
+    # ferme l'archive quand même.
     it "leaves no archive behind when an error occurs after the action" do
       sign_in_member
       serve_delivery
-      paths = watch_tempfile_paths
+      files = watch_tempfiles
       expect_any_instance_of(Portail::Deliveries::ArchivesController).to receive(:verify_authorized)
         .and_raise(RuntimeError, "after the action")
 
       expect { get path }.to raise_error(RuntimeError, "after the action")
-      expect(paths.size).to eq(1)
-      expect(File.exist?(paths.first)).to be(false)
+      expect(files).to contain_exactly(be_released)
     end
 
     # Une requête HEAD ne remet rien : assembler l'archive la tracerait pour un agent qui ne la
@@ -243,7 +241,7 @@ RSpec.describe "Portail::Deliveries::Archives", type: :request do
       client = serve_delivery
       stub_hub_api_v2_attachment_downloaded("a1111111-1111-1111-1111-111111111111")
       stub_hub_api_v2_attachment_unavailable("b2222222-2222-2222-2222-222222222222")
-      paths = watch_tempfile_paths
+      files = watch_tempfiles
 
       get path
 
@@ -258,8 +256,7 @@ RSpec.describe "Portail::Deliveries::Archives", type: :request do
         "contactez le support.")
       expect(page).to have_link("Retour au télédossier", href: "/teledossiers/#{delivery_id}")
       expect(events_requests(client)).to be_empty
-      expect(paths.size).to eq(1)
-      expect(File.exist?(paths.first)).to be(false)
+      expect(files).to contain_exactly(be_released)
     end
 
     it "renders the dedicated page, untraced, when the history of the delivery is full" do
@@ -267,7 +264,7 @@ RSpec.describe "Portail::Deliveries::Archives", type: :request do
       client = serve_delivery
       client.saturate_case(delivery_id)
       full = history(client)
-      paths = watch_tempfile_paths
+      files = watch_tempfiles
 
       get path
 
@@ -282,15 +279,14 @@ RSpec.describe "Portail::Deliveries::Archives", type: :request do
       expect(page).to have_link("Retour au télédossier", href: "/teledossiers/#{delivery_id}")
       expect(page).to have_link("Retour à l'accueil", href: root_path)
       expect(history(client)).to eq(full)
-      expect(paths.size).to eq(1)
-      expect(File.exist?(paths.first)).to be(false)
+      expect(files).to contain_exactly(be_released)
     end
 
     it "renders a service unavailable page, untraced, when the upstream fails on a content" do
       sign_in_member
       client = serve_delivery
       stub_hub_api_v2_attachment_error("a1111111-1111-1111-1111-111111111111")
-      paths = watch_tempfile_paths
+      files = watch_tempfiles
 
       get path
 
@@ -299,8 +295,7 @@ RSpec.describe "Portail::Deliveries::Archives", type: :request do
       expect(response.headers["Content-Disposition"]).to be_nil
       expect(Capybara.string(response.body)).to have_text("momentanément indisponible")
       expect(events_requests(client)).to be_empty
-      expect(paths.size).to eq(1)
-      expect(File.exist?(paths.first)).to be(false)
+      expect(files).to contain_exactly(be_released)
     end
 
     # La matrice rôle × habilitation, sur l'archive et non déduite du détail : c'est ici que les

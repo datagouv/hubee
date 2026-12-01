@@ -22,7 +22,7 @@ RSpec.describe Portail::Deliveries::Archives::Show do
     result = described_class.call(delivery: delivery, membership: membership)
 
     expect(result).to be_success
-    names = Zip::File.open(result.archive.path) { |zip| zip.entries.map(&:name) }
+    names = Zip::File.open_buffer(StringIO.new(result.archive.read)).entries.map(&:name)
     expect(names).to eq(["#{File.basename(result.archive_filename, ".zip")}/certificat.pdf"])
     expect(client.requests_to("#{HubApiV1::Case::PATH}/#{delivery.id}/attachments/#{pending.id}")).to be_empty
   ensure

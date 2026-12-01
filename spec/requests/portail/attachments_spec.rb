@@ -12,6 +12,15 @@ RSpec.describe "Portail::Attachments", type: :request do
   # La lecture d'un télédossier vérifie que l'organisation reçoit son flux par le portail.
   before { stub_organisation_subscriptions }
 
+  # Ce que rend la frontière : la pièce dans un fichier sans nom, rembobiné.
+  def piece_file(content)
+    Tempfile.new("piece", binmode: true).tap do |file|
+      file.unlink
+      file.write(content)
+      file.rewind
+    end
+  end
+
   describe "GET /teledossiers/:teledossier_id/pieces/:id" do
     # Le fichier tel quel, sous son nom d'origine, et jamais dans la page : un type neutre et
     # `attachment`, quel que soit le type que l'amont annonce. Aucun magasin sur le chemin.
@@ -24,9 +33,9 @@ RSpec.describe "Portail::Attachments", type: :request do
       # connexion — et bornée au périmètre de son rattachement : la chaîne entière, du cookie
       # jusqu'à la frontière.
       expect(Portail::HubAPI::Attachments).to receive(:download)
-        .with(delivery: delivery, id: attachment_id, filename: "certificat.pdf",
+        .with(delivery: delivery, attachment: delivery.attachments.first, filename: "certificat.pdf",
           author: "Alex MARTIN", siret: link.siret, insee_code: link.insee_code)
-        .and_return("%PDF-1.7\n\xFF\xFE\x00binaire".b)
+        .and_return(piece_file("%PDF-1.7\n\xFF\xFE\x00binaire".b))
 
       get path
 
@@ -35,7 +44,37 @@ RSpec.describe "Portail::Attachments", type: :request do
       expect(response.media_type).to eq("application/octet-stream")
       expect(response.headers["Content-Disposition"]).to start_with("attachment;")
       expect(response.headers["Content-Disposition"]).to include('filename="certificat.pdf"')
+      expect(response.headers["Content-Length"]).to eq("19")
       expect(response.headers["Cache-Control"]).to eq("no-store")
+      expect(response.headers["ETag"]).to be_nil
+    end
+
+    # Le contenu ne fait que traverser : le fichier ne survit pas à son envoi.
+    it "leaves no file behind once the piece is sent" do
+      sign_in_member
+      expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(build(:portail_delivery))
+      file = piece_file("octets".b)
+      expect(Portail::HubAPI::Attachments).to receive(:download).and_return(file)
+
+      get path
+
+      expect(response).to have_http_status(:success)
+      expect(response.body).to eq("octets")
+      expect(file).to be_released
+    end
+
+    # Une erreur après l'action, ici dans un `after_action` : le corps n'est jamais fermé, Rack
+    # ferme le fichier quand même.
+    it "leaves no file behind when an error occurs after the action" do
+      sign_in_member
+      expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(build(:portail_delivery))
+      file = piece_file("octets".b)
+      expect(Portail::HubAPI::Attachments).to receive(:download).and_return(file)
+      expect_any_instance_of(Portail::AttachmentsController).to receive(:verify_authorized)
+        .and_raise(RuntimeError, "after the action")
+
+      expect { get path }.to raise_error(RuntimeError, "after the action")
+      expect(file).to be_released
     end
 
     # Une requête HEAD ne remet rien : lire la pièce la tracerait pour un agent qui ne la reçoit pas.
@@ -65,7 +104,7 @@ RSpec.describe "Portail::Attachments", type: :request do
       attachment = build(:portail_attachment, filename: "..\\..\\/tmp/rap\r\nport.pdf")
       expect(Portail::HubAPI::Deliveries).to receive(:find)
         .and_return(build(:portail_delivery, attachments: [attachment]))
-      expect(Portail::HubAPI::Attachments).to receive(:download).and_return("octets".b)
+      expect(Portail::HubAPI::Attachments).to receive(:download).and_return(piece_file("octets".b))
 
       get path
 
@@ -81,7 +120,7 @@ RSpec.describe "Portail::Attachments", type: :request do
       attachment = build(:portail_attachment, filename: "rap\u0000port.pdf")
       expect(Portail::HubAPI::Deliveries).to receive(:find)
         .and_return(build(:portail_delivery, attachments: [attachment]))
-      expect(Portail::HubAPI::Attachments).to receive(:download).and_return("octets".b)
+      expect(Portail::HubAPI::Attachments).to receive(:download).and_return(piece_file("octets".b))
 
       get path
 
@@ -97,7 +136,7 @@ RSpec.describe "Portail::Attachments", type: :request do
       attachment = build(:portail_attachment, filename: "rapport\u202Efdp.exe")
       expect(Portail::HubAPI::Deliveries).to receive(:find)
         .and_return(build(:portail_delivery, attachments: [attachment]))
-      expect(Portail::HubAPI::Attachments).to receive(:download).and_return("octets".b)
+      expect(Portail::HubAPI::Attachments).to receive(:download).and_return(piece_file("octets".b))
 
       get path
 
@@ -114,7 +153,7 @@ RSpec.describe "Portail::Attachments", type: :request do
       attachment = build(:portail_attachment, filename: "décision n°1.pdf")
       expect(Portail::HubAPI::Deliveries).to receive(:find)
         .and_return(build(:portail_delivery, attachments: [attachment]))
-      expect(Portail::HubAPI::Attachments).to receive(:download).and_return("octets".b)
+      expect(Portail::HubAPI::Attachments).to receive(:download).and_return(piece_file("octets".b))
 
       get path
 
@@ -129,7 +168,7 @@ RSpec.describe "Portail::Attachments", type: :request do
       attachment = build(:portail_attachment, filename: "..")
       expect(Portail::HubAPI::Deliveries).to receive(:find)
         .and_return(build(:portail_delivery, attachments: [attachment]))
-      expect(Portail::HubAPI::Attachments).to receive(:download).and_return("octets".b)
+      expect(Portail::HubAPI::Attachments).to receive(:download).and_return(piece_file("octets".b))
 
       get path
 
@@ -182,9 +221,9 @@ RSpec.describe "Portail::Attachments", type: :request do
           event_type: "attachment.created", metadata: {}, attachments: [piece])])
       expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(delivery)
       expect(Portail::HubAPI::Attachments).to receive(:download)
-        .with(delivery: delivery, id: piece.id, filename: "complement.pdf", author: "Alex MARTIN",
+        .with(delivery: delivery, attachment: piece, filename: "complement.pdf", author: "Alex MARTIN",
           siret: link.siret, insee_code: link.insee_code)
-        .and_return("octets".b)
+        .and_return(piece_file("octets".b))
 
       get "/teledossiers/#{delivery_id}/pieces/#{piece.id}"
 
@@ -371,7 +410,7 @@ RSpec.describe "Portail::Attachments", type: :request do
         end
 
         def expect_the_piece_to_be_served
-          expect(Portail::HubAPI::Attachments).to receive(:download).and_return("octets".b)
+          expect(Portail::HubAPI::Attachments).to receive(:download).and_return(piece_file("octets".b))
 
           get path
 

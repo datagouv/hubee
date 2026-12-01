@@ -35,10 +35,10 @@ RSpec.describe Portail::Deliveries::Archives::Show::Download do
     travel_to(Time.utc(2026, 9, 23, 12, 5)) { described_class.call(delivery: delivery, membership: membership) }
   end
 
+  # Sans nom, l'archive se relit par son descripteur.
   def entries(archive)
-    Zip::File.open(archive.path) do |zip|
-      zip.entries.map { |entry| [entry.name.dup.force_encoding(Encoding::UTF_8), entry.get_input_stream.read.b] }
-    end
+    Zip::File.open_buffer(StringIO.new(archive.read)).entries
+      .map { |entry| [entry.name.dup.force_encoding(Encoding::UTF_8), entry.get_input_stream.read.b] }
   end
 
   # Le nom suit l'heure du clic, à Paris ; la trace le porte et part signée de l'agent de la session.
@@ -91,7 +91,7 @@ RSpec.describe Portail::Deliveries::Archives::Show::Download do
     first_id, second_id = delivery.attachments.map(&:id)
     stub_hub_api_v2_attachment_downloaded(first_id)
     stub_hub_api_v2_attachment_unavailable(second_id)
-    paths = watch_tempfile_paths
+    files = watch_tempfiles
 
     result = nil
     events = capture_semantic_logger_events { result = fetch }
@@ -100,7 +100,7 @@ RSpec.describe Portail::Deliveries::Archives::Show::Download do
     expect(result.error).to eq(:content_unavailable)
     expect(result.archive).to be_nil
     expect(history(client)).to eq(previous_events)
-    expect(File.exist?(paths.first)).to be(false)
+    expect(files).to contain_exactly(be_released)
     expect(events).to include(be_a_semantic_logger_event(
       level: :warn, message: "Archive non remise", payload_includes: {delivery_id: delivery_id, reason: :content_unavailable}
     ))
@@ -110,7 +110,7 @@ RSpec.describe Portail::Deliveries::Archives::Show::Download do
     client = serve_delivery
     client.saturate_case(delivery_id)
     full = history(client)
-    paths = watch_tempfile_paths
+    files = watch_tempfiles
 
     result = nil
     events = capture_semantic_logger_events { result = fetch }
@@ -118,7 +118,7 @@ RSpec.describe Portail::Deliveries::Archives::Show::Download do
     expect(result).to be_failure
     expect(result.error).to eq(:event_limit_reached)
     expect(history(client)).to eq(full)
-    expect(File.exist?(paths.first)).to be(false)
+    expect(files).to contain_exactly(be_released)
     expect(events).to include(be_a_semantic_logger_event(
       level: :warn, message: "Historique du télédossier saturé", payload_includes: {delivery_id: delivery_id}
     ))
@@ -152,7 +152,7 @@ RSpec.describe Portail::Deliveries::Archives::Show::Download do
       })))
     previous_events = HubApiV1::V2::Delivery.find(id: delivery_id, siret: "98765432109876",
       code_insee: "75056", client: client).events
-    paths = watch_tempfile_paths
+    files = watch_tempfiles
 
     result = nil
     events = capture_semantic_logger_events { result = fetch }
@@ -162,7 +162,7 @@ RSpec.describe Portail::Deliveries::Archives::Show::Download do
     expect(result.archive).to be_nil
     expect(HubApiV1::V2::Delivery.find(id: delivery_id, siret: "98765432109876", code_insee: "75056",
       client: client).events).to eq(previous_events)
-    expect(File.exist?(paths.first)).to be(false)
+    expect(files).to contain_exactly(be_released)
     expect(events).to include(be_a_semantic_logger_event(
       level: :info, message: "Archive non livrable", payload_includes: {delivery_id: delivery_id, reason: :gone_upstream}
     ))

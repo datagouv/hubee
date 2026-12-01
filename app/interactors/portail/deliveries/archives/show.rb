@@ -7,7 +7,7 @@ module Portail
         include Interactor::Organizer
 
         # Le télédossier est déjà autorisé par le contrôleur. En succès, `archive` est un Tempfile
-        # que l'appelant supprime après l'envoi.
+        # que l'appelant ferme après l'envoi.
         organize Show::EnsureReceivedAttachments, Show::Download
       end
     end

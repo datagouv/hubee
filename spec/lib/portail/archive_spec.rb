@@ -10,11 +10,16 @@ RSpec.describe Portail::Archive do
   def entries_of(pieces, folder: self.folder)
     file = Tempfile.new("archive", binmode: true)
     described_class.write(file, folder) do |archive|
-      pieces.each { |filename, content| archive.add(filename, content) }
+      pieces.each { |filename, blocks| add(archive, filename, blocks) }
     end
     Zip::File.open(file.path) { |zip| zip.entries.map { |entry| read(entry) } }
   ensure
     file&.close!
+  end
+
+  # Une pièce arrive par blocs : une String n'en fait qu'un.
+  def add(archive, filename, blocks)
+    archive.add(filename) { |entry| Array(blocks).each { entry << it } }
   end
 
   def read(entry)
@@ -36,6 +41,20 @@ RSpec.describe Portail::Archive do
         {name: "#{folder}/certificat.pdf", size: first.bytesize, body: first},
         {name: "#{folder}/annexe.xml", size: 9, body: "<annexe/>"}
       ])
+    end
+
+    # rubyzip écrit sur une copie du descripteur, jamais par le chemin : le fichier du portail n'en
+    # a plus.
+    it "writes into a file already removed from its directory" do
+      file = Tempfile.new("archive", binmode: true).tap(&:unlink)
+
+      described_class.write(file, folder) { |archive| add(archive, "certificat.pdf", ["%PDF".b, "-1.7".b]) }
+
+      file.rewind
+      entries = Zip::File.open_buffer(StringIO.new(file.read)).entries.map { |entry| read(entry) }
+      expect(entries).to contain_exactly(include(name: "#{folder}/certificat.pdf", body: "%PDF-1.7"))
+    ensure
+      file&.close!
     end
 
     it "suffixes a duplicate before its extension" do
@@ -73,15 +92,15 @@ RSpec.describe Portail::Archive do
       expect(entry).to include(name: "#{folder}/décision.xml", utf8: true)
     end
 
-    # Au-delà d'une tranche, la pièce s'écrit en plusieurs fois et doit se relire à l'identique.
-    it "keeps a piece larger than a chunk intact" do
-      body = Random.new(42).bytes((2.5 * described_class::CHUNK_SIZE).to_i)
+    it "joins the blocks of a piece into a single entry, intact" do
+      blocks = Array.new(3) { Random.new(it).bytes(16.kilobytes) }
 
-      expect(entries_of([["gros.bin", body]]).first).to include(size: body.bytesize, body: body)
+      expect(entries_of([["gros.bin", blocks]]).first).to include(size: 48.kilobytes, body: blocks.join)
     end
 
-    it "writes an empty piece as an empty entry" do
-      expect(entries_of([["vide.txt", "".b]]).first).to include(name: "#{folder}/vide.txt", size: 0, body: "")
+    # Une pièce de 0 octet arrive sans aucun bloc.
+    it "writes a piece without any block as an empty entry" do
+      expect(entries_of([["vide.txt", []]]).first).to include(name: "#{folder}/vide.txt", size: 0, body: "")
     end
 
     # Le nom de l'archive dit l'heure de Paris : ses entrées aussi, quel que soit le fuseau du
