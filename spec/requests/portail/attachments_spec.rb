@@ -526,7 +526,9 @@ RSpec.describe "Portail::Attachments", type: :request do
       "of another size than announced" => {byte_size: 1024, body: "x" * 1000},
       "cut before the first block" => {byte_size: 1024, cut_after: 0},
       "cut in the middle" => {byte_size: 1024, cut_after: 512},
-      "cut just before the end" => {byte_size: 1024, cut_after: 1023}
+      "cut just before the end" => {byte_size: 1024, cut_after: 1023},
+      # Tous les octets, puis la coupure : la taille seule ne la trahit pas.
+      "cut after the last byte" => {byte_size: 1024, cut_after: 1024, reason: :transfer_interrupted}
     }
     {
       "a deposit piece" => ->(piece) { {data_package: build_v2_data_package(attachments: [piece])} },
@@ -571,11 +573,12 @@ RSpec.describe "Portail::Attachments", type: :request do
         incomplete_pieces.each do |situation, piece|
           it "renders the dedicated page for a piece #{situation}, reported, untraced, leaving no file behind" do
             sign_in_member
-            client = serve_piece(**piece)
+            client = serve_piece(**piece.except(:reason))
             files = watch_tempfiles
             # `hash_including` : le contexte entier est éprouvé à la frontière.
             expect(Rails.error).to receive(:report).with(an_instance_of(Portail::HubAPI::IncompleteContent),
-              handled: true, context: hash_including(delivery_id: delivery_id, attachment_id: attachment_id))
+              handled: true,
+              context: hash_including(delivery_id: delivery_id, attachment_id: attachment_id, **piece.slice(:reason)))
 
             get path
 
