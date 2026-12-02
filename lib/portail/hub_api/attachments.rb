@@ -66,8 +66,8 @@ module Portail
             yield chunk
           end
           incomplete!(:size_mismatch, delivery.id, attachment, received) unless received == attachment.byte_size
-        rescue HubApiV1::V2::AttachmentTransferInterruptedError
-          incomplete!(:transfer_interrupted, delivery.id, attachment, received)
+        rescue HubApiV1::V2::AttachmentTransferInterruptedError => e
+          incomplete!(:transfer_interrupted, delivery.id, attachment, received, interruption: e)
         rescue HubApiV1::V2::AttachmentUnavailableError => e
           # L'amont rend la même réponse pour une pièce purgée et pour une panne de la route :
           # seule la fréquence de cette ligne distingue l'une de l'autre. Message stable, à compter.
@@ -90,15 +90,21 @@ module Portail
         end
 
         # Un incident, pas un refus : signalé ici, `translated` ne signalant que les pannes. Ni l'agent
-        # ni le nom de la pièce : la supervision tourne sans donnée personnelle.
-        def incomplete!(reason, delivery_id, attachment, received)
+        # ni le nom de la pièce : la supervision tourne sans donnée personnelle. D'une coupure, la
+        # classe seule de l'erreur d'origine : délai entre blocs ou réseau.
+        def incomplete!(reason, delivery_id, attachment, received, interruption: nil)
           details = {delivery_id:, attachment_id: attachment.id, reason:, expected_size: attachment.byte_size,
                      received_size: received}
+          details[:cause] = origin(interruption).class.name if interruption
           Rails.logger.warn("Pièce reçue incomplète", **details)
-          error = IncompleteContent.new(reason.to_s)
-          Rails.error.report(error, handled: true, context: details)
-          raise error
+          raise IncompleteContent, reason.to_s, cause: interruption
+        rescue IncompleteContent => e
+          # Ruby n'attache la cause qu'au `raise` : signalée avant, l'erreur partirait sans elle.
+          Rails.error.report(e, handled: true, context: details)
+          raise
         end
+
+        def origin(error) = error.cause ? origin(error.cause) : error
 
         # `notify: false` explicite : c'est une décision, pas un défaut hérité.
         def record(delivery_id, filename, author, siret, insee_code, client)
