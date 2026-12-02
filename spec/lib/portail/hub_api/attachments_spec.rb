@@ -253,6 +253,42 @@ RSpec.describe Portail::HubAPI::Attachments do
       end
     end
 
+    it "names the network error at the end of the chain as the cause of a cut, logged and reported" do
+      client = HubApiV1::Testing::FakeClient.new
+      add_served_case(client)
+      expect(client).to receive(:get_binary) do |*, &on_chunk|
+        on_chunk.call(served_body.byteslice(0, 512))
+        raise HubApiV1::Client::TransferInterruptedError, "Transfer interrupted", cause: Net::ReadTimeout.new
+      end
+      details = {delivery_id: delivery_id, attachment_id: attachment_id, reason: :transfer_interrupted,
+                 expected_size: 1024, received_size: 512, cause: "Net::ReadTimeout"}
+      expect(Rails.error).to receive(:report)
+        .with(an_instance_of(Portail::HubAPI::IncompleteContent), handled: true, context: details)
+
+      events = capture_semantic_logger_events do
+        expect {
+          described_class.download(delivery: delivery, attachment: attachment, **trace, client: client)
+        }.to raise_error(Portail::HubAPI::IncompleteContent) { |error|
+          expect(causes_of(error)).to eq([HubApiV1::V2::AttachmentTransferInterruptedError,
+            HubApiV1::Client::TransferInterruptedError, Net::ReadTimeout])
+        }
+      end
+
+      expect(events).to contain_exactly(be_a_semantic_logger_event(
+        level: :warn, message: "Pièce reçue incomplète", payload: details
+      ))
+    end
+
+    it "lets a full disk at the creation of the file through, before any call" do
+      client = HubApiV1::Testing::FakeClient.new
+      expect(Tempfile).to receive(:new).and_raise(Errno::ENOSPC)
+
+      expect {
+        described_class.download(delivery: delivery, attachment: attachment, **trace, client: client)
+      }.to raise_error(Errno::ENOSPC)
+      expect(client.requests).to be_empty
+    end
+
     # Une erreur qui n'est pas de la gem (disque plein…) remonte telle quelle, sans trace. Le
     # dernier bloc peut attendre dans le tampon de Ruby : le disque plein ne se révèle qu'au vidage.
     {"writing" => :write, "flushing" => :rewind}.each do |step, method|
@@ -753,6 +789,16 @@ RSpec.describe Portail::HubAPI::Attachments do
         }.to raise_error(Errno::ENOSPC)
         expect(client.requests_to(events_path)).to be_empty
         expect(files).to contain_exactly(be_released)
+      end
+
+      it "lets a full disk at the creation of the archive through, before any call" do
+        client = HubApiV1::Testing::FakeClient.new
+        expect(Tempfile).to receive(:new).and_raise(Errno::ENOSPC)
+
+        expect {
+          described_class.download_all(delivery: delivery, **archive_trace, client: client)
+        }.to raise_error(Errno::ENOSPC)
+        expect(client.requests).to be_empty
       end
 
       # Le répertoire central s'écrit à la fermeture : un zip qui n'a pas pu se fermer n'est pas remis,
