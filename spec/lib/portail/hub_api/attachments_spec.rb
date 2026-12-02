@@ -17,6 +17,8 @@ RSpec.describe Portail::HubAPI::Attachments do
 
   def events_path = "#{HubApiV1::Case::PATH}/#{delivery_id}/events"
 
+  def causes_of(error) = error.cause ? [error.cause.class, *causes_of(error.cause)] : []
+
   # Les octets que le fake et les bouchons servent par défaut pour cette pièce, de la taille que
   # la factory annonce.
   def served_body(id = attachment_id) = attachment_body_for(build_v2_attachment(id: id))
@@ -57,13 +59,20 @@ RSpec.describe Portail::HubAPI::Attachments do
 
   # Une pièce reçue autrement qu'entière : ni remise ni tracée, mais signalée, à la différence d'un
   # contenu non servi. Le fake sert 1024 octets ; `byte_size` est ce que l'inventaire annonce.
+  # Le fake coupe sans erreur réseau : la chaîne s'arrête à l'erreur du client de la gem, là où la
+  # production porte encore Net::ReadTimeout, Errno::ECONNRESET…
+  cut = {
+    reason: :transfer_interrupted,
+    chain: [HubApiV1::V2::AttachmentTransferInterruptedError, HubApiV1::Client::TransferInterruptedError],
+    cause: "HubApiV1::Client::TransferInterruptedError"
+  }
   incomplete_pieces = {
-    "a transfer cut before the first block" => {cut_after: 0, reason: :transfer_interrupted, received: 0},
-    "a transfer cut in the middle" => {cut_after: 512, reason: :transfer_interrupted, received: 512},
-    "a transfer cut just before the end" => {cut_after: 1023, reason: :transfer_interrupted, received: 1023},
-    "a size other than the announced one" => {byte_size: 1000, reason: :size_mismatch, received: 1024},
-    "a size the inventory does not give" => {byte_size: nil, reason: :size_mismatch, received: 1024},
-    "a negative size" => {byte_size: -1, reason: :size_mismatch, received: 1024}
+    "a transfer cut before the first block" => {cut_after: 0, received: 0, **cut},
+    "a transfer cut in the middle" => {cut_after: 512, received: 512, **cut},
+    "a transfer cut just before the end" => {cut_after: 1023, received: 1023, **cut},
+    "a size other than the announced one" => {byte_size: 1000, reason: :size_mismatch, received: 1024, chain: []},
+    "a size the inventory does not give" => {byte_size: nil, reason: :size_mismatch, received: 1024, chain: []},
+    "a negative size" => {byte_size: -1, reason: :size_mismatch, received: 1024, chain: []}
   }
 
   # L'écriture a son propre rescue, et ses propres refus : ce qui survient APRÈS les octets se
@@ -218,11 +227,16 @@ RSpec.describe Portail::HubAPI::Attachments do
         client.interrupt_next_download(after_bytes: piece[:cut_after]) if piece[:cut_after]
         announced = build(:portail_attachment, id: attachment_id, byte_size: piece.fetch(:byte_size, 1024))
         files = watch_tempfiles
-        # Les identifiants techniques et les tailles, ni l'agent ni le nom de la pièce.
+        # Les identifiants techniques, les tailles et la classe d'origine d'une coupure : ni l'agent,
+        # ni le nom de la pièce, ni message d'erreur.
         details = {delivery_id: delivery_id, attachment_id: attachment_id, reason: piece[:reason],
-                   expected_size: announced.byte_size, received_size: piece[:received]}
+                   expected_size: announced.byte_size, received_size: piece[:received], **piece.slice(:cause)}
+        # Lue au signalement : le `raise` qui suit attacherait sinon la cause au même objet.
+        reported_chain = nil
         expect(Rails.error).to receive(:report)
-          .with(an_instance_of(Portail::HubAPI::IncompleteContent), handled: true, context: details)
+          .with(an_instance_of(Portail::HubAPI::IncompleteContent), handled: true, context: details) do
+            reported_chain = causes_of(it)
+          end
 
         events = capture_semantic_logger_events do
           expect {
@@ -230,6 +244,7 @@ RSpec.describe Portail::HubAPI::Attachments do
           }.to raise_error(Portail::HubAPI::IncompleteContent, piece[:reason].to_s)
         end
 
+        expect(reported_chain).to eq(piece[:chain])
         expect(events).to contain_exactly(be_a_semantic_logger_event(
           level: :warn, message: "Pièce reçue incomplète", payload: details
         ))
@@ -425,7 +440,8 @@ RSpec.describe Portail::HubAPI::Attachments do
       client.interrupt_next_download(after_bytes: 512)
       expect(Rails.error).to receive(:report).with(an_instance_of(Portail::HubAPI::IncompleteContent),
         handled: true, context: {delivery_id: delivery_id, attachment_id: attachment_id, reason: :transfer_interrupted,
-                                 expected_size: 1024, received_size: 512})
+                                 expected_size: 1024, received_size: 512,
+                                 cause: "HubApiV1::Client::TransferInterruptedError"})
 
       expect {
         described_class.download(delivery: delivery, attachment: attachment, **trace, client: client)
@@ -630,6 +646,7 @@ RSpec.describe Portail::HubAPI::Attachments do
       end
 
       # La première pièce est déjà dans le zip : c'est l'archive entière qui est abandonnée.
+      # Le bouchon lève l'erreur V2 sans cause : elle est sa propre origine.
       it "abandons the archive, untraced, when the second piece is cut" do
         client = use_hub_api_fake_client
         add_served_case(client, delivery.attachments.map(&:id))
@@ -638,7 +655,8 @@ RSpec.describe Portail::HubAPI::Attachments do
         files = watch_tempfiles
         expect(Rails.error).to receive(:report).with(an_instance_of(Portail::HubAPI::IncompleteContent),
           handled: true, context: {delivery_id: delivery_id, attachment_id: delivery.attachments.last.id,
-                                   reason: :transfer_interrupted, expected_size: 1024, received_size: 512})
+                                   reason: :transfer_interrupted, expected_size: 1024, received_size: 512,
+                                   cause: "HubApiV1::V2::AttachmentTransferInterruptedError"})
 
         expect {
           described_class.download_all(delivery: delivery, **archive_trace)
