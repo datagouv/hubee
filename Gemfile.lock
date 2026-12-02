@@ -1,6 +1,6 @@
 GIT
   remote: https://gitlab.hubee.numerique.gouv.fr/hubee/v2/hub-api-v1.git
-  revision: 12a5f9409b3b175c341c4c8af9d1c6540ce84eb3
+  revision: f4ed72e58ca52eee9defa9ffec5f5e80ff2ed4f2
   branch: feat/960-telechargement-par-blocs
   specs:
     hub-api-v1 (6.0.0)
