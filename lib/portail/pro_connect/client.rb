@@ -36,16 +36,13 @@ module Portail
       class << self
         # Construit l'URL de départ ; l'appelant range `state` et `nonce` en session et
         # les représente au retour.
-        def authorization(step_up: false, login_hint: nil, siret_hint: nil)
+        def authorization(essential_acr:, login_hint: nil, siret_hint: nil)
           state = SecureRandom.urlsafe_base64(32)
           nonce = SecureRandom.urlsafe_base64(32)
 
           url = client.authorization_uri(
             scope: SCOPES, state:, nonce:,
-            claims: requested_claims(step_up),
-            # Les deux doivent dire la même chose : sans acr_values, ProConnect n'émet
-            # aucun acr, et un plancher contredirait l'exigence MFA des claims.
-            acr_values: requested_acr_values(step_up),
+            claims: requested_claims(essential_acr),
             # Suggestions seulement : c'est l'acr du jeton au retour qui fait foi.
             **{login_hint:, siret_hint:}.compact
           )
@@ -114,20 +111,13 @@ module Portail
           raise Unavailable, "userinfo illisible ou mal signé (#{e.class})"
         end
 
-        # L'exigence MFA se demande par `claims`, `essential: true` : ProConnect répond
-        # par une erreur plutôt que par un niveau plus faible.
+        # Le niveau se demande par `claims`, `essential: true`, la seule méthode que documente ProConnect :
+        # il répond par une erreur plutôt que par un niveau plus faible.
         # `sid` : ProConnect ne le met dans l'id_token que si on le demande. C'est lui qui prouve, au
         # retour d'une réauthentification, que la déconnexion a eu lieu (cf. CheckLoggedOut).
-        def requested_claims(step_up)
-          id_token = {amr: {essential: true}, sid: {essential: true}}
-          id_token[:acr] = {essential: true, values: demanded(step_up)} if step_up
-
-          {id_token:}.to_json
+        def requested_claims(essential_acr)
+          {id_token: {amr: {essential: true}, sid: {essential: true}, acr: {essential: true, values: essential_acr}}}.to_json
         end
-
-        def requested_acr_values(step_up) = demanded(step_up).join(" ")
-
-        def demanded(step_up) = Portail::Access::AuthenticationLevels.demanded(step_up:)
 
         def client
           discovered = config

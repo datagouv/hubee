@@ -66,9 +66,9 @@ RSpec.describe "Portail::Sessions", type: :request do
       end
     end
 
-    # Le niveau est contrôlé avant même de chercher l'agent : au niveau 0, le lien
-    # organisationnel est déclaratif, quel que soit le compte présenté.
-    context "when the authentication level does not certify the organisation" do
+    # Le niveau est contrôlé avant même de chercher l'agent : eidas0 sans second facteur est
+    # refusé, quel que soit le compte présenté.
+    context "when the authentication level is eidas0 without a second factor" do
       it "refuses access and explains why" do
         mock_proconnect(sub: "sub-unknown", acr: "eidas0")
 
@@ -76,7 +76,7 @@ RSpec.describe "Portail::Sessions", type: :request do
         follow_redirect!
 
         expect(response).to have_http_status(:forbidden)
-        expect(Capybara.string(response.body)).to have_text("Votre rattachement n'a pas été vérifié")
+        expect(Capybara.string(response.body)).to have_text("Votre connexion n'a pas atteint le niveau demandé")
       end
     end
 
@@ -327,7 +327,7 @@ RSpec.describe "Portail::Sessions", type: :request do
 
         expect(response).to have_http_status(:forbidden)
         page = Capybara.string(response.body)
-        expect(page).to have_css("h1", text: "Votre rattachement n'a pas été vérifié")
+        expect(page).to have_css("h1", text: "Votre connexion n'a pas atteint le niveau demandé")
         expect(page).to have_text("support@hubee.numerique.gouv.fr")
         expect(page).to have_css("form[action='/logout'] button.fr-btn:not(.fr-btn--secondary)")
         expect(page).not_to have_link("Accéder au portail actuel")
@@ -489,7 +489,7 @@ RSpec.describe "Portail::Sessions", type: :request do
       expect { sign_in_via_proconnect(agent:) }.to change(AccessDecision, :count).by(1)
 
       expect(AccessDecision.last).to have_attributes(outcome: "granted", reason: nil,
-        email: agent.email, siret: ProConnectTestHelper::TEST_SIRET, acr: "eidas1",
+        email: agent.email, siret: ProConnectTestHelper::TEST_SIRET, acr: "eidas1-mfa",
         organization_label: "Mairie de Test",
         agent_id: agent.id, membership_id: Membership.last.id)
     end
@@ -602,6 +602,9 @@ RSpec.describe "Portail::Sessions", type: :request do
       end
     end
 
+    # Une session ouverte à un seul facteur, avant que le second ne devienne obligatoire pour tous.
+    def open_without_second_factor = ProviderSession.granted.sole.update!(acr: "eidas1", amr: ["pwd"])
+
     # Plus aucune page intermédiaire : on repart de ProConnect vers ProConnect. C'est ce
     # que la phase requête d'OmniAuth interdisait, faute de pouvoir forger une demande
     # d'autorisation ailleurs que depuis un POST du navigateur.
@@ -636,13 +639,13 @@ RSpec.describe "Portail::Sessions", type: :request do
       mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas1", amr: ["pwd"])
 
       expect(Portail::ProConnect::Client).to receive(:authorization)
-        .with(step_up: false, login_hint: nil, siret_hint: nil)
+        .with(essential_acr: Portail::Access::AuthenticationLevels::SECOND_FACTOR, login_hint: nil, siret_hint: nil)
         .and_return(Portail::ProConnect::Client::Authorization.new(
           url: "https://proconnect.test/api/v2/authorize",
           state: ProConnectTestHelper::STATE, nonce: ProConnectTestHelper::NONCE
         ))
       expect(Portail::ProConnect::Client).to receive(:authorization)
-        .with(step_up: true, login_hint: agent.email,
+        .with(essential_acr: Portail::Access::AuthenticationLevels::SECOND_FACTOR, login_hint: agent.email,
           siret_hint: ProConnectTestHelper::TEST_SIRET)
         .and_return(Portail::ProConnect::Client::Authorization.new(
           url: "https://proconnect.test/api/v2/authorize", state: "s2", nonce: "n2"
@@ -698,8 +701,8 @@ RSpec.describe "Portail::Sessions", type: :request do
     # L'éjection porte un message que l'agent doit lire avant de repartir.
     it "explains itself when the agent was ejected mid-session" do
       agent = create(:agent)
-      sign_in_via_proconnect(agent:, amr: ["pwd"])
-      Membership.last.update!(role: "local_administrator")
+      sign_in_via_proconnect(agent:)
+      open_without_second_factor
 
       # Une page réservée : l'accueil, ouvert aux visiteurs, n'exige pas le second facteur.
       get teledossiers_path
@@ -712,12 +715,12 @@ RSpec.describe "Portail::Sessions", type: :request do
     # Le renvoi conserve ce qu'on savait de l'agent : ProConnect n'a rien à lui redemander.
     it "suggests the ejected agent's address and organisation on the way back" do
       agent = create(:agent)
-      sign_in_via_proconnect(agent:, amr: ["pwd"])
-      Membership.last.update!(role: "local_administrator")
+      sign_in_via_proconnect(agent:)
+      open_without_second_factor
       get teledossiers_path
 
       expect(Portail::ProConnect::Client).to receive(:authorization)
-        .with(step_up: true, login_hint: agent.email,
+        .with(essential_acr: Portail::Access::AuthenticationLevels::SECOND_FACTOR, login_hint: agent.email,
           siret_hint: ProConnectTestHelper::TEST_SIRET)
         .and_return(Portail::ProConnect::Client::Authorization.new(
           url: "https://proconnect.test/api/v2/authorize", state: "s2", nonce: "n2"
@@ -744,13 +747,23 @@ RSpec.describe "Portail::Sessions", type: :request do
       expect(session[:proconnect_step_up]).to be_nil
     end
 
-    it "never raises the requirement for an ordinary agent" do
+    it "demands a second factor of an ordinary agent too" do
       agent = create(:agent)
 
-      sign_in_via_proconnect(agent:, acr: "eidas1")
+      sign_in_via_proconnect(agent:, acr: "eidas1", amr: ["pwd"])
+
+      expect(response).to redirect_to("https://proconnect.test/api/v2/authorize")
+      expect(session[:proconnect_step_up]).to be(true)
+    end
+
+    # Une identité déclarée chez ProConnect Identité, protégée par un second facteur.
+    it "lets an ordinary agent in at eidas0-mfa" do
+      agent = create(:agent)
+
+      sign_in_via_proconnect(agent:, acr: "eidas0-mfa", amr: ["mfa"])
 
       expect(response).to redirect_to(root_path)
-      expect(session[:proconnect_step_up]).to be_nil
+      expect(AccessDecision.last).to have_attributes(outcome: "granted", acr: "eidas0-mfa")
     end
   end
 

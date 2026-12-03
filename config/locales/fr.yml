@@ -324,6 +324,10 @@ fr:
       verified:
         default: Identité vérifiée. Vous pouvez reprendre votre action dans les %{minutes} minutes.
       failed: La vérification de votre identité n'a pas abouti. Réessayez.
+      # Par motif de Reauthentications::Deny qui garde la session ; `failed` pour les autres.
+      refused:
+        identity_not_verified: &identity_not_verified Consulter les identifiants exige une identité vérifiée. Recommencez et, si ProConnect vous le propose, allez au bout de la vérification de votre identité avec FranceConnect.
+        insufficient_authentication_level: *identity_not_verified
       # Par motif de Reauthentications::Deny qui ferme la session.
       closed:
         reauthentication_mismatch: "Le compte utilisé pour vérifier votre identité n'est pas celui de votre session : par sécurité, votre session a été fermée."
@@ -335,11 +339,11 @@ fr:
         info: Qu'est-ce que ProConnect ?
         info_title: Qu'est-ce que ProConnect ? - nouvelle fenêtre
       expired: Votre session a expiré, reconnectez-vous pour continuer.
-      second_factor_required: "Vos droits ont changé : votre compte exige désormais une authentification renforcée."
+      second_factor_required: Le second facteur d'authentification est désormais obligatoire pour tous les agents.
       step_up:
         title: Authentification renforcée - HubEE
         heading: Une authentification renforcée est requise
-        body: "Votre compte donne accès à des fonctions sensibles : y entrer demande un second facteur d'authentification, en plus de votre mot de passe."
+        body: HubEE demande désormais à tous les agents un second facteur d'authentification, en plus de leur mot de passe.
         what_to_expect: ProConnect va vous redemander votre adresse électronique, puis un code fourni par votre méthode de double authentification. Si vous n'en avez pas encore, il vous guidera pour en mettre une en place. C'est normal, votre connexion n'a pas échoué.
         call_to_action: Cliquez sur le bouton ci-dessous et suivez les étapes jusqu'au bout. Vous reviendrez ensuite automatiquement sur HubEE.
       create:
@@ -361,15 +365,15 @@ fr:
           heading: Le nouveau portail HubEE ouvre le 7 décembre
           body_html: Votre identité est bien vérifiée. Si vous utilisez déjà HubEE, vous retrouverez votre compte ici à partir du 7 décembre, sans aucune démarche de votre part. D'ici là, continuez à utiliser %{link}.
         insufficient_authentication_level:
-          heading: Votre rattachement n'a pas été vérifié
-          body: "L'organisation de votre compte est déclarative : HubEE exige qu'elle soit vérifiée. Reconnectez-vous avec le compte fourni par votre administration."
+          heading: Votre connexion n'a pas atteint le niveau demandé
+          body: Votre compte ProConnect n'a pas pu être protégé par un second facteur d'authentification. Reconnectez-vous et allez au bout de l'étape de double authentification proposée par ProConnect.
         unnamed_organization: l'organisation que vous avez choisie
         organization_mismatch:
           heading: Vous n'êtes pas autorisé au titre de cette organisation
           body: "Aucun rattachement ne vous autorise à entrer au titre de %{organization}. Si vous appartenez à plusieurs organisations, réessayez avec une autre ; sinon, contactez votre administration."
         second_factor_required:
-          heading: Votre compte exige une authentification à deux facteurs
-          body: Votre compte donne accès à des fonctions sensibles et n'a pas pu être protégé par un second facteur. Reconnectez-vous et allez au bout de l'étape proposée par ProConnect, qui prend en charge son installation.
+          heading: Un second facteur d'authentification est obligatoire
+          body: HubEE demande un second facteur d'authentification à tous les agents, et votre connexion n'a pas pu en être protégée. Reconnectez-vous et allez au bout de l'étape proposée par ProConnect, qui prend en charge son installation.
         email_mismatch:
           heading: Votre adresse ne correspond pas à votre compte
           body: "L'adresse de votre compte ProConnect n'est plus celle enregistrée par HubEE. Par précaution, l'accès est suspendu : demandez sa mise à jour à votre administration, puis reconnectez-vous."

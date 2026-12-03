@@ -12,12 +12,12 @@ module Portail
     class Complete
       include Interactor::Organizer
 
-      # AdoptIdToken écrit avant le second facteur, à dessein : dès que ProConnect a authentifié le
+      # AdoptIdToken écrit avant l'identité vérifiée, à dessein : dès que ProConnect a authentifié le
       # rattachement de la session, la session ProConnect ouverte est la sienne, et « Se déconnecter »
       # doit pouvoir la fermer même si la réauthentification est refusée ensuite.
       organize Shared::ExchangeCode, Shared::VerifyIdToken, Shared::CheckAuthenticationLevel,
         Shared::FindAgent, Shared::FindMembership, Complete::CheckSameMembership, Complete::CheckLoggedOut,
-        Complete::AdoptIdToken, Shared::CheckSecondFactor, Complete::RecordProof
+        Complete::AdoptIdToken, Complete::CheckVerifiedIdentity, Complete::RecordProof
     end
   end
 end

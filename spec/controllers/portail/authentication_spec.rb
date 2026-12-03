@@ -89,11 +89,10 @@ RSpec.describe Portail::BaseController, type: :controller do
       expect { get :index }.not_to change { ProviderSession.last.updated_at }
     end
 
-    # Le second facteur se relit comme l'autorisation : un rattachement devenu à
-    # privilèges pendant la session ne doit pas la laisser se poursuivre.
-    it "closes a session whose membership became privileged mid-flight" do
-      provider_session = create(:provider_session,
-        membership: create(:membership, :local_administrator), acr: "eidas1")
+    # Le second facteur se relit à chaque requête : une session ouverte sans lui, avant qu'il ne
+    # devienne obligatoire pour tous, ne se poursuit pas.
+    it "closes a session opened without a second factor" do
+      provider_session = create(:provider_session, acr: "eidas1", amr: ["pwd"])
       session[:provider_session_id] = provider_session.id
 
       get :index
@@ -106,17 +105,16 @@ RSpec.describe Portail::BaseController, type: :controller do
     end
 
     it "records the session it closes for want of a second factor" do
-      membership = create(:membership, :local_administrator)
-      session[:provider_session_id] = create(:provider_session, membership:, acr: "eidas1").id
+      membership = create(:membership)
+      session[:provider_session_id] = create(:provider_session, membership:, acr: "eidas1", amr: ["pwd"]).id
 
       expect { get :index }.to change(AccessDecision, :count).by(1)
       expect(AccessDecision.last).to have_attributes(outcome: "denied",
         reason: "second_factor_required", membership_id: membership.id)
     end
 
-    it "leaves a privileged session alone once it carries a second factor" do
-      provider_session = create(:provider_session,
-        membership: create(:membership, :local_administrator), acr: "eidas1-mfa")
+    it "leaves a session alone once it carries a second factor" do
+      provider_session = create(:provider_session, acr: "eidas0-mfa")
       session[:provider_session_id] = provider_session.id
 
       get :index

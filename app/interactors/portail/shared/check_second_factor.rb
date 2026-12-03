@@ -8,8 +8,7 @@ module Portail
       include Interactor
 
       def call
-        return if Access::SecondFactor.satisfied?(context.membership,
-          acr: context.claims[:acr], amr: context.claims[:amr])
+        return if Access::SecondFactor.satisfied?(acr: context.claims[:acr], amr: context.claims[:amr])
 
         # Une seule élévation : redemander enverrait l'agent en boucle entre les deux
         # services.

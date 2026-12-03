@@ -14,7 +14,7 @@ module ProConnectTestHelper
   NONCE = "test-nonce"
 
   def mock_proconnect(sub:, email: "agent@example.gouv.fr", first_name: "Alex", last_name: "Martin",
-    amr: ["mfa"], acr: "eidas1", siret: TEST_SIRET, organization_label: "Mairie de Test",
+    amr: ["mfa"], acr: "eidas1-mfa", siret: TEST_SIRET, organization_label: "Mairie de Test",
     idp_id: nil, sid: "sid-#{SecureRandom.hex(4)}")
     mock_proconnect_transport(email:, first_name:, last_name:, siret:, organization_label:, idp_id:)
 
@@ -80,7 +80,7 @@ module ProConnectTestHelper
 
   # Garantit le rattachement correspondant au SIRET simulé : un spec qui veut un refus
   # construit sa situation lui-même.
-  def sign_in_via_proconnect(agent:, amr: ["mfa"], acr: "eidas1", siret: TEST_SIRET, idp_id: nil)
+  def sign_in_via_proconnect(agent:, amr: ["mfa"], acr: "eidas1-mfa", siret: TEST_SIRET, idp_id: nil)
     link = OrganizationLink.find_or_create_by!(siret: siret, insee_code: TEST_INSEE_CODE)
     Membership.find_or_create_by!(agent: agent, organization_link: link)
     mock_proconnect(sub: agent.provider_sub, email: agent.email, amr:, acr:, siret:, idp_id:)
