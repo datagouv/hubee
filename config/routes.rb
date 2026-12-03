@@ -113,7 +113,6 @@ Rails.application.routes.draw do
   # Leurs propres adresses, hors du callback : son code à usage unique rendrait ces pages
   # irrechargeables — ProConnect répond 400 sur un code rejoué.
   get "connexion/refusee", to: "portail/sessions#denied", as: :denied
-  get "connexion/second-facteur", to: "portail/sessions#step_up", as: :step_up
   # Réauthentification d'un agent déjà connecté, avant une action sensible : son départ est le garde de
   # l'action, en POST et couvert par le jeton CSRF (un site tiers ne déconnecte pas l'agent de
   # ProConnect). Une déconnexion ProConnect, puis une connexion qui revient sur

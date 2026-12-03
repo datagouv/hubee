@@ -10,22 +10,9 @@ module Portail
       MFA_METHOD = "mfa"
 
       class << self
-        def required_for?(membership)
-          membership.local_administrator? || sensitive_habilitation?(membership)
-        end
-
         # Attesté par le niveau, ou par la méthode — les deux sortent du même jeton signé.
         def satisfied?(acr:, amr: [])
           AuthenticationLevels.second_factor?(acr) || Array(amr).include?(MFA_METHOD)
-        end
-
-        private
-
-        # Casse exacte, comme la V1 : deux codes peuvent n'y différer que par la casse.
-        def sensitive_habilitation?(membership)
-          return false if SensitiveDataStreams::CODES.empty?
-
-          membership.data_stream_codes.intersect?(SensitiveDataStreams::CODES)
         end
       end
     end

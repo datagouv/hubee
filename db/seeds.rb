@@ -15,18 +15,6 @@ if scopes.any?
   memberships = Seeds::TestAccounts.apply!(scopes)
   puts Seeds::TestAccounts.report(memberships)
 
-  # Un code sensible manquant laisse son compte de côté plutôt que de l'enrôler sur un
-  # périmètre faux : le dire, sans quoi le compte semblerait s'être perdu.
-  missing = Seeds::TestAccounts.missing_variables(scopes)
-  if missing.any?
-    skipped = Seeds::TestAccounts.accounts(scopes).size - memberships.size
-    puts "⚠️  #{missing.join(", ")} absente(s) : #{skipped} compte(s) sensible(s) non enrôlé(s)"
-  end
-
-  if Portail::Access::SensitiveDataStreams::CODES.empty?
-    puts "⚠️  SENSITIVE_DATA_STREAM_CODES vide : aucun compte ne déclenchera d'élévation par habilitation"
-  end
-
   puts "✅ #{memberships.size} comptes de test enrôlés"
 end
 

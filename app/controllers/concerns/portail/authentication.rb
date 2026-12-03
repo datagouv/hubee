@@ -13,7 +13,6 @@ module Portail
       before_action :set_event_context
       before_action :resume_session
       before_action :require_authentication
-      before_action :enforce_second_factor!
     end
 
     private
@@ -54,7 +53,6 @@ module Portail
     def find_session_by_cookie
       return @session_in_cookie if defined?(@session_in_cookie)
 
-      # Habilitations chargées d'avance : le garde du second facteur les lit à chaque requête.
       @session_in_cookie = ProviderSession.includes(membership: [:agent, :data_stream_accesses, :organization_link])
         .find_by(id: session[:provider_session_id])
     end
@@ -79,36 +77,6 @@ module Portail
     def set_event_context
       Rails.event.set_context(ip_address: request.remote_ip, user_agent: request.user_agent,
         request_id: request.request_id)
-    end
-
-    # Relu à chaque requête plutôt que porté par le cookie : une session ouverte sans second
-    # facteur, avant qu'il ne devienne obligatoire pour tous, ne se poursuit pas. On éjecte sans
-    # élever — détourner une requête quelconque vers ProConnect donnerait un retour qui ne sait
-    # plus où renvoyer l'agent.
-    # Après `require_authentication` : il n'y a de second facteur à exiger que d'un agent.
-    def enforce_second_factor!
-      record = Current.provider_session
-      return if Portail::Access::SecondFactor.satisfied?(acr: record.acr, amr: record.amr)
-
-      Rails.event.notify(Portail::Auth::Decision.new(
-        outcome: :denied, reason: :second_factor_required,
-        email: record.email, acr: record.acr, amr: record.amr,
-        agent_id: current_agent.id, membership_id: current_membership.id
-      ))
-
-      # `terminate_session` détruit l'enregistrement et réinitialise la session : tout se
-      # lit avant, tout se réécrit après.
-      email = record.email
-      siret = current_membership.organization_link.siret
-
-      terminate_session
-
-      session[:proconnect_step_up] = true
-      # Relus par SessionsController#start, pour suggérer l'adresse et l'organisation.
-      session[:proconnect_step_up_email] = email
-      session[:proconnect_step_up_siret] = siret
-      # Vers l'élévation, pas vers un accueil qui ne dirait pas quoi faire.
-      redirect_to step_up_path, alert: t("portail.sessions.second_factor_required")
     end
 
     # Ce que ce navigateur détient devient la session de la requête, si elle tient encore :

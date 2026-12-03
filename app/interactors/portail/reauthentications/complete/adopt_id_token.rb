@@ -5,8 +5,8 @@ module Portail
     class Complete
       # L'ancien id_token correspond à la session ProConnect fermée au départ de la réauthentification ;
       # le `sid` suit le jeton, pour que la réauthentification suivante en exige un autre.
-      # Les niveaux, eux, restent ceux de la session jusqu'à la preuve (RecordProof) : un retour sans
-      # second facteur ferait sinon éjecter l'administrateur local à la requête suivante.
+      # Les niveaux, eux, restent ceux de la session jusqu'à la preuve (RecordProof) : un retour refusé
+      # ne remplace pas le niveau qui a ouvert la session.
       class AdoptIdToken
         include Interactor
 

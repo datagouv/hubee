@@ -88,39 +88,6 @@ RSpec.describe Portail::BaseController, type: :controller do
 
       expect { get :index }.not_to change { ProviderSession.last.updated_at }
     end
-
-    # Le second facteur se relit à chaque requête : une session ouverte sans lui, avant qu'il ne
-    # devienne obligatoire pour tous, ne se poursuit pas.
-    it "closes a session opened without a second factor" do
-      provider_session = create(:provider_session, acr: "eidas1", amr: ["pwd"])
-      session[:provider_session_id] = provider_session.id
-
-      get :index
-
-      # Vers l'élévation, pas vers l'accueil : l'agent éjecté doit savoir quoi faire, et
-      # le marqueur fait exiger la MFA dès la première autorisation suivante.
-      expect(response).to redirect_to(step_up_path)
-      expect(session[:provider_session_id]).to be_nil
-      expect(session[:proconnect_step_up]).to be(true)
-    end
-
-    it "records the session it closes for want of a second factor" do
-      membership = create(:membership)
-      session[:provider_session_id] = create(:provider_session, membership:, acr: "eidas1", amr: ["pwd"]).id
-
-      expect { get :index }.to change(AccessDecision, :count).by(1)
-      expect(AccessDecision.last).to have_attributes(outcome: "denied",
-        reason: "second_factor_required", membership_id: membership.id)
-    end
-
-    it "leaves a session alone once it carries a second factor" do
-      provider_session = create(:provider_session, acr: "eidas0-mfa")
-      session[:provider_session_id] = provider_session.id
-
-      get :index
-
-      expect(response).to have_http_status(:ok)
-    end
   end
 
   # Le contexte évite d'élargir la signature de toute la chaîne : aucun interactor ne reçoit
@@ -150,18 +117,8 @@ RSpec.describe Portail::BaseController, type: :controller do
       expect(callback_declared?(Portail::SessionsController, :require_authentication)).to be(false)
     end
 
-    # Le second facteur conditionne l'accès authentifié, pas l'accès tout court : un agent dont
-    # les droits viennent de changer doit encore pouvoir se déconnecter, et sa session
-    # ProConnect avec.
-    it "lifts the second factor with the authentication" do
-      expect(callback_declared?(Portail::DashboardController, :enforce_second_factor!)).to be(false)
-      expect(callback_declared?(Portail::ErrorsController, :enforce_second_factor!)).to be(false)
-      expect(callback_declared?(Portail::SessionsController, :enforce_second_factor!)).to be(false)
-    end
-
-    it "leaves both guards on a controller reserved to agents" do
+    it "leaves the guard on a controller reserved to agents" do
       expect(callback_declared?(Portail::DeliveriesController, :require_authentication)).to be(true)
-      expect(callback_declared?(Portail::DeliveriesController, :enforce_second_factor!)).to be(true)
     end
   end
 end

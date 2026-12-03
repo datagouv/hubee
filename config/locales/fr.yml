@@ -339,13 +339,6 @@ fr:
         info: Qu'est-ce que ProConnect ?
         info_title: Qu'est-ce que ProConnect ? - nouvelle fenêtre
       expired: Votre session a expiré, reconnectez-vous pour continuer.
-      second_factor_required: Le second facteur d'authentification est désormais obligatoire pour tous les agents.
-      step_up:
-        title: Authentification renforcée - HubEE
-        heading: Une authentification renforcée est requise
-        body: HubEE demande désormais à tous les agents un second facteur d'authentification, en plus de leur mot de passe.
-        what_to_expect: ProConnect va vous redemander votre adresse électronique, puis un code fourni par votre méthode de double authentification. Si vous n'en avez pas encore, il vous guidera pour en mettre une en place. C'est normal, votre connexion n'a pas échoué.
-        call_to_action: Cliquez sur le bouton ci-dessous et suivez les étapes jusqu'au bout. Vous reviendrez ensuite automatiquement sur HubEE.
       create:
         signed_in: Vous êtes connecté.
       destroy:

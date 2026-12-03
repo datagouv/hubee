@@ -82,7 +82,6 @@ jobs:
             PROCONNECT_CLIENT_SECRET="${{ secrets.DOKKU_PROCONNECT_CLIENT_SECRET }}" \
             PROCONNECT_REDIRECT_URI="https://$REVIEW_PREFIX.$REVIEW_DOMAIN/connexion/proconnect/retour" \
             PROCONNECT_POST_LOGOUT_REDIRECT_URI="https://$REVIEW_PREFIX.$REVIEW_DOMAIN/" \
-            SENSITIVE_DATA_STREAM_CODES="${{ secrets.DOKKU_SENSITIVE_DATA_STREAM_CODES }}" \
             APP_HOST="$REVIEW_PREFIX.$REVIEW_DOMAIN" \
             MAILER_FROM="${{ secrets.DOKKU_MAILER_FROM }}" \
             SMTP_USER_NAME="${{ secrets.DOKKU_SMTP_USER_NAME }}" \
@@ -92,8 +91,6 @@ jobs:
             SENTRY_DSN="${{ secrets.DOKKU_SENTRY_DSN }}" \
             SENTRY_ENVIRONMENT="review-app-$REVIEW_PREFIX" \
             SEED_TEST_ACCOUNTS="true" \
-            SEED_SENSITIVE_DATA_STREAM_CODE_1="${{ secrets.DOKKU_SEED_SENSITIVE_DATA_STREAM_CODE_1 }}" \
-            SEED_SENSITIVE_DATA_STREAM_CODE_2="${{ secrets.DOKKU_SEED_SENSITIVE_DATA_STREAM_CODE_2 }}" \
             HUB_API_BASE_URL="${{ secrets.DOKKU_HUB_API_BASE_URL }}" \
             KEYCLOAK_BASE_URL="${{ secrets.DOKKU_KEYCLOAK_BASE_URL }}" \
             KEYCLOAK_REALM="${{ secrets.DOKKU_KEYCLOAK_REALM }}" \
