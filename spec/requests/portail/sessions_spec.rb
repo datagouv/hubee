@@ -669,6 +669,20 @@ RSpec.describe "Portail::Sessions", type: :request do
       expect(page).to have_text("HubEE demande un second facteur d'authentification à tous les agents")
     end
 
+    # Le cas le plus proche d'une connexion : l'agent a un rattachement, seule sa session est refusée.
+    it "keeps a refused browser out of the portal pages" do
+      agent = agent_as(role: "member", data_stream_codes: ["CERTDC"])
+      mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas1", amr: ["pwd"])
+      proconnect_callback
+
+      get teledossiers_path
+
+      expect(response).to redirect_to(root_path)
+      follow_redirect!
+      expect(response).to have_http_status(:success)
+      expect(Capybara.string(response.body)).to have_button("S'identifier avec ProConnect")
+    end
+
     it "departs for ProConnect demanding a second factor, with nothing to suggest" do
       expect(Portail::ProConnect::Client).to receive(:authorization)
         .with(essential_acr: Portail::Access::AuthenticationLevels::SECOND_FACTOR, login_hint: nil, siret_hint: nil)
