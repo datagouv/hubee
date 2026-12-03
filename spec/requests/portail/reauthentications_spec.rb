@@ -292,14 +292,17 @@ RSpec.describe "Portail::Reauthentications", type: :request do
         reason: "identity_not_verified", acr: "eidas0-mfa", amr: ["mfa"], agent_id: agent.id)
     end
 
-    # Le second facteur attesté par la méthode seule ne vaut pas identité vérifiée : seul l'acr compte.
-    it "asks for a verified identity when only the method attests a second factor" do
+    # Un fournisseur qui impose sa propre MFA sans pouvoir l'attester en niveau.
+    it "returns to the page with a proof when eidas1 comes back with a second factor attested by the method" do
+      freeze_time
       mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas1", amr: ["pwd", "mfa"])
 
       reauthenticate(from: probe_path)
 
-      expect(granted_session).to have_attributes(reauthenticated_at: nil)
-      expect(AccessDecision.last).to have_attributes(outcome: "denied", reason: "identity_not_verified")
+      expect(response).to redirect_to(return_to)
+      expect(granted_session).to have_attributes(reauthenticated_for: purpose, reauthenticated_at: Time.current)
+      expect(AccessDecision.last).to have_attributes(outcome: "granted", kind: "reauthentication",
+        acr: "eidas1", amr: ["pwd", "mfa"])
     end
 
     # Refusé avant même l'identité vérifiée, par le niveau accepté : l'agent lit la même consigne.
