@@ -22,7 +22,7 @@ RSpec.describe Seeds::TestAccounts do
 
       deployed = described_class::ACCOUNTS.select { |account| account.scope == :deployed }
       expect(Agent.pluck(:email)).to match_array(deployed.map(&:email))
-      expect(OrganizationLink.pluck(:siret)).to contain_exactly("21260274200018")
+      expect(OrganizationLink.pluck(:siret)).to contain_exactly("21260274200018", "22010001000010")
     end
 
     it "replays without duplicating anything, preserving an identity sealed since the first run" do
