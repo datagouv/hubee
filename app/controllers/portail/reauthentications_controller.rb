@@ -9,13 +9,14 @@ module Portail
     skip_after_action :verify_authorized
 
     # La connexion relancée par le portail, avec l'adresse et l'organisation de la session suggérées.
-    # Le second facteur est demandé si le rattachement l'exige, comme à la connexion.
+    # L'identité vérifiée est exigée quel que soit le rattachement : c'est ce que demande la seule
+    # action sensible, la consultation des identifiants.
     def start
       pending = pending_reauthentication
       return redirect_to root_path if pending.nil?
 
       state = depart_for_proconnect(
-        step_up: Access::SecondFactor.required_for?(current_membership),
+        essential_acr: Access::AuthenticationLevels::VERIFIED_IDENTITY,
         login_hint: current_agent.email,
         siret_hint: current_membership.organization_link.siret,
         # ProConnect injoignable : l'agent, toujours connecté, retrouve sa page.

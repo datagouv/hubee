@@ -27,9 +27,10 @@ end
       siret: E2E_SIRET, idp_id: nil, organization_label: "Mairie de Test"
     )
   )
-  # Un `sid` neuf à chaque connexion : ProConnect en ouvre un après chaque déconnexion.
+  # Un `sid` neuf à chaque connexion : ProConnect en ouvre un après chaque déconnexion. Identité vérifiée
+  # avec second facteur : la réauthentification ne se contente pas de moins.
   allow(Portail::ProConnect::TokenVerifier).to receive(:call) do
-    {sub: @agent.provider_sub, amr: ["mfa"], acr: "eidas1", sid: "sid-#{SecureRandom.hex(4)}"}
+    {sub: @agent.provider_sub, amr: ["mfa"], acr: "eidas1-mfa", sid: "sid-#{SecureRandom.hex(4)}"}
   end
   # La déconnexion revient chez nous plutôt que de partir vers un ProConnect inexistant.
   allow(Portail::ProConnect::Client).to receive(:logout_url).and_return("/")

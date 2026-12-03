@@ -13,7 +13,7 @@ RSpec.describe Portail::Shared::CheckAuthenticationLevel do
     end
   end
 
-  context "when the organisational link is only declarative" do
+  context "when the level is eidas0 without a second factor" do
     let(:acr) { "eidas0" }
 
     it "fails with insufficient_authentication_level" do
@@ -22,13 +22,11 @@ RSpec.describe Portail::Shared::CheckAuthenticationLevel do
     end
   end
 
-  # Le second facteur ne dit rien du lien organisationnel : au niveau 0 il reste déclaratif.
-  context "when a second factor was used but the level stays declarative" do
+  context "when the identity is declared and a second factor protects it" do
     let(:acr) { "eidas0-mfa" }
 
-    it "fails with insufficient_authentication_level" do
-      expect(result).to be_failure
-      expect(result.error).to eq(:insufficient_authentication_level)
+    it "succeeds" do
+      expect(result).to be_success
     end
   end
 

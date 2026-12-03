@@ -27,7 +27,7 @@ RSpec.describe Portail::Reauthentications::Deny::ClassifyRefusal do
 
   # Un abandon, un refus de ProConnect ou une panne ne disent rien de qui est au poste.
   it "keeps the session on any other refusal, traced under its own reason" do
-    %i[reauthentication_aborted second_factor_required insufficient_authentication_level].each do |error|
+    %i[reauthentication_aborted identity_not_verified insufficient_authentication_level].each do |error|
       expect(classify(error)).to have_attributes(reason: error, close_session: false, traced: true)
     end
   end

@@ -71,12 +71,13 @@ RSpec.describe "Portail::Reauthentications", type: :request do
   end
 
   describe "GET /connexion/proconnect/reauthentification" do
-    it "departs for ProConnect on the way back from logout, with hints" do
-      agent = sign_in_local_administrator
+    it "departs for ProConnect on the way back from logout, demanding a verified identity, with hints" do
+      agent = sign_in_member
       start_reauthentication
 
       expect(Portail::ProConnect::Client).to receive(:authorization)
-        .with(step_up: true, login_hint: agent.email, siret_hint: ProConnectTestHelper::TEST_SIRET)
+        .with(essential_acr: %w[eidas1-mfa eidas2 eidas3], login_hint: agent.email,
+          siret_hint: ProConnectTestHelper::TEST_SIRET)
         .and_return(proconnect_authorization)
       get reauthentication_start_path
 
@@ -87,12 +88,13 @@ RSpec.describe "Portail::Reauthentications", type: :request do
       expect(session[:reauthentication]["state"]).to eq(ProConnectTestHelper::STATE)
     end
 
-    it "does not demand a second factor from a member who needs none" do
-      agent = sign_in_member
+    it "demands the same verified identity of a local administrator" do
+      agent = sign_in_local_administrator
       start_reauthentication
 
       expect(Portail::ProConnect::Client).to receive(:authorization)
-        .with(step_up: false, login_hint: agent.email, siret_hint: ProConnectTestHelper::TEST_SIRET)
+        .with(essential_acr: %w[eidas1-mfa eidas2 eidas3], login_hint: agent.email,
+          siret_hint: ProConnectTestHelper::TEST_SIRET)
         .and_return(proconnect_authorization)
       get reauthentication_start_path
 
@@ -137,7 +139,7 @@ RSpec.describe "Portail::Reauthentications", type: :request do
     end
   end
 
-  # Le décor par défaut est le membre habilité : le cas standard du portail, sans second facteur exigé.
+  # Le décor par défaut est le membre habilité : le cas standard du portail.
   # Les exemples qui dépendent du second facteur passent l'agent administrateur local eux-mêmes.
   describe "GET /connexion/proconnect/retour during a reauthentication" do
     let(:agent) { Agent.find_by!(provider_sub: "sub-membre") }
@@ -150,7 +152,7 @@ RSpec.describe "Portail::Reauthentications", type: :request do
 
     it "returns to the page with a proof, and keeps the session" do
       freeze_time
-      mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas1", amr: ["pwd"])
+      mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas1-mfa", amr: ["mfa"])
 
       reauthenticate(from: probe_path)
 
@@ -276,16 +278,52 @@ RSpec.describe "Portail::Reauthentications", type: :request do
       expect(AccessDecision.where(kind: "reauthentication")).to be_empty
     end
 
-    it "keeps the session when the second factor is missing" do
+    # Accepté à la connexion, eidas0-mfa ne vaut pas identité vérifiée.
+    it "keeps the session and asks for a verified identity when the reauthentication comes back at eidas0-mfa" do
+      mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas0-mfa", amr: ["mfa"])
+
+      reauthenticate(from: probe_path)
+
+      expect(response).to redirect_to(return_to)
+      expect(flash[:alert]).to eq("Consulter les identifiants exige une identité vérifiée. Recommencez et, si " \
+        "ProConnect vous le propose, allez au bout de la vérification de votre identité avec FranceConnect.")
+      expect(granted_session).to have_attributes(id: session[:provider_session_id], reauthenticated_at: nil)
+      expect(AccessDecision.last).to have_attributes(outcome: "denied", kind: "reauthentication",
+        reason: "identity_not_verified", acr: "eidas0-mfa", amr: ["mfa"], agent_id: agent.id)
+    end
+
+    # Le second facteur attesté par la méthode seule ne vaut pas identité vérifiée : seul l'acr compte.
+    it "asks for a verified identity when only the method attests a second factor" do
+      mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas1", amr: ["pwd", "mfa"])
+
+      reauthenticate(from: probe_path)
+
+      expect(granted_session).to have_attributes(reauthenticated_at: nil)
+      expect(AccessDecision.last).to have_attributes(outcome: "denied", reason: "identity_not_verified")
+    end
+
+    # Refusé avant même l'identité vérifiée, par le niveau accepté : l'agent lit la même consigne.
+    it "keeps the session and asks for a verified identity when the reauthentication comes back at eidas0" do
+      mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas0", amr: ["pwd"])
+
+      reauthenticate(from: probe_path)
+
+      expect(response).to redirect_to(return_to)
+      expect(flash[:alert]).to start_with("Consulter les identifiants exige une identité vérifiée.")
+      expect(granted_session).to have_attributes(id: session[:provider_session_id], reauthenticated_at: nil)
+      expect(AccessDecision.last).to have_attributes(outcome: "denied", kind: "reauthentication",
+        reason: "insufficient_authentication_level", acr: "eidas0", amr: ["pwd"], agent_id: agent.id)
+    end
+
+    it "keeps an administrator's sign-in levels when the identity is not verified" do
       promote_to_local_administrator
       mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas1", amr: ["pwd"])
 
       reauthenticate(from: probe_path)
 
       expect(response).to redirect_to(return_to)
-      expect(flash[:alert]).to eq("La vérification de votre identité n'a pas abouti. Réessayez.")
       expect(granted_session).to have_attributes(reauthenticated_at: nil, provider_id_token: "test-id-token")
-      expect(AccessDecision.last).to have_attributes(kind: "reauthentication", reason: "second_factor_required")
+      expect(AccessDecision.last).to have_attributes(kind: "reauthentication", reason: "identity_not_verified")
       # La session garde son second facteur : l'administrateur local n'est pas éjecté.
       get "/"
       expect(response).not_to redirect_to(step_up_path)

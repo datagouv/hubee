@@ -64,44 +64,45 @@ RSpec.describe Portail::ProConnect::Client do
   def params_of(url) = Rack::Utils.parse_query(URI(url).query)
 
   describe ".authorization" do
-    # Sans acr_values, ProConnect n'émet aucun acr et toute connexion serait refusée faute
-    # de niveau d'authentification constatable.
-    it "requests the amr claim as essential and the minimum authentication level" do
-      params = params_of(described_class.authorization.url)
+    let(:second_factor) { Portail::Access::AuthenticationLevels::SECOND_FACTOR }
 
-      expect(params["claims"]).to eq({id_token: {amr: {essential: true}, sid: {essential: true}}}.to_json)
-      expect(params["acr_values"]).to eq("eidas1")
+    # La méthode documentée par ProConnect : le niveau exigé par `claims`, en `essential`. L'ancien
+    # `acr_values=eidas1` faisait rendre eidas1 par ProConnect Identité quel que soit le compte.
+    it "demands the levels it is given through the claims alone, without acr_values" do
+      params = params_of(described_class.authorization(essential_acr: second_factor).url)
+
+      expect(params["claims"]).to eq(
+        {id_token: {amr: {essential: true}, sid: {essential: true},
+                    acr: {essential: true, values: second_factor}}}.to_json
+      )
+      expect(params).not_to have_key("acr_values")
       expect(params["scope"])
         .to eq("openid given_name usual_name email siret organization_label idp_id")
       expect(params["client_id"]).to eq("client-abc")
       expect(params["response_type"]).to eq("code")
     end
 
-    # L'élévation se demande par `claims`, pas par acr_values, qui n'annonce qu'un plancher
-    # et n'oblige à rien — cf. doc ProConnect « Forcer la double authentification ».
-    it "demands a second factor when stepping up" do
-      params = params_of(described_class.authorization(step_up: true).url)
+    it "demands a verified identity when asked for it" do
+      verified_identity = Portail::Access::AuthenticationLevels::VERIFIED_IDENTITY
+      params = params_of(described_class.authorization(essential_acr: verified_identity).url)
 
-      expect(params["claims"]).to eq(
-        {id_token: {amr: {essential: true}, sid: {essential: true},
-                    acr: {essential: true, values: Portail::Access::AuthenticationLevels::SECOND_FACTOR}}}.to_json
-      )
-      # Laisser acr_values au plancher enverrait la consigne inverse dans la même requête.
-      expect(params["acr_values"]).to eq("eidas1-mfa eidas2 eidas3")
+      expect(JSON.parse(params["claims"]).dig("id_token", "acr"))
+        .to eq("essential" => true, "values" => verified_identity)
+      expect(params).not_to have_key("acr_values")
     end
 
     # ProConnect (oidc-provider) ne met le `sid` dans l'id_token que si le client le demande : c'est
     # lui qui prouve, au retour d'une réauthentification, que la déconnexion a eu lieu.
-    it "asks for the ProConnect session identifier at every authorization" do
-      [described_class.authorization, described_class.authorization(step_up: true)].each do |authorization|
-        expect(JSON.parse(params_of(authorization.url)["claims"]).dig("id_token", "sid")).to eq("essential" => true)
-      end
+    it "asks for the ProConnect session identifier" do
+      claims = JSON.parse(params_of(described_class.authorization(essential_acr: second_factor).url)["claims"])
+
+      expect(claims.dig("id_token", "sid")).to eq("essential" => true)
     end
 
     it "passes on the address and the organisation it already knows" do
       params = params_of(
         described_class.authorization(
-          step_up: true, login_hint: "agent@example.gouv.fr", siret_hint: "13002526500013"
+          essential_acr: second_factor, login_hint: "agent@example.gouv.fr", siret_hint: "13002526500013"
         ).url
       )
 
@@ -110,14 +111,14 @@ RSpec.describe Portail::ProConnect::Client do
     end
 
     it "omits the hints it was not given" do
-      expect(params_of(described_class.authorization.url)).not_to have_key("login_hint")
+      expect(params_of(described_class.authorization(essential_acr: second_factor).url)).not_to have_key("login_hint")
     end
 
     # C'est le lien entre notre demande et la réponse : deux départs ne doivent jamais
     # partager les mêmes valeurs, sinon rejouer un callback deviendrait possible.
     it "mints a fresh state and nonce on each departure" do
-      first = described_class.authorization
-      second = described_class.authorization
+      first = described_class.authorization(essential_acr: second_factor)
+      second = described_class.authorization(essential_acr: second_factor)
 
       expect(first.state).not_to eq(second.state)
       expect(first.nonce).not_to eq(second.nonce)
@@ -205,7 +206,7 @@ RSpec.describe Portail::ProConnect::Client do
       stub_request(:get, "#{domain}/.well-known/openid-configuration")
         .to_return(status: 502, body: "<html>Bad Gateway</html>")
 
-      expect { described_class.authorization }.to raise_error(described_class::Unavailable)
+      expect { described_class.authorization(essential_acr: ["eidas1-mfa"]) }.to raise_error(described_class::Unavailable)
     end
   end
 
@@ -214,7 +215,7 @@ RSpec.describe Portail::ProConnect::Client do
   # coûterait deux appels HTTP à ProConnect, en silence.
   describe "caching what ProConnect publishes" do
     it "reads the discovery document once, not on every departure" do
-      3.times { described_class.authorization }
+      3.times { described_class.authorization(essential_acr: ["eidas1-mfa"]) }
 
       expect(WebMock).to have_requested(:get, "#{domain}/.well-known/openid-configuration").once
     end

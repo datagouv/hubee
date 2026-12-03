@@ -30,9 +30,9 @@ module Portail
     # Un seul chemin vers ProConnect, pour la connexion comme pour la réauthentification. `state`
     # et `nonce` sont posés ici et relus au retour : ce sont eux qui lient la réponse à notre demande.
     # Rend le `state` de la connexion lancée, nil quand ProConnect ne répond pas.
-    def depart_for_proconnect(step_up:, login_hint: nil, siret_hint: nil, unavailable_path: auth_failure_path,
+    def depart_for_proconnect(essential_acr:, login_hint: nil, siret_hint: nil, unavailable_path: auth_failure_path,
       unavailable_alert: nil)
-      authorization = Portail::ProConnect::Client.authorization(step_up:, login_hint:, siret_hint:)
+      authorization = Portail::ProConnect::Client.authorization(essential_acr:, login_hint:, siret_hint:)
       session[:proconnect_state] = authorization.state
       session[:proconnect_nonce] = authorization.nonce
 
@@ -81,14 +81,14 @@ module Portail
         request_id: request.request_id)
     end
 
-    # Relu à chaque requête plutôt que porté par le cookie : un rattachement peut devenir
-    # à privilèges pendant la session. On éjecte sans élever — détourner une requête
-    # quelconque vers ProConnect donnerait un retour qui ne sait plus où renvoyer l'agent.
+    # Relu à chaque requête plutôt que porté par le cookie : une session ouverte sans second
+    # facteur, avant qu'il ne devienne obligatoire pour tous, ne se poursuit pas. On éjecte sans
+    # élever — détourner une requête quelconque vers ProConnect donnerait un retour qui ne sait
+    # plus où renvoyer l'agent.
     # Après `require_authentication` : il n'y a de second facteur à exiger que d'un agent.
     def enforce_second_factor!
       record = Current.provider_session
-      return if Portail::Access::SecondFactor.satisfied?(current_membership,
-        acr: record.acr, amr: record.amr)
+      return if Portail::Access::SecondFactor.satisfied?(acr: record.acr, amr: record.amr)
 
       Rails.event.notify(Portail::Auth::Decision.new(
         outcome: :denied, reason: :second_factor_required,

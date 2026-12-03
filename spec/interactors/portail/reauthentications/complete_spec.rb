@@ -5,7 +5,7 @@ require "rails_helper"
 RSpec.describe Portail::Reauthentications::Complete do
   subject(:result) do
     described_class.call(code: "the-code", nonce: "nonce-1", provider_session:, purpose: "credentials:42",
-      kind: :reauthentication, step_up_attempted: true)
+      kind: :reauthentication)
   end
 
   # Les cas d'échec des étapes partagées (agent inconnu, autre organisation, autre `sub`) sont éprouvés
@@ -65,10 +65,10 @@ RSpec.describe Portail::Reauthentications::Complete do
   end
 
   # La session ProConnect désormais ouverte est celle de l'agent : « Se déconnecter » doit la fermer.
-  it "adopts the new id_token even when the second factor is missing" do
-    proconnect_returns(acr: "eidas1", amr: ["pwd"])
+  it "adopts the new id_token even when the identity is not verified" do
+    proconnect_returns(acr: "eidas0-mfa", amr: ["mfa"])
 
-    expect(result.error).to eq(:second_factor_required)
+    expect(result.error).to eq(:identity_not_verified)
     expect(provider_session.reload).to have_attributes(provider_id_token: "new-token", acr: "eidas1-mfa",
       reauthenticated_at: nil)
   end
