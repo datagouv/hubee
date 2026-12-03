@@ -11,8 +11,9 @@ module Seeds
     # Le code INSEE est le piège : correct au login, il part en `code_insee` vers hub-api à
     # chaque appel. Un SIRET juste avec un INSEE faux donne un écran vide, sans erreur.
     ORGANIZATIONS = {
-      # Environnements déployés : organisation réelle, connue de la V1 de recette.
+      # Environnements déployés : organisations réelles, connues de la V1 de recette.
       rochefourchat: {siret: "21260274200018", insee_code: "26274"}, # COMMUNE DE ROCHEFOURCHAT
+      ain: {siret: "22010001000010", insee_code: "01053"}, # DEPARTEMENT DE L AIN
       # Poste de développement : codes INSEE fictifs, à la forme observée au référentiel V1.
       dinum: {siret: "13002526500013", insee_code: "00001"},
       lyon: {siret: "26690123100013", insee_code: "00002"},
@@ -31,12 +32,18 @@ module Seeds
       # Environnements déployés : la matrice rôle × habilitation, sur une organisation réelle.
       Account.new(email: "membre-etatcivil@test.proconnect.gouv.fr", first_name: "Camille", last_name: "Membre",
         organization: :rochefourchat, role: "member", data_stream_codes: ["EtatCivil"], scope: :deployed),
+      Account.new(email: "membre-sensible@test.proconnect.gouv.fr", first_name: "Dominique", last_name: "Sensible",
+        organization: :rochefourchat, role: "member", data_stream_codes: ["EtatCivil"], scope: :deployed),
       Account.new(email: "admin-total@test.proconnect.gouv.fr", first_name: "Alex", last_name: "Total",
         organization: :rochefourchat, role: "local_administrator", data_stream_codes: [], scope: :deployed),
       Account.new(email: "admin-etatcivil@test.proconnect.gouv.fr", first_name: "Sacha", last_name: "Borne",
         organization: :rochefourchat, role: "local_administrator", data_stream_codes: ["EtatCivil"], scope: :deployed),
+      Account.new(email: "admin-sensible@test.proconnect.gouv.fr", first_name: "Claude", last_name: "Sensible",
+        organization: :rochefourchat, role: "local_administrator", data_stream_codes: ["EtatCivil"], scope: :deployed),
       Account.new(email: "marie.durand@basrec.hubee.numerique.gouv.fr", first_name: "Marie", last_name: "Durand",
         organization: :rochefourchat, role: "local_administrator", data_stream_codes: [], scope: :deployed),
+      Account.new(email: "jean.dupont@basrec.hubee.numerique.gouv.fr", first_name: "Jean", last_name: "Dupont",
+        organization: :ain, role: "member", data_stream_codes: ["EtatCivil"], scope: :deployed),
       Account.new(email: "marie.dupont@basrec.hubee.numerique.gouv.fr", first_name: "Marie", last_name: "Dupont",
         organization: :rochefourchat, role: "member", data_stream_codes: ["EtatCivil", "recensementCitoyen"], scope: :deployed),
 
