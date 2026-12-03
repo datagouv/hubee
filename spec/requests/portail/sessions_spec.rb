@@ -70,7 +70,7 @@ RSpec.describe "Portail::Sessions", type: :request do
     # refusé, quel que soit le compte présenté.
     context "when the authentication level is eidas0 without a second factor" do
       it "refuses access and explains why" do
-        mock_proconnect(sub: "sub-unknown", acr: "eidas0")
+        mock_proconnect(sub: "sub-unknown", acr: "eidas0", amr: ["pwd"])
 
         proconnect_callback
         follow_redirect!
@@ -320,7 +320,7 @@ RSpec.describe "Portail::Sessions", type: :request do
       end
 
       it "leaves the other refusals as they are" do
-        mock_proconnect(sub: "sub-unknown", acr: "eidas0")
+        mock_proconnect(sub: "sub-unknown", acr: "eidas0", amr: ["pwd"])
         proconnect_callback
 
         get denied_path
@@ -594,176 +594,91 @@ RSpec.describe "Portail::Sessions", type: :request do
     end
   end
 
+  # Le second facteur est exigé de tout agent, quels que soient son rôle et ses habilitations.
   describe "second factor" do
-    def administrator_agent
+    memberships = {
+      "an entitled member" => {role: "member", data_stream_codes: ["CERTDC"]},
+      "a member without entitlement" => {role: "member", data_stream_codes: []},
+      "an entitled local administrator" => {role: "local_administrator", data_stream_codes: ["CERTDC"]},
+      "a local administrator without entitlement" => {role: "local_administrator", data_stream_codes: []}
+    }
+
+    def agent_as(role:, data_stream_codes:)
       create(:agent).tap do |agent|
-        link = OrganizationLink.find_or_create_by!(siret: ProConnectTestHelper::TEST_SIRET, insee_code: "00001")
-        create(:membership, :local_administrator, agent:, organization_link: link)
+        link = OrganizationLink.find_or_create_by!(siret: ProConnectTestHelper::TEST_SIRET,
+          insee_code: ProConnectTestHelper::TEST_INSEE_CODE)
+        membership = create(:membership, agent:, organization_link: link, role:)
+        data_stream_codes.each { create(:data_stream_access, membership:, data_stream_code: it) }
       end
     end
 
-    # Une session ouverte à un seul facteur, avant que le second ne devienne obligatoire pour tous.
-    def open_without_second_factor = ProviderSession.granted.sole.update!(acr: "eidas1", amr: ["pwd"])
+    memberships.each do |label, attributes|
+      context "for #{label}" do
+        it "lets the agent in with a second factor" do
+          sign_in_via_proconnect(agent: agent_as(**attributes))
 
-    # Plus aucune page intermédiaire : on repart de ProConnect vers ProConnect. C'est ce
-    # que la phase requête d'OmniAuth interdisait, faute de pouvoir forger une demande
-    # d'autorisation ailleurs que depuis un POST du navigateur.
-    it "sends a single-factor administrator straight back to ProConnect" do
-      agent = administrator_agent
+          expect(response).to redirect_to(root_path)
+          expect(ProviderSession.last).to be_granted
+        end
 
-      mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas1", amr: ["pwd"])
-      proconnect_callback
+        it "lets the agent in at eidas0-mfa" do
+          agent = agent_as(**attributes)
 
-      expect(response).to redirect_to("https://proconnect.test/api/v2/authorize")
-      expect(session[:proconnect_step_up]).to be(true)
+          sign_in_via_proconnect(agent:, acr: "eidas0-mfa", amr: ["mfa"])
+
+          expect(response).to redirect_to(root_path)
+          expect(AccessDecision.last).to have_attributes(outcome: "granted", acr: "eidas0-mfa", agent_id: agent.id)
+        end
+
+        it "refuses a sign-in without a second factor, without going back to ProConnect" do
+          agent = agent_as(**attributes)
+          mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas1", amr: ["pwd"])
+
+          proconnect_callback
+
+          expect(response).to redirect_to(denied_path)
+          expect(ProviderSession.last.denial_reason).to eq("second_factor_required")
+          expect(AccessDecision.last).to have_attributes(outcome: "denied", reason: "second_factor_required",
+            agent_id: agent.id)
+          # Le rattachement est trouvé avant le refus : il ne doit pas pour autant passer pour connecté.
+          expect(Membership.find_by!(agent:).last_signed_in_at).to be_nil
+        end
+      end
     end
 
     # Certains FI imposent leur propre MFA avant que ProConnect ne la demande : l'acr
-    # reste eidas1 mais l'amr du jeton vérifié en témoigne — rien à élever.
-    it "lets an administrator in directly when the identity provider already imposed MFA" do
-      agent = administrator_agent
-      mock_proconnect(sub: agent.provider_sub, email: agent.email,
+    # reste eidas1 mais l'amr du jeton vérifié en témoigne.
+    it "lets an agent in when the identity provider already imposed MFA" do
+      sign_in_via_proconnect(agent: agent_as(role: "member", data_stream_codes: ["CERTDC"]),
         acr: "eidas1", amr: ["pwd", "mfa"])
-
-      proconnect_callback
 
       expect(response).to redirect_to(root_path)
       expect(ProviderSession.last).to be_granted
     end
 
-    # L'agent vient de s'identifier : lui refaire saisir son adresse et rechoisir son
-    # organisation serait gratuit. Les suggestions viennent du userinfo qu'on vient de
-    # lire — elles ne transitent plus par la session, donc ne survivent à personne.
-    it "suggests the address and the organisation it already knows" do
-      agent = administrator_agent
+    it "explains the refusal as a requirement for every agent" do
+      agent = agent_as(role: "member", data_stream_codes: ["CERTDC"])
       mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas1", amr: ["pwd"])
+      proconnect_callback
 
+      get denied_path
+
+      expect(response).to have_http_status(:forbidden)
+      page = Capybara.string(response.body)
+      expect(page).to have_css("h1", exact_text: "Un second facteur d'authentification est obligatoire")
+      expect(page).to have_text("HubEE demande un second facteur d'authentification à tous les agents")
+    end
+
+    it "departs for ProConnect demanding a second factor, with nothing to suggest" do
       expect(Portail::ProConnect::Client).to receive(:authorization)
         .with(essential_acr: Portail::Access::AuthenticationLevels::SECOND_FACTOR, login_hint: nil, siret_hint: nil)
         .and_return(Portail::ProConnect::Client::Authorization.new(
-          url: "https://proconnect.test/api/v2/authorize",
-          state: ProConnectTestHelper::STATE, nonce: ProConnectTestHelper::NONCE
-        ))
-      expect(Portail::ProConnect::Client).to receive(:authorization)
-        .with(essential_acr: Portail::Access::AuthenticationLevels::SECOND_FACTOR, login_hint: agent.email,
-          siret_hint: ProConnectTestHelper::TEST_SIRET)
-        .and_return(Portail::ProConnect::Client::Authorization.new(
-          url: "https://proconnect.test/api/v2/authorize", state: "s2", nonce: "n2"
-        ))
-
-      proconnect_callback
-    end
-
-    it "turns away a visitor who lands on the step-up page with nothing to raise" do
-      get step_up_path
-
-      expect(response).to redirect_to(root_path)
-    end
-
-    it "lets the administrator in once the second factor is presented" do
-      agent = administrator_agent
-
-      mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas1", amr: ["pwd"])
-      proconnect_callback
-      mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas1-mfa")
-      proconnect_callback
-
-      expect(response).to redirect_to(root_path)
-      expect(ProviderSession.last).to be_granted
-    end
-
-    # Une seule élévation : ProConnect n'ayant pas relevé le niveau, redemander bouclerait.
-    it "refuses when the step-up came back at the same level" do
-      agent = administrator_agent
-
-      mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas1", amr: ["pwd"])
-      proconnect_callback
-      mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas1", amr: ["pwd"])
-      proconnect_callback
-
-      expect(response).to redirect_to(denied_path)
-      expect(ProviderSession.last.denial_reason).to eq("second_factor_required")
-    end
-
-    # Le rattachement est trouvé avant le refus : il ne doit pas pour autant passer pour connecté.
-    it "does not date a sign-in refused for want of a second factor" do
-      agent = administrator_agent
-
-      mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas1", amr: ["pwd"])
-      proconnect_callback
-      mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas1", amr: ["pwd"])
-      proconnect_callback
-
-      expect(response).to redirect_to(denied_path)
-      expect(Membership.find_by!(agent: agent).last_signed_in_at).to be_nil
-    end
-
-    # L'éjection porte un message que l'agent doit lire avant de repartir.
-    it "explains itself when the agent was ejected mid-session" do
-      agent = create(:agent)
-      sign_in_via_proconnect(agent:)
-      open_without_second_factor
-
-      # Une page réservée : l'accueil, ouvert aux visiteurs, n'exige pas le second facteur.
-      get teledossiers_path
-      follow_redirect!
-
-      expect(Capybara.string(response.body))
-        .to have_text("Une authentification renforcée est requise")
-    end
-
-    # Le renvoi conserve ce qu'on savait de l'agent : ProConnect n'a rien à lui redemander.
-    it "suggests the ejected agent's address and organisation on the way back" do
-      agent = create(:agent)
-      sign_in_via_proconnect(agent:)
-      open_without_second_factor
-      get teledossiers_path
-
-      expect(Portail::ProConnect::Client).to receive(:authorization)
-        .with(essential_acr: Portail::Access::AuthenticationLevels::SECOND_FACTOR, login_hint: agent.email,
-          siret_hint: ProConnectTestHelper::TEST_SIRET)
-        .and_return(Portail::ProConnect::Client::Authorization.new(
-          url: "https://proconnect.test/api/v2/authorize", state: "s2", nonce: "n2"
+          url: "https://proconnect.test/api/v2/authorize", state: "s1", nonce: "n1"
         ))
 
       post proconnect_authorization_path
 
       expect(response).to redirect_to("https://proconnect.test/api/v2/authorize")
-    end
-
-    # Sans ça, une élévation interrompue par une panne laisserait ce navigateur exiger la
-    # MFA de toute connexion suivante — y compris d'un autre agent sur un poste partagé.
-    it "stops demanding a second factor once the journey has failed" do
-      agent = administrator_agent
-      mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas1", amr: ["pwd"])
-      proconnect_callback
-
-      mock_proconnect_transport
-      expect(Portail::ProConnect::TokenVerifier).to receive(:call)
-        .and_raise(Portail::ProConnect::TokenVerifier::InvalidToken)
-      proconnect_callback
-      follow_redirect!
-
-      expect(session[:proconnect_step_up]).to be_nil
-    end
-
-    it "demands a second factor of an ordinary agent too" do
-      agent = create(:agent)
-
-      sign_in_via_proconnect(agent:, acr: "eidas1", amr: ["pwd"])
-
-      expect(response).to redirect_to("https://proconnect.test/api/v2/authorize")
-      expect(session[:proconnect_step_up]).to be(true)
-    end
-
-    # Une identité déclarée chez ProConnect Identité, protégée par un second facteur.
-    it "lets an ordinary agent in at eidas0-mfa" do
-      agent = create(:agent)
-
-      sign_in_via_proconnect(agent:, acr: "eidas0-mfa", amr: ["mfa"])
-
-      expect(response).to redirect_to(root_path)
-      expect(AccessDecision.last).to have_attributes(outcome: "granted", acr: "eidas0-mfa")
     end
   end
 

@@ -19,7 +19,7 @@ Rails.application.config.filter_parameters += [
 #   piece         la pièce jointe à un changement d'état, dont le nom de fichier peut
 #                 nommer un usager.
 #   nonce         l'aléa anti-rejeu de la demande d'autorisation ProConnect.
-#   login_hint    l'adresse de l'agent, suggérée à ProConnect lors d'une élévation.
+#   login_hint    l'adresse de l'agent, suggérée à ProConnect lors d'une réauthentification.
 #   phone_number  les téléphones d'un agent, fixe et mobile (`mobile_phone_number`).
 #   first_name, last_name, civility, job_title
 #                 l'identité, la civilité et la fonction d'un agent enregistré par l'API interne.

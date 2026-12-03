@@ -36,10 +36,10 @@ module Portail
     after_action :verify_policy_scoped, if: :index_action?
 
     # Fermé par défaut : un contrôleur ajouté demain l'est aussi, sauf déclaration ici. Elle
-    # vaut pour le contrôleur entier, et lève tout ce qui suppose un agent : le second facteur
-    # conditionne l'accès authentifié, et un visiteur n'a pas de sujet à autoriser.
+    # vaut pour le contrôleur entier, et lève tout ce qui suppose un agent : un visiteur n'a pas
+    # de sujet à autoriser.
     def self.allow_unauthenticated_access
-      skip_before_action :require_authentication, :enforce_second_factor!
+      skip_before_action :require_authentication
       skip_after_action :verify_authorized, :verify_policy_scoped
     end
 

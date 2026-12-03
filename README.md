@@ -53,9 +53,7 @@ Tous les comptes de test du portail vivent dans un seul catalogue, `db/seeds/tes
 
 Le semis est déclaratif et rejouable : il réaligne rôle et habilitations sur le catalogue, sans jamais supprimer un agent, un rattachement ni une trace d'accès.
 
-Les codes des flux sensibles ne sont pas dans ce dépôt public : le catalogue les désigne par un symbole, résolu depuis `SEED_SENSITIVE_DATA_STREAM_CODE_1` et `SEED_SENSITIVE_DATA_STREAM_CODE_2`. Sans elles, les comptes concernés ne sont pas enrôlés et le semis le dit. En local, la première vaut le code de `SENSITIVE_DATA_STREAM_CODES`.
-
-Il imprime le périmètre effectif et la MFA attendue de chaque compte : un `voit rien` signale une habilitation manquante, un `sans MFA` inattendu un code absent de `SENSITIVE_DATA_STREAM_CODES`.
+Il imprime le périmètre effectif de chaque compte : un `voit rien` signale une habilitation manquante.
 
 Pour se créer des comptes sur sa propre boîte sans publier son adresse dans le catalogue :
 
@@ -63,7 +61,7 @@ Pour se créer des comptes sur sa propre boîte sans publier son adresse dans le
 bin/rails "test_accounts:personal[prenom.nom@numerique.gouv.fr]"
 ```
 
-La tâche enrôle quatre comptes sur Rochefourchat, par sous-adressage : `+agtetatcivilrochefourchat` (membre, `EtatCivil`), `+agtsensiblerochefourchat` (membre, second code sensible), `+admetatcivilrochefourchat` (administrateur local, `EtatCivil`) et `+admtotalrochefourchat` (administrateur local, voit tout). Chaque adresse a son propre compte ProConnect, qui fournit prénom et nom à la première connexion. Hors poste de développement, elle exige `SEED_TEST_ACCOUNTS=true`, comme le semis.
+La tâche enrôle trois comptes sur Rochefourchat, par sous-adressage : `+agtetatcivilrochefourchat` (membre, `EtatCivil`), `+admetatcivilrochefourchat` (administrateur local, `EtatCivil`) et `+admtotalrochefourchat` (administrateur local, voit tout). Chaque adresse a son propre compte ProConnect, qui fournit prénom et nom à la première connexion. Hors poste de développement, elle exige `SEED_TEST_ACCOUNTS=true`, comme le semis.
 
 ### 4. Lancer les tests
 

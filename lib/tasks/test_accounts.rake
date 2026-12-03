@@ -10,14 +10,8 @@ namespace :test_accounts do
 
     require Rails.root.join("db/seeds/test_accounts")
 
-    accounts = Seeds::TestAccounts.personal_accounts(args[:email])
-    memberships = Seeds::TestAccounts.enrol!(accounts)
+    memberships = Seeds::TestAccounts.enrol!(Seeds::TestAccounts.personal_accounts(args[:email]))
     puts Seeds::TestAccounts.report(memberships)
-
-    missing = Seeds::TestAccounts.missing_variables_for(accounts)
-    if missing.any?
-      puts "⚠️  #{missing.join(", ")} absente(s) : #{accounts.size - memberships.size} compte(s) sensible(s) non enrôlé(s)"
-    end
 
     puts "✅ #{memberships.size} comptes de test enrôlés"
   end

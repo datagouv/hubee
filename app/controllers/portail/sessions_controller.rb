@@ -14,16 +14,7 @@ module Portail
 
     # Départ vers ProConnect. En POST : couvert par le jeton CSRF de Rails. Pas `authorize` :
     # ce nom est celui de la méthode de Pundit, incluse dans BaseController.
-    def start
-      # Les suggestions viennent d'une éjection en cours de session (cf.
-      # Authentication#enforce_second_factor!) ; consommées pour ne pas survivre sur un
-      # poste partagé.
-      depart_for_proconnect(
-        essential_acr: Access::AuthenticationLevels::SECOND_FACTOR,
-        login_hint: session.delete(:proconnect_step_up_email),
-        siret_hint: session.delete(:proconnect_step_up_siret)
-      )
-    end
+    def start = depart_for_proconnect(essential_acr: Access::AuthenticationLevels::SECOND_FACTOR)
 
     def create
       # Même adresse de retour pour la réauthentification d'un agent déjà connecté : une adresse dédiée
@@ -39,23 +30,13 @@ module Portail
       return redirect_to auth_failure_path if params[:error].present?
       return redirect_to auth_failure_path unless valid_state?
 
-      result = Portail::Sessions::Create.call(
-        code: params[:code],
-        nonce: session.delete(:proconnect_nonce),
-        step_up_attempted: session[:proconnect_step_up]
-      )
+      result = Portail::Sessions::Create.call(code: params[:code], nonce: session.delete(:proconnect_nonce))
 
       if result.success?
         # Lu avant : `adopt_session` réinitialise la session et l'effacerait.
         target = after_authentication_url
         adopt_session(result.provider_session)
         redirect_to target, notice: t(".signed_in")
-      elsif result.error == :step_up_required
-        # Retour direct vers ProConnect, sans page intermédiaire : les suggestions sortent
-        # du userinfo qu'on vient de lire, rien ne transite par la session.
-        session[:proconnect_step_up] = true
-        depart_for_proconnect(essential_acr: Access::AuthenticationLevels::SECOND_FACTOR,
-          login_hint: result.info.email, siret_hint: result.siret)
       elsif TECHNICAL_FAILURES.include?(result.error)
         redirect_to auth_failure_path
       else
@@ -82,12 +63,6 @@ module Portail
       render status: :forbidden
     end
 
-    # Ne sert plus qu'à l'éjection en cours de session, qui porte un message que l'agent
-    # doit lire avant de repartir.
-    def step_up
-      redirect_to root_path unless session[:proconnect_step_up]
-    end
-
     # On ferme chez nous d'abord : ProConnect injoignable ne retient jamais personne.
     def destroy
       # Lu avant : `terminate_session` détruit l'enregistrement qui le porte.
@@ -98,15 +73,7 @@ module Portail
       redirect_to root_path, alert: t(".provider_unavailable")
     end
 
-    def failure
-      # L'échec clôt le parcours : sans ça, une élévation interrompue laisserait ce
-      # navigateur exiger la MFA de toute connexion suivante, suggestions comprises.
-      session.delete(:proconnect_step_up)
-      session.delete(:proconnect_step_up_email)
-      session.delete(:proconnect_step_up_siret)
-
-      render :failure, status: :unauthorized
-    end
+    def failure = render(:failure, status: :unauthorized)
 
     private
 
