@@ -4,7 +4,7 @@ require "rails_helper"
 
 RSpec.describe Portail::Sessions::Create::CheckSecondFactor do
   it "lets the session through when the level attests a second factor" do
-    expect(described_class.call(claims: {acr: "eidas1-mfa", amr: ["mfa"]})).to be_success
+    expect(described_class.call(claims: {acr: "eidas0-mfa", amr: ["pwd"]})).to be_success
   end
 
   # Le FI a imposé sa propre MFA sans être qualifié pour l'attester en niveau.

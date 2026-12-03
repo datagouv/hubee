@@ -80,6 +80,19 @@ RSpec.describe "Portail::Sessions", type: :request do
       end
     end
 
+    # Refus voulu, à l'inverse d'eidas1 + mfa : à revoir si le cas apparaît en production.
+    context "when the authentication level is eidas0 with mfa in the amr" do
+      it "refuses access for an insufficient level" do
+        mock_proconnect(sub: "sub-unknown", acr: "eidas0", amr: ["pwd", "mfa"])
+
+        proconnect_callback
+
+        expect(response).to redirect_to(denied_path)
+        expect(AccessDecision.last).to have_attributes(outcome: "denied",
+          reason: "insufficient_authentication_level", acr: "eidas0", amr: ["pwd", "mfa"])
+      end
+    end
+
     context "when the agent is attached to another organisation" do
       # Sans nommer l'organisation, l'agent ne peut pas savoir laquelle il a présentée —
       # c'est le seul refus qu'il ne pouvait pas diagnostiquer seul.

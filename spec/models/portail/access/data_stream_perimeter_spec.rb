@@ -21,8 +21,6 @@ RSpec.describe Portail::Access::DataStreamPerimeter do
       create(:data_stream_access, membership: membership, data_stream_code: "AEC")
     end
 
-    # Code inventé : la règle ne dépend d'aucune valeur, et les vrais codes de flux sensibles
-    # ne descendent pas dans ce dépôt, qui est public.
     it "covers those data streams only" do
       expect(described_class.covers?(membership, "CERTDC")).to be(true)
       expect(described_class.covers?(membership, "DEMO_AUTRE")).to be(false)
