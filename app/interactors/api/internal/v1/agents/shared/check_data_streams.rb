@@ -6,7 +6,8 @@ module API
       module Agents
         module Shared
           # Chaque code de flux à accorder doit être connu de hub-api. Le form désigne les entrées à
-          # vérifier (`data_stream_entries`) et chacune ses codes (`data_stream_codes_to_verify`).
+          # vérifier (`data_stream_entries`) et chacune ses codes (`data_stream_codes_to_verify`). Un refus
+          # nomme l'entrée qu'il vise (`on:`) ; le contrôleur range son motif.
           class CheckDataStreams
             include Interactor
 
@@ -21,13 +22,12 @@ module API
 
             private
 
-            # Une seule question par code, même porté par plusieurs entrées : le motif va sur chacune.
+            # Une seule question par code, même porté par plusieurs entrées : le refus vise chacune.
             def ask_referential(code, entries)
               HubAPI::DataStreams.verify(code:)
             rescue HubAPI::NotFound
-              entries.each do |entry|
-                entry.errors.add(:data_stream_codes, :unknown_data_stream, code:) if entry.data_stream_codes_to_verify.include?(code)
-              end
+              carriers = entries.select { it.data_stream_codes_to_verify.include?(code) }
+              (context.refusals ||= []).concat(carriers.map { [:unknown_data_stream, {code:, on: it}] })
             end
           end
         end

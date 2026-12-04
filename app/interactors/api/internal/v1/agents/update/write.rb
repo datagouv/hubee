@@ -17,10 +17,10 @@ module API
 
             def call
               ActiveRecord::Base.transaction do
-                @form = locked_form
-                context.fail!(form: @form) unless @form.valid?
+                form = locked_form
+                context.fail!(form:) unless form.valid?
 
-                apply(@form)
+                apply(form)
               end
               context.agent = Agent.includes(memberships: %i[organization_link data_stream_accesses]).find(context.form.agent.id)
             end
@@ -88,33 +88,16 @@ module API
               (after - before).each { membership.data_stream_accesses.create!(data_stream_code: it) }
             end
 
+            # Pas de filet sur les index uniques : sous le verrou de l'agent, que tout écrivain prend en premier,
+            # le rejugement a vu tout rattachement présent. Une collision trahirait un invariant cassé : elle
+            # remonte en 500 plutôt que d'être masquée en refus.
             def create_membership(agent, creation)
               state = creation.final_state
-              membership = attach(agent, creation, state)
+              organization_link = find_or_create_organization_link(creation)
+              membership = Membership.create!(agent:, organization_link:, **state.except(:data_stream_codes))
               state[:data_stream_codes].each { membership.data_stream_accesses.create!(data_stream_code: it) }
               # La trace de l'enregistrement : les codes dans l'ordre de la demande, ni fonction ni téléphone.
               trace_membership(agent, membership, "membership.created", role: state[:role], data_stream_codes: creation.data_stream_codes)
-            end
-
-            # Sous le verrou de l'agent, le rejugement a déjà vu toute organisation présente : ce filet garde une
-            # 422 sur la ligne, si le verrou disparaît un jour, plutôt qu'une 500.
-            def attach(agent, creation, state)
-              Membership.create!(agent:, organization_link: find_or_create_organization_link(creation), **state.except(:data_stream_codes))
-            rescue ActiveRecord::RecordNotUnique
-              refuse_line(creation, :organization_already_attached)
-            rescue ActiveRecord::RecordInvalid => e
-              if e.record.errors.of_kind?(:organization_link, :siret_already_attached)
-                refuse_line(creation, :siret_already_attached)
-              elsif e.record.errors.of_kind?(:agent_id, :taken)
-                refuse_line(creation, :organization_already_attached)
-              else
-                raise
-              end
-            end
-
-            def refuse_line(creation, reason)
-              creation.errors.add(:siret, reason)
-              context.fail!(form: @form)
             end
 
             # Deux premiers agents d'une organisation rattachés en parallèle créent le même lien.

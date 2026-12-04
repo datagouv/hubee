@@ -4,10 +4,14 @@ module API
   module Internal
     module V1
       class AgentsController < API::Internal::V1::BaseController
+        # Ce que devient chaque refus d'un interactor : le champ où ranger son motif et le statut. Un refus qui
+        # nomme une entrée (`on:`) se range sur elle, sur le form sinon.
         REFUSALS = {
           already_attached: {attribute: :email, status: :conflict},
           siret_already_attached: {attribute: :insee_code, status: :conflict},
-          email_taken: {attribute: :email, status: :conflict}
+          email_taken: {attribute: :email, status: :conflict},
+          unknown_organization: {attribute: :siret, status: :unprocessable_content},
+          unknown_data_stream: {attribute: :data_stream_codes, status: :unprocessable_content}
         }.freeze
 
         # Qui, chez le client, demande l'opération : un identifiant de personne ou de traitement
@@ -20,6 +24,8 @@ module API
 
         # L'autorisation passe avant la recherche : un client sans le droit reçoit 403 même sur un agent inconnu.
         before_action :authorize_agent
+        # Un contrôle de la requête, comme le jeton et le droit : avant la recherche de l'agent et la lecture du
+        # corps (cf. « Ordre des contrôles », docs/API.md), et valable pour une action sans interactor.
         before_action :require_declared_actor, only: %i[update]
         before_action :set_agent, only: %i[show update]
         rescue_from ActionController::ParameterMissing, with: :missing_envelope
@@ -53,10 +59,7 @@ module API
         # Une mise à jour partielle : seul ce que la demande cite change. Lue dans le JSON brut, comme
         # les codes de flux de l'enregistrement : le form refuse ce qui n'a pas le bon type.
         def update
-          payload = raw_body["agent"]
-          return missing_envelope unless payload.is_a?(Hash)
-
-          form = AgentUpdateForm.new(agent: @agent, memberships: @agent.memberships.to_a, payload:)
+          form = AgentUpdateForm.new(agent: @agent, memberships: @agent.memberships.to_a, payload: update_payload)
           result = Agents::Update.call(form:, api_client: current_api_client, request_id: request.request_id,
             declared_actor:)
 
@@ -88,6 +91,16 @@ module API
         # Les rattachements, leur organisation et leurs flux d'un coup : la représentation les parcourt tous.
         def set_agent
           @agent = Agent.includes(memberships: %i[organization_link data_stream_accesses]).find(params[:id])
+        end
+
+        # Lu dans le JSON brut et non par params.expect, qui écarterait en silence une valeur mal typée (la
+        # réponse dirait « rien ne change »), retirerait un élément de la liste en décalant les positions des
+        # motifs, et refuserait en 400 une enveloppe vide. Seule une enveloppe absente est mal formée.
+        def update_payload
+          payload = raw_body["agent"]
+          raise ActionController::ParameterMissing, :agent unless payload.is_a?(Hash)
+
+          payload
         end
 
         def agent_params
@@ -135,7 +148,7 @@ module API
         # Un refus est un motif, ou un motif et les paramètres de son message. Un conflit
         # l'emporte ; l'indisponibilité seule n'est rendue que sans aucun motif.
         def render_refusal(form, refusals)
-          refusals.each { |reason, options = {}| form.errors.add(REFUSALS.fetch(reason)[:attribute], reason, **options) }
+          refusals.each { |reason, options = {}| add_refusal(form, reason, **options) }
           details = form.error_details
 
           if details.empty?
@@ -145,6 +158,10 @@ module API
           else
             render json: details, status: :unprocessable_content
           end
+        end
+
+        def add_refusal(form, reason, on: form, **options)
+          on.errors.add(REFUSALS.fetch(reason)[:attribute], reason, **options)
         end
 
         def missing_envelope

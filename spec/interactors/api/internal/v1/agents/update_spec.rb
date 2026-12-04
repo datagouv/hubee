@@ -51,9 +51,11 @@ RSpec.describe API::Internal::V1::Agents::Update do
 
       expect(result).to be_failure
       expect(result.form.errors.details).to eq(email: [{error: :invalid, value: "alice"}])
-      expect(result.form.membership_list.entries.sole.errors.details).to eq(
-        siret: [{error: :unknown_organization}], data_stream_codes: [{error: :unknown_data_stream, code: "INCONNU"}]
-      )
+      creation_entry = result.form.membership_list.entries.sole
+      expect(result.refusals).to eq([
+        [:unknown_organization, {on: creation_entry}], [:unknown_data_stream, {code: "INCONNU", on: creation_entry}]
+      ])
+      expect(creation_entry.errors).to be_empty
     end
 
     it "refuses an address another agent carries" do

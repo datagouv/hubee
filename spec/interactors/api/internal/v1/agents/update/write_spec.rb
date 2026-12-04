@@ -130,33 +130,18 @@ RSpec.describe API::Internal::V1::Agents::Update::Write do
       expect(result.refusals).to eq([:email_taken])
     end
 
-    # Le verrou de l'agent rend ces courses impossibles aujourd'hui : le filet garde une 422 sur la ligne si
-    # le verrou disparaît, jamais une 500 ni une adresse prise.
-    {
-      "the unique index" => {error: ActiveRecord::RecordNotUnique, reason: :organization_already_attached},
-      "the uniqueness validation" => {
-        error: ActiveRecord::RecordInvalid.new(Membership.new.tap { it.errors.add(:agent_id, :taken) }),
-        reason: :organization_already_attached
-      },
-      "the rule of one membership per SIRET" => {
-        error: ActiveRecord::RecordInvalid.new(Membership.new.tap { it.errors.add(:organization_link, :siret_already_attached) }),
-        reason: :siret_already_attached
-      }
-    }.each do |case_name, data|
-      it "refuses on its line a creation that #{case_name} rejects meanwhile, and writes nothing" do
-        agent = habilitated_agent
-        form = agent_update_form(agent, {"email" => "a.martin@ville.fr", "memberships" => [
-          {"siret" => "21130055300016", "insee_code" => "13055", "role" => "member", "data_stream_codes" => ["CERTDC"]}
-        ]})
-        expect(Membership).to receive(:create!).and_raise(data[:error])
+    # Sous le verrou de l'agent, aucun rattachement ne peut apparaître entre le rejugement et l'écriture :
+    # une collision trahirait un invariant cassé, et doit remonter plutôt que passer pour une adresse prise.
+    it "lets a membership collision raise, never answering that the address is taken" do
+      agent = habilitated_agent
+      form = agent_update_form(agent, {"email" => "a.martin@ville.fr", "memberships" => [
+        {"siret" => "21130055300016", "insee_code" => "13055", "role" => "member", "data_stream_codes" => ["CERTDC"]}
+      ]})
+      expect(Membership).to receive(:create!).and_raise(ActiveRecord::RecordNotUnique)
 
-        result = nil
-        expect { result = write(form) }.not_to change { [Agent.sole.email, Event.count] }
-
-        expect(result).to be_failure
-        expect(result.refusals).to be_nil
-        expect(result.form.membership_list.entries.sole.errors.details).to eq(siret: [{error: data[:reason]}])
-      end
+      expect { write(form) }.to raise_error(ActiveRecord::RecordNotUnique)
+      expect(Agent.sole.email).to eq("alice.martin@ville.fr")
+      expect(Event.count).to eq(0)
     end
   end
 end

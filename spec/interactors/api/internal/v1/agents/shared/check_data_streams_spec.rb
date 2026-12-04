@@ -35,9 +35,10 @@ RSpec.describe API::Internal::V1::Agents::Shared::CheckDataStreams do
       result = described_class.call(form:)
 
       expect(result).to be_success
-      expect(form.errors.details).to eq(data_stream_codes: [
-        {error: :unknown_data_stream, code: "INCONNU"}, {error: :unknown_data_stream, code: "AUTRE"}
+      expect(result.refusals).to eq([
+        [:unknown_data_stream, {code: "INCONNU", on: form}], [:unknown_data_stream, {code: "AUTRE", on: form}]
       ])
+      expect(form.errors).to be_empty
     end
 
     it "asks hub-api once about a code sent twice" do
@@ -59,8 +60,9 @@ RSpec.describe API::Internal::V1::Agents::Shared::CheckDataStreams do
       result = described_class.call(form: multi_entry_form([first, second]))
 
       expect(result).to be_success
-      expect(first.errors.details).to eq(data_stream_codes: [{error: :unknown_data_stream, code: "INCONNU"}])
-      expect(second.errors.details).to eq(data_stream_codes: [{error: :unknown_data_stream, code: "INCONNU"}])
+      expect(result.refusals).to eq([
+        [:unknown_data_stream, {code: "INCONNU", on: first}], [:unknown_data_stream, {code: "INCONNU", on: second}]
+      ])
     end
 
     it "notes hub-api unavailable without refusing, and logs it" do
@@ -86,7 +88,7 @@ RSpec.describe API::Internal::V1::Agents::Shared::CheckDataStreams do
 
       result = described_class.call(form:)
 
-      expect(form.errors.details).to eq(data_stream_codes: [{error: :unknown_data_stream, code: "INCONNU"}])
+      expect(result.refusals).to eq([[:unknown_data_stream, {code: "INCONNU", on: form}]])
       expect(result.unavailable).to be(true)
     end
 
