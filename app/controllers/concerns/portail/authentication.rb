@@ -101,9 +101,9 @@ module Portail
       redirect_to root_path, alert: t("portail.sessions.expired")
     end
 
-    # L'adresse de l'agent a changé depuis l'ouverture de la session (correction par admin-portal) : la
-    # session a été accordée à une identité qui n'est plus la sienne. La suivante se prend avec la
-    # nouvelle adresse, l'ancienne étant refusée à la connexion.
+    # L'adresse de l'agent a changé depuis l'ouverture de la session : celle-ci a été accordée à une
+    # identité qui n'est plus la sienne. La suivante se prend avec la nouvelle adresse, l'ancienne étant
+    # refusée à la connexion.
     def close_session_of_former_email!
       terminate_session
       redirect_to root_path, alert: t("portail.sessions.email_changed")
