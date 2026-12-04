@@ -5,9 +5,10 @@ module Portail
     # La surface d'authentification elle-même : s'y authentifier ne peut être un prérequis.
     allow_unauthenticated_access
 
-    # Chaque appel déclenche deux requêtes sortantes vers ProConnect : sans limite, on se
-    # laisse transformer en amplificateur.
-    rate_limit to: 10, within: 1.minute, only: :create, with: -> { head :too_many_requests }
+    # Un retour au `state` valide déclenche deux requêtes sortantes vers ProConnect (jeton, userinfo),
+    # sans `state` valide aucune : sans limite, on se laisse transformer en amplificateur.
+    CALLBACKS_PER_MINUTE = 50
+    rate_limit to: CALLBACKS_PER_MINUTE, within: 1.minute, only: :create, with: -> { head :too_many_requests }
 
     # Motifs qui ne disent rien du compte de l'agent : la page d'échec générique suffit.
     TECHNICAL_FAILURES = %i[invalid_token provider_unavailable sign_in_conflict].freeze

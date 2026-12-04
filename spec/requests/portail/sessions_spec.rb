@@ -239,8 +239,8 @@ RSpec.describe "Portail::Sessions", type: :request do
     end
   end
 
-  # Le callback est joignable sans authentification et déclenche deux appels sortants vers
-  # ProConnect. Sans limite, n'importe qui nous transforme en amplificateur à ses frais.
+  # Le callback est joignable sans authentification et, au `state` valide, déclenche deux appels
+  # sortants vers ProConnect. Sans limite, n'importe qui nous transforme en amplificateur à ses frais.
   describe "flooding the callback" do
     it "turns away a caller who hammers it" do
       mock_proconnect_transport(email: "a@b.fr")
@@ -248,7 +248,8 @@ RSpec.describe "Portail::Sessions", type: :request do
       expect(Portail::ProConnect::TokenVerifier).to receive(:call).at_least(:once)
         .and_raise(Portail::ProConnect::TokenVerifier::InvalidToken)
 
-      10.times { proconnect_callback }
+      Portail::SessionsController::CALLBACKS_PER_MINUTE.times { proconnect_callback }
+      expect(response).to redirect_to(auth_failure_path)
       proconnect_callback
 
       expect(response).to have_http_status(:too_many_requests)
