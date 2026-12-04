@@ -19,7 +19,8 @@ RSpec.describe API::Internal::V1::Agents::Shared::CheckOrganizations do
       result = described_class.call(form:)
 
       expect(result).to be_success
-      expect(form.errors.details).to eq(siret: [{error: :unknown_organization}])
+      expect(result.refusals).to eq([[:unknown_organization, {on: form}]])
+      expect(form.errors).to be_empty
     end
 
     it "lets through an organisation unknown to the V2 that the referential confirms, keeping its name" do
@@ -62,8 +63,9 @@ RSpec.describe API::Internal::V1::Agents::Shared::CheckOrganizations do
       result = described_class.call(form: multi_entry_form([known, unknown]))
 
       expect(result).to be_success
+      expect(result.refusals).to eq([[:unknown_organization, {on: unknown}]])
       expect(known.errors).to be_empty
-      expect(unknown.errors.details).to eq(siret: [{error: :unknown_organization}])
+      expect(unknown.errors).to be_empty
     end
 
     it "notes an unavailable referential without refusing, logs it and asks nothing more" do
@@ -76,6 +78,7 @@ RSpec.describe API::Internal::V1::Agents::Shared::CheckOrganizations do
 
       expect(result).to be_success
       expect(result.unavailable).to be(true)
+      expect(result.refusals).to be_nil
       expect(first.errors).to be_empty
       expect(second.errors).to be_empty
     end

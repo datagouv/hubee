@@ -62,12 +62,10 @@ RSpec.describe API::Internal::V1::Agents::Create do
         .not_to change { [Agent.count, OrganizationLink.count, Membership.count, Event.count] }
 
       expect(result).to be_failure
-      expect(result.refusals).to eq([:siret_already_attached])
-      expect(form.errors.details).to eq(
-        phone_number: [{error: :invalid, value: "abc"}],
-        siret: [{error: :unknown_organization}],
-        data_stream_codes: [{error: :unknown_data_stream, code: "CERTDC"}]
-      )
+      expect(result.refusals).to eq([
+        :siret_already_attached, [:unknown_organization, {on: form}], [:unknown_data_stream, {code: "CERTDC", on: form}]
+      ])
+      expect(form.errors.details).to eq(phone_number: [{error: :invalid, value: "abc"}])
       expect(result.membership).to be_nil
       expect(API::InviteAgentJob).not_to have_been_enqueued
     end

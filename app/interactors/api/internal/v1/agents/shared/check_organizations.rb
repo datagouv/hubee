@@ -6,7 +6,8 @@ module API
       module Agents
         module Shared
           # Chaque organisation à rattacher doit exister au référentiel V1. Le form désigne les entrées à
-          # vérifier (`organization_entries`) : celles dont le SIRET et le code INSEE sont valides.
+          # vérifier (`organization_entries`) : celles dont le SIRET et le code INSEE sont valides. Un refus
+          # nomme l'entrée qu'il vise (`on:`) ; le contrôleur range son motif.
           class CheckOrganizations
             include Interactor
 
@@ -25,7 +26,7 @@ module API
             def ask_referential(entry)
               entry.organization_name = HubAPI::Organizations.find(siret: entry.siret, insee_code: entry.insee_code).name
             rescue HubAPI::NotFound
-              entry.errors.add(:siret, :unknown_organization)
+              (context.refusals ||= []) << [:unknown_organization, {on: entry}]
             end
           end
         end
