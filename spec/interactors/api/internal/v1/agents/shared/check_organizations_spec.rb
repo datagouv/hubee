@@ -84,7 +84,7 @@ RSpec.describe API::Internal::V1::Agents::Shared::CheckOrganizations do
     end
 
     it "does not ask the referential about an invalid designation" do
-      expect(API::HubAPI::Organizations).not_to receive(:find)
+      expect(Hubee::HubAPI::Organizations).not_to receive(:find)
       form = validated_form(siret: "123")
 
       result = described_class.call(form:)

@@ -2,9 +2,9 @@
 
 require "rails_helper"
 
-RSpec.describe API::HubAPI::Organizations do
+RSpec.describe Hubee::HubAPI::Organizations do
   describe ".find" do
-    it "returns an API::Organization for an SI organization designated by its SIRET and insee code" do
+    it "returns a Hubee::Organization for an SI organization designated by its SIRET and insee code" do
       stub_hub_api_organization_found(
         siret: "21750001600019", type: "SI", branch_code: "75056",
         record: build_organization_record(name: "Mairie de Paris", siret: "21750001600019", type: "SI", branch_code: "75056")
@@ -12,7 +12,7 @@ RSpec.describe API::HubAPI::Organizations do
 
       organization = described_class.find(siret: "21750001600019", insee_code: "75056")
 
-      expect(organization).to be_a(API::Organization)
+      expect(organization).to be_a(Hubee::Organization)
       expect(organization.name).to eq("Mairie de Paris")
     end
 
@@ -37,7 +37,7 @@ RSpec.describe API::HubAPI::Organizations do
       expect(described_class.find(siret: "21750001600019", insee_code: "75056", client: client).name).to eq("Mairie du 1er")
       expect(described_class.find(siret: "21750001600019", insee_code: "75101", client: client).name).to eq("Mairie du 2e")
       expect { described_class.find(siret: "21750001600019", insee_code: "13055", client: client) }
-        .to raise_error(API::HubAPI::NotFound)
+        .to raise_error(Hubee::HubAPI::NotFound)
     end
 
     it "says unknown a known SIRET designated with an insee code it does not carry" do
@@ -46,14 +46,14 @@ RSpec.describe API::HubAPI::Organizations do
       )
 
       expect { described_class.find(siret: "21750001600019", insee_code: "13055") }
-        .to raise_error(API::HubAPI::NotFound)
+        .to raise_error(Hubee::HubAPI::NotFound)
     end
 
     it "says unknown an organization absent from the referential" do
       stub_hub_api_organization_not_found(siret: "21750001600019")
 
       expect { described_class.find(siret: "21750001600019", insee_code: "75056") }
-        .to raise_error(API::HubAPI::NotFound)
+        .to raise_error(Hubee::HubAPI::NotFound)
     end
 
     it "says unknown an organization the referential only knows under another type than SI" do
@@ -62,7 +62,7 @@ RSpec.describe API::HubAPI::Organizations do
       )
 
       expect { described_class.find(siret: "21750001600019", insee_code: "75056") }
-        .to raise_error(API::HubAPI::NotFound)
+        .to raise_error(Hubee::HubAPI::NotFound)
     end
 
     # La V1 ne lit jamais ce statut en texte libre, la V2 non plus.
@@ -87,7 +87,7 @@ RSpec.describe API::HubAPI::Organizations do
       expect(Rails.error).to receive(:report).with(instance_of(HubApiV1::AmbiguousOrganizationError), handled: true)
 
       expect { described_class.find(siret: "21750001600019", insee_code: "75056") }
-        .to raise_error(API::HubAPI::Unavailable, /\AHubApiV1::AmbiguousOrganizationError : /)
+        .to raise_error(Hubee::HubAPI::Unavailable, /\AHubApiV1::AmbiguousOrganizationError : /)
     end
 
     # Le droit refusé compte : un client V1 de la V2 privé de la liste des organisations ne doit
@@ -104,7 +104,7 @@ RSpec.describe API::HubAPI::Organizations do
         expect(Rails.error).to receive(:report).with(instance_of(error), handled: true)
 
         expect { described_class.find(siret: "21750001600019", insee_code: "75056") }
-          .to raise_error(API::HubAPI::Unavailable, /\A#{error.name} : /)
+          .to raise_error(Hubee::HubAPI::Unavailable, /\A#{error.name} : /)
       end
     end
   end

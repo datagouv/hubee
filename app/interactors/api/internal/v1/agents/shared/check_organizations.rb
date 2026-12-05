@@ -13,7 +13,8 @@ module API
 
             def call
               context.form.organization_entries.each { ask_referential(it) }
-            rescue HubAPI::Unavailable => e
+              # Organisations et flux viennent de deux familles d'erreurs : ici celle des organisations, Hubee::HubAPI.
+            rescue Hubee::HubAPI::Unavailable => e
               # Une indisponibilité n'est pas un motif : elle ne masque pas ceux déjà établis.
               Rails.logger.error("Référentiel des organisations indisponible — #{e.message}")
               context.unavailable = true
@@ -24,8 +25,8 @@ module API
             # Toujours le référentiel, même pour une organisation connue de la V2 : une organisation
             # supprimée en V1 n'y est jamais effacée.
             def ask_referential(entry)
-              entry.organization_name = HubAPI::Organizations.find(siret: entry.siret, insee_code: entry.insee_code).name
-            rescue HubAPI::NotFound
+              entry.organization_name = Hubee::HubAPI::Organizations.find(siret: entry.siret, insee_code: entry.insee_code).name
+            rescue Hubee::HubAPI::NotFound
               (context.refusals ||= []) << [:unknown_organization, {on: entry}]
             end
           end
