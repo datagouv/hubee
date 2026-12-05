@@ -8,6 +8,11 @@
 <% email_errors = [:email, :agent, :agent_id, :organization_link, :base].flat_map { membership.errors.full_messages_for(it) } %>
 <% role_errors = membership.errors.full_messages_for(:role) %>
 <% codes_errors = membership.errors.full_messages_for(:data_stream_codes) %>
+<%# Un membre a toujours une habilitation : sans flux à proposer, seul un administrateur local s'ajoute. Le
+    choix du membre reste affiché, désactivé, pour dire pourquoi il manque ; le serveur le refuse de toute
+    façon. %>
+<% member_available = grantable_subscriptions.any? %>
+<% selected_role = member_available ? membership.role : "local_administrator" %>
 <%= form_with model: membership, url: agents_path, scope: :membership, method: :post,
       data: {turbo: false} do |f| %>
   <%= render "input_group", f:, attribute: :email, errors: email_errors, input_type: "email", hint: t(".email_hint"),
@@ -30,8 +35,12 @@
     <% Membership.roles.each_key do |role| %>
       <div class="fr-fieldset__element">
         <div class="fr-radio-group">
-          <%= f.radio_button :role, role, checked: membership.role == role %>
-          <%= f.label :role, t("portail.memberships.roles.#{role}"), value: role, class: "fr-label" %>
+          <% unavailable = role == "member" && !member_available %>
+          <%= f.radio_button :role, role, checked: selected_role == role, disabled: unavailable %>
+          <%= f.label :role, value: role, class: "fr-label" do %>
+            <%= t("portail.memberships.roles.#{role}") %>
+            <% if unavailable %><span class="fr-hint-text"><%= t(".member_unavailable") %></span><% end %>
+          <% end %>
         </div>
       </div>
     <% end %>
@@ -50,8 +59,13 @@
             <% if codes_errors.any? %>role="group" aria-labelledby="membership-data-stream-codes-legend membership-data-stream-codes-messages"<% else %>aria-labelledby="membership-data-stream-codes-legend"<% end %>>
     <legend class="fr-fieldset__legend--regular fr-fieldset__legend" id="membership-data-stream-codes-legend">
       <%= Membership.human_attribute_name(:data_stream_codes) %>
-      <span class="fr-hint-text"><%= t(".data_streams_hint") %></span>
+      <span class="fr-hint-text"><%= t(".portal_data_streams_hint") %> <%= t(".data_streams_hint") %></span>
     </legend>
+    <% unless member_available %>
+      <div class="fr-fieldset__element">
+        <p class="fr-message fr-message--info"><%= t(".no_grantable_data_stream") %></p>
+      </div>
+    <% end %>
     <% grantable_subscriptions.each_with_index do |subscription, index| %>
       <div class="fr-fieldset__element">
         <div class="fr-checkbox-group">
