@@ -9,7 +9,8 @@ RSpec.describe Portail::Memberships::Create::ValidateMembership do
         build(:portail_subscription, data_stream_code: "CERTDC"),
         build(:portail_subscription, id: "sub-2", data_stream_code: "AEC"),
         build(:portail_subscription, id: "sub-3", data_stream_code: "RECENSEMENT", read_package: false),
-        build(:portail_subscription, id: "sub-4", data_stream_code: "DEMO", access_mode: "api")
+        build(:portail_subscription, id: "sub-4", data_stream_code: "DEMO", access_mode: "api"),
+        build(:portail_subscription, id: "sub-5", data_stream_code: "NOUVEAU", access_mode: nil, read_package: false)
       ])
     end
 
@@ -17,9 +18,10 @@ RSpec.describe Portail::Memberships::Create::ValidateMembership do
       create(:organization_link).memberships.build(email:, role:, data_stream_codes:)
     end
 
-    # Un abonnement au portail qui n'est pas en vigueur compte : l'habilitation est prise à l'avance.
-    it "lets through a member habilitated on data streams subscribed through the portal, in force or not" do
-      membership = addition(data_stream_codes: ["CERTDC", "AEC", "RECENSEMENT"])
+    # Un abonnement qui n'est pas en vigueur compte, au portail ou sans canal encore choisi : l'habilitation est
+    # prise à l'avance.
+    it "lets through a member habilitated on data streams subscribed outside the API, in force or not" do
+      membership = addition(data_stream_codes: ["CERTDC", "AEC", "RECENSEMENT", "NOUVEAU"])
 
       result = described_class.call(membership:, subscriptions:)
 

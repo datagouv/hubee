@@ -291,20 +291,19 @@ RSpec.describe "Portail::Memberships", type: :request do
         expect(page.all("input[name='membership[data_stream_codes][]']").map { it[:value] }).to eq(["AEC", "CERTDC"])
         expect(page).to have_unchecked_field("Certificat de décès électronique")
         expect(page).to have_unchecked_field("AEC")
-        expect(page).to have_css("#membership-data-stream-codes-legend .fr-hint-text", text: "Seuls les flux auxquels " \
-          "l'organisation est abonnée par le portail sont proposés : ceux qui passent par l'API n'affichent pas leurs " \
-          "télédossiers ici. Un administrateur local sans habilitation a accès à tous les flux.")
+        expect(page).to have_css("#membership-data-stream-codes-legend .fr-hint-text", text: "Les flux auxquels " \
+          "l'organisation est abonnée par l'API ne sont pas proposés : ils n'affichent pas leurs télédossiers ici. " \
+          "Un administrateur local sans habilitation a accès à tous les flux.")
         expect(page).to have_button("Ajouter l'agent")
         expect(page).not_to have_css("button.proconnect-button")
       end
 
       # Un membre a toujours une habilitation : sans flux à proposer, seul un administrateur local s'ajoute. Le
       # choix reste visible, désactivé, pour dire pourquoi il manque.
-      it "offers only the local administrator role when no data stream is subscribed through the portal" do
+      it "offers only the local administrator role when every data stream is subscribed through the API" do
         sign_in_with_proof
         allow(Portail::HubAPI::Subscriptions).to receive(:list).and_return(build(:portail_subscription_list, subscriptions: [
-          build(:portail_subscription, data_stream_code: "DEMO_API", access_mode: "api"),
-          build(:portail_subscription, id: "sub-2", data_stream_code: "SANS_CANAL", access_mode: nil, read_package: false)
+          build(:portail_subscription, data_stream_code: "DEMO_API", access_mode: "api")
         ]))
 
         get "/agents/nouveau"
@@ -315,25 +314,26 @@ RSpec.describe "Portail::Memberships", type: :request do
         expect(page).not_to have_css("input[name='membership[data_stream_codes][]']")
         expect(page).to have_css("#membership-data-stream-codes .fr-message--info",
           text: "Aucun flux à proposer : seul un administrateur local peut être ajouté.")
-        expect(page).to have_css("#membership-data-stream-codes-legend .fr-hint-text", text: /\ASeuls les flux/)
+        expect(page).to have_css("#membership-data-stream-codes-legend .fr-hint-text", text: /\ALes flux auxquels/)
         expect(page).to have_button("Ajouter l'agent")
       end
 
-      # Le canal portail seul : un flux par l'API n'a pas de dossiers au portail. Un abonnement qui n'est
-      # pas en vigueur (inactif, suspendu, refusé ou programmé) est proposé, mention à l'appui : l'habilitation
-      # peut se prendre à l'avance.
-      it "proposes the data streams subscribed through the portal, telling those whose subscription is not in force" do
+      # Tout canal sauf l'API, qui n'a pas de dossiers au portail. Un abonnement qui n'est pas en vigueur
+      # (inactif, suspendu, refusé ou programmé), ou dont le canal n'est pas encore choisi, est proposé, mention
+      # à l'appui : l'habilitation peut se prendre à l'avance.
+      it "proposes the data streams subscribed outside the API, telling those not in force or without a channel yet" do
         sign_in_with_proof
         allow(Portail::HubAPI::Subscriptions).to receive(:list).and_return(build(:portail_subscription_list, subscriptions: [
           build(:portail_subscription, data_stream_code: "CERTDC", data_stream_name: "Certificat de décès"),
           build(:portail_subscription, id: "sub-2", data_stream_code: "AEC", data_stream_name: "État civil", read_package: false),
           build(:portail_subscription, id: "sub-3", data_stream_code: "DEMO_API", access_mode: "api"),
-          build(:portail_subscription, id: "sub-4", data_stream_code: "SANS_CANAL", access_mode: nil, read_package: false)
+          build(:portail_subscription, id: "sub-4", data_stream_code: "SANS_CANAL", data_stream_name: "Nouveau flux", access_mode: nil, read_package: false)
         ]))
 
         get "/agents/nouveau"
 
-        expect(page.all("input[name='membership[data_stream_codes][]']").map { it[:value] }).to eq(["CERTDC", "AEC"])
+        expect(page.all("input[name='membership[data_stream_codes][]']").map { it[:value] }).to eq(["CERTDC", "AEC", "SANS_CANAL"])
+        expect(page).to have_css("label.fr-label", text: /\A\s*Nouveau flux\s+Canal pas encore choisi : l'habilitation ne donnera accès aux télédossiers que si l'abonnement est activé par le portail\.\s*\z/)
         expect(page).to have_css("label.fr-label", text: /\A\s*État civil\s+Abonnement pas en vigueur/)
         expect(page).to have_css("label.fr-label", text: /\A\s*Certificat de décès\s*\z/)
       end

@@ -29,6 +29,15 @@ RSpec.describe Portail::Subscription do
     end
   end
 
+  describe "#channel_undecided?" do
+    # Un abonnement tout juste créé n'a pas encore de canal : ni portail ni API.
+    it "is true without an access mode only" do
+      expect(build(:portail_subscription, access_mode: nil)).to be_channel_undecided
+      expect(build(:portail_subscription, access_mode: "portal")).not_to be_channel_undecided
+      expect(build(:portail_subscription, access_mode: "api")).not_to be_channel_undecided
+    end
+  end
+
   describe "#credentials_available?" do
     # Inactif, l'abonnement ne sert à rien à son logiciel : ses identifiants non plus.
     it "is true for an active API subscription only" do
