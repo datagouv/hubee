@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-# Rattachement d'un agent à une organisation. Accordé délibérément par un producteur
-# externe ; le portail ne le crée jamais.
+# Rattachement d'un agent à une organisation. Accordé délibérément, par un producteur
+# externe (API) ou par un administrateur local (portail).
 class Membership < ApplicationRecord
   # === Associations ===
   belongs_to :agent
@@ -26,7 +26,7 @@ class Membership < ApplicationRecord
   validates :job_title, length: {maximum: 255}
 
   # L'invariant traverse une jointure, aucun index ne peut le tenir : validation seule. Tout écrivain
-  # verrouille donc la ligne de l'agent avant de le rattacher (cf. Register, côté API), sans quoi
+  # verrouille donc la ligne de l'agent avant de le rattacher (cf. Hubee::Shared::RegisterAgent), sans quoi
   # deux rattachements simultanés ne se verraient pas.
   validate :one_membership_per_siret
 

@@ -7,7 +7,7 @@ module API
         class Update
           # Une écriture sans sa trace n'a pas lieu : tout se fait dans une seule transaction.
           #
-          # L'agent puis ses rattachements sont verrouillés, dans l'ordre de tout écrivain (cf. Create::Register),
+          # L'agent puis ses rattachements sont verrouillés, dans l'ordre de tout écrivain (cf. Hubee::Shared::RegisterAgent),
           # et la demande est rejugée sur l'état verrouillé : un autre appel a pu retirer, modifier ou ajouter un
           # rattachement depuis la validation. Les codes de flux déjà détenus alors ne sont pas revérifiés : ils
           # l'ont été à leur attribution.

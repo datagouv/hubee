@@ -2,12 +2,16 @@
 
 require "rails_helper"
 
-RSpec.describe API::Internal::V1::Agents::Create::Register do
+RSpec.describe Hubee::Shared::RegisterAgent do
   let(:api_client) { create(:oauth_application, name: "systeme-interne") }
 
   describe ".call" do
+    def origin
+      {api_client: "systeme-interne", api_client_uid: api_client.uid, request_id: "req-1"}
+    end
+
     def register(form)
-      described_class.call(form: form.tap(&:validate), api_client:, request_id: "req-1")
+      described_class.call(form: form.tap(&:validate), origin:)
     end
 
     def granted(form)
@@ -46,6 +50,41 @@ RSpec.describe API::Internal::V1::Agents::Create::Register do
         ["agent.created", "Agent", membership.agent_id, granted(form).merge("send_invitation" => false)],
         ["membership.created", "Membership", membership.id, granted(form)]
       ])
+    end
+
+    it "writes the origin it is given at the head of both traces" do
+      origin = {request_id: "req-1", actor_agent_id: "a-1", actor_email: "admin@ville.fr"}
+      form = build(:api_internal_v1_agent_create_form, email: "alice.martin@ville.fr")
+
+      result = described_class.call(form:, origin:)
+
+      expected = {
+        "request_id" => "req-1",
+        "actor_agent_id" => "a-1",
+        "actor_email" => "admin@ville.fr",
+        "email" => "alice.martin@ville.fr",
+        "siret" => "21750056000016",
+        "insee_code" => "75056",
+        "role" => "member",
+        "data_stream_codes" => ["CERTDC"]
+      }
+      expect(Event.order(:created_at).pluck(:event_type, :eventable_type, :eventable_id, :metadata)).to eq([
+        ["agent.created", "Agent", result.membership.agent_id, expected.merge("send_invitation" => false)],
+        ["membership.created", "Membership", result.membership.id, expected]
+      ])
+    end
+
+    it "registers an agent without identity" do
+      registration = build(:api_internal_v1_agent_create_form, email: "alice.martin@ville.fr")
+        .registration.with(first_name: nil, last_name: nil, civility: nil)
+
+      result = described_class.call(form: double(registration:), origin:)
+
+      expect(result).to be_success
+      expect(result.agent_created).to be(true)
+      expect(result.membership.agent).to have_attributes(
+        email: "alice.martin@ville.fr", first_name: nil, last_name: nil, civility: nil
+      )
     end
 
     it "traces on the agent alone that the invitation was asked for" do
@@ -124,7 +163,7 @@ RSpec.describe API::Internal::V1::Agents::Create::Register do
     it "lets any other refusal of the membership raise" do
       form = build(:api_internal_v1_agent_create_form, job_title: "x" * 256)
 
-      expect { described_class.call(form:, api_client:, request_id: "req-1") }
+      expect { described_class.call(form:, origin:) }
         .to raise_error(ActiveRecord::RecordInvalid)
     end
 

@@ -76,6 +76,14 @@ module API
 
         def data_stream_codes_given? = @data_stream_codes_given
 
+        # Ce que l'écriture partagée (Hubee::Shared::RegisterAgent) lit de la demande.
+        def registration
+          Hubee::AgentRegistration.new(
+            email:, first_name:, last_name:, civility:, siret:, insee_code:, role:, data_stream_codes:,
+            job_title:, phone_number:, mobile_phone_number:, send_invitation:, source_info:
+          )
+        end
+
         # Les motifs reprennent l'imbrication du payload, enveloppe `agent` en moins.
         def error_details
           details = errors.to_hash
