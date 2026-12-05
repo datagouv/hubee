@@ -10,6 +10,13 @@ RSpec.describe "Portail::Dashboard", type: :request do
       expect(response).to have_http_status(:success)
     end
 
+    # Les télédossiers demandent une connexion : le lien ramènerait le visiteur sur cet accueil.
+    it "offers no deliveries entry in the navigation to a signed-out visitor" do
+      get "/"
+
+      expect(Capybara.string(response.body)).to have_no_css("nav.fr-nav a[href='#{teledossiers_path}']")
+    end
+
     it "sends a signed-in agent to their deliveries" do
       agent = create(:agent, provider_sub: "sub-connecte")
       sign_in_via_proconnect(agent: agent)
