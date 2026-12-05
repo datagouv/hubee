@@ -33,8 +33,9 @@ module Portail
           agent.errors.where(:email).reject { it.type == :taken }.each { membership.errors.import(it, attribute: :email) }
         end
 
-        # Quoi que le navigateur ait posté : les cases ne proposent que les flux abonnés.
-        def unsubscribed_codes = membership.data_stream_codes - context.subscriptions.data_stream_codes
+        # Quoi que le navigateur ait posté, ou qu'un abonnement ait disparu depuis l'affichage : les cases ne
+        # proposent que les flux abonnés par le portail.
+        def unsubscribed_codes = membership.data_stream_codes - context.subscriptions.grantable_data_stream_codes
       end
     end
   end

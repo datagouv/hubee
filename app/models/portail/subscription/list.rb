@@ -23,13 +23,17 @@ module Portail
       # l'état : un abonnement inactif ou par l'API rend cohérente une habilitation sur son flux.
       def data_stream_codes = subscriptions.map(&:data_stream_code).uniq
 
-      # Ce que l'ajout d'un agent propose, en paires [code, intitulé] : chaque flux abonné une fois, dans
-      # l'ordre de lecture, le code tenant lieu de l'intitulé manquant. Mêmes flux que `data_stream_codes`,
-      # que l'ajout relit à l'envoi.
-      def grantable_data_streams
-        by_data_stream_name
-          .map { |subscription| [subscription.data_stream_code, subscription.data_stream_display_name] }
-          .uniq(&:first)
+      # Les flux sur lesquels l'ajout d'un agent peut l'habiliter, chacun une fois : ceux d'un abonnement au
+      # portail, quel que soit son état. Par l'API ou sans canal, un flux n'a pas de dossiers au portail ;
+      # inactif, suspendu, refusé ou programmé, il se prend à l'avance : l'habilitation ne donne rien avant
+      # l'activation, et le formulaire le signale.
+      def grantable_data_stream_codes = grantable_subscriptions.map(&:data_stream_code)
+
+      # Ce que l'ajout d'un agent propose : un abonnement par flux, dans l'ordre de lecture. D'un flux en
+      # doublon, celui en vigueur s'il y en a un : c'est son `read_package` que le formulaire montre.
+      def grantable_subscriptions
+        by_data_stream_name.select(&:portal_access?).group_by(&:data_stream_code)
+          .map { |_code, subscriptions| subscriptions.find(&:read_package) || subscriptions.first }
       end
 
       # Pour une lecture humaine : sans accent ni casse, sinon « État civil » passerait après « Z ».

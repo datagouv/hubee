@@ -35,5 +35,16 @@ RSpec.describe Portail::Memberships::Create::EnqueueInvitation do
       expect(described_class.call(membership:, organization_name: "Mairie de Paris", origin:)).to be_success
       expect(Hubee::InviteAgentJob).not_to have_been_enqueued
     end
+
+    # Solid Queue, en production, lève sa propre erreur (qui n'est pas celle d'Active Job) : `perform_later`
+    # la laisse passer, et l'ajout déjà enregistré ne doit pas en devenir une 500.
+    it "succeeds and reports the failure when the adapter raises its own error" do
+      error = SolidQueue::Job::EnqueueError.new("insert failed")
+      expect(Hubee::InviteAgentJob.queue_adapter).to receive(:enqueue).and_raise(error)
+      expect(Rails.error).to receive(:report).with(error, handled: true, context: {membership_id: membership.id})
+
+      expect(described_class.call(membership:, organization_name: "Mairie de Paris", origin:)).to be_success
+      expect(Hubee::InviteAgentJob).not_to have_been_enqueued
+    end
   end
 end

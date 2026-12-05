@@ -275,7 +275,9 @@ RSpec.describe "Portail::Memberships", type: :request do
 
         expect(response).to have_http_status(:success)
         expect(page).to have_css(".fr-alert--success", text: "Vous pouvez ajouter un agent jusqu'à #{deadline}")
-        expect(page).to have_css("form[action='/agents'][method='post']")
+        # Hors Turbo : l'envoi peut partir vers ProConnect (preuve périmée), un autre domaine.
+        expect(page).to have_css("form[action='/agents'][method='post'][data-turbo='false']")
+        expect(page).to have_link("Annuler", href: "/agents", class: "fr-btn--secondary")
         expect(page).to have_field("Adresse électronique", type: "email")
         expect(page).to have_field("Fonction", type: "text")
         # Par l'identifiant : « Téléphone » est aussi le début du libellé de « Téléphone mobile ».
@@ -285,12 +287,32 @@ RSpec.describe "Portail::Memberships", type: :request do
         expect(page).to have_css("label[for='membership_mobile_phone_number']", text: /\A\s*Téléphone mobile\s+Un numéro/)
         expect(page).to have_checked_field("Membre")
         expect(page).to have_unchecked_field("Administrateur local")
+        expect(page).to have_css("fieldset#membership-role[aria-labelledby='membership-role-legend']:not([role])")
         expect(page.all("input[name='membership[data_stream_codes][]']").map { it[:value] }).to eq(["AEC", "CERTDC"])
         expect(page).to have_unchecked_field("Certificat de décès électronique")
         expect(page).to have_unchecked_field("AEC")
         expect(page).to have_text("Un administrateur local sans habilitation a accès à tous les flux.")
         expect(page).to have_button("Ajouter l'agent")
         expect(page).not_to have_css("button.proconnect-button")
+      end
+
+      # Le canal portail seul : un flux par l'API n'a pas de dossiers au portail. Un abonnement qui n'est
+      # pas en vigueur (inactif, suspendu, refusé ou programmé) est proposé, mention à l'appui : l'habilitation
+      # peut se prendre à l'avance.
+      it "proposes the data streams subscribed through the portal, telling those whose subscription is not in force" do
+        sign_in_with_proof
+        allow(Portail::HubAPI::Subscriptions).to receive(:list).and_return(build(:portail_subscription_list, subscriptions: [
+          build(:portail_subscription, data_stream_code: "CERTDC", data_stream_name: "Certificat de décès"),
+          build(:portail_subscription, id: "sub-2", data_stream_code: "AEC", data_stream_name: "État civil", read_package: false),
+          build(:portail_subscription, id: "sub-3", data_stream_code: "DEMO_API", access_mode: "api"),
+          build(:portail_subscription, id: "sub-4", data_stream_code: "SANS_CANAL", access_mode: nil, read_package: false)
+        ]))
+
+        get "/agents/nouveau"
+
+        expect(page.all("input[name='membership[data_stream_codes][]']").map { it[:value] }).to eq(["CERTDC", "AEC"])
+        expect(page).to have_css("label.fr-label", text: /\A\s*État civil\s+Abonnement pas en vigueur/)
+        expect(page).to have_css("label.fr-label", text: /\A\s*Certificat de décès\s*\z/)
       end
 
       # La preuve ne laisserait pas le temps de remplir le formulaire : l'amont n'est pas lu, rien ne
@@ -469,6 +491,33 @@ RSpec.describe "Portail::Memberships", type: :request do
         expect(page).to have_field("Fonction", with: "Juriste")
       end
 
+      it "shows a tampered role under the roles" do
+        sign_in_with_proof
+        stub_organisation_subscriptions
+
+        expect { add(role: "superadmin") }.not_to change { written }
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(page).to have_css("fieldset.fr-fieldset--error #membership-role-messages[aria-live='polite'] .fr-message--error",
+          text: "Rôle n'est pas inclus(e) dans la liste")
+        expect(page).to have_css("fieldset#membership-role[role='group'][aria-labelledby='membership-role-legend membership-role-messages']")
+        expect(page).to have_unchecked_field("Membre")
+        expect(page).to have_unchecked_field("Administrateur local")
+      end
+
+      it "shows a missing address under the address field" do
+        sign_in_with_proof
+        stub_organisation_subscriptions
+
+        expect {
+          post "/agents", params: {membership: {role: "member", data_stream_codes: ["CERTDC"]}}
+        }.not_to change { written }
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(page).to have_css("#membership-email-messages .fr-message--error",
+          text: "Agent doit être désigné par son adresse électronique")
+      end
+
       it "shows the missing habilitation of a member under the data streams" do
         sign_in_with_proof
         stub_organisation_subscriptions
@@ -509,6 +558,8 @@ RSpec.describe "Portail::Memberships", type: :request do
       get "/agents"
 
       expect(page).to have_link("Ajouter un agent", href: "/agents/nouveau")
+      # Turbo précharge au survol : la page lit l'amont, un survol ne doit pas le faire.
+      expect(page).to have_css("a[href='/agents/nouveau'][data-turbo-prefetch='false']")
     end
   end
 

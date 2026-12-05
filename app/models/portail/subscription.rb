@@ -12,7 +12,11 @@ module Portail
 
     # Ce qui fait proposer un flux au filtre : l'organisation le reçoit, et par le portail.
     # L'amont ne sert pour l'heure que les dossiers de ces abonnements-là.
-    def readable_via_portal? = read_package && access_mode == PORTAL_ACCESS
+    def readable_via_portal? = read_package && portal_access?
+
+    # Le canal dont le portail affiche les dossiers. Sans canal (des abonnements inactifs n'en ont pas),
+    # ni portail ni API.
+    def portal_access? = access_mode == PORTAL_ACCESS
 
     # Le seul canal où un éditeur peut se connecter à la place de l'organisation.
     def api_access? = access_mode == API_ACCESS

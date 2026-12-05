@@ -3,8 +3,10 @@
 <h1><%= t(".heading") %></h1>
 <p class="fr-text--lead"><%= t(".lead") %></p>
 
-<%# Un lien : la page d'ajout n'a aucun effet de bord, elle dit elle-même où en est l'administrateur. %>
-<%= link_to t(".add"), new_agent_path, class: "fr-btn fr-btn--icon-left fr-icon-user-add-line fr-mb-3w" %>
+<%# Un lien : la page d'ajout n'a aucun effet de bord, elle dit elle-même où en est l'administrateur.
+    Sans préchargement : Turbo le ferait au survol, et la page lit l'amont. %>
+<%= link_to t(".add"), new_agent_path, class: "fr-btn fr-btn--icon-left fr-icon-user-add-line fr-mb-3w",
+      data: {turbo_prefetch: false} %>
 
 <%# Emboîtement DSFR qui porte le défilement horizontal. Pas d'état vide : l'administrateur
     figure lui-même dans la liste. Pas de pagination : à revoir si l'import (#983) révèle de

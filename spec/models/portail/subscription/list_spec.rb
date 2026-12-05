@@ -56,22 +56,39 @@ RSpec.describe Portail::Subscription::List do
     end
   end
 
-  describe "#grantable_data_streams" do
-    # Ce que l'ajout d'un agent propose : tout flux abonné, quels que soient le canal et l'état, une
-    # fois chacun, dans l'ordre de lecture ; le code tient lieu de l'intitulé manquant.
-    it "pairs each subscribed data stream once with its name, in reading order" do
+  describe "#grantable_data_stream_codes" do
+    # Le canal portail, quel que soit l'état : l'administrateur local peut habiliter à l'avance. Un flux
+    # par l'API ou sans canal n'a pas de dossiers au portail. Un doublon ne donne le code qu'une fois.
+    it "projects the distinct data streams subscribed through the portal, whatever their state" do
       list = build(:portail_subscription_list, subscriptions: [
-        build(:portail_subscription, data_stream_code: "DEMO", data_stream_name: nil),
-        build(:portail_subscription, id: "sub-2", data_stream_code: "AEC", data_stream_name: "État civil", access_mode: "api"),
-        build(:portail_subscription, id: "sub-3", data_stream_code: "CERTDC", data_stream_name: "certificat de décès", read_package: false),
-        build(:portail_subscription, id: "sub-4", data_stream_code: "CERTDC", data_stream_name: "certificat de décès")
+        build(:portail_subscription, data_stream_code: "CERTDC"),
+        build(:portail_subscription, id: "sub-2", data_stream_code: "CERTDC"),
+        build(:portail_subscription, id: "sub-3", data_stream_code: "DEMO_DORMANT", read_package: false),
+        build(:portail_subscription, id: "sub-4", data_stream_code: "DEMO_API", access_mode: "api"),
+        build(:portail_subscription, id: "sub-5", data_stream_code: "DEMO_SANS_CANAL", access_mode: nil, read_package: false)
       ])
 
-      expect(list.grantable_data_streams).to eq([["CERTDC", "certificat de décès"], ["DEMO", "DEMO"], ["AEC", "État civil"]])
+      expect(list.grantable_data_stream_codes).to contain_exactly("CERTDC", "DEMO_DORMANT")
+    end
+  end
+
+  describe "#grantable_subscriptions" do
+    # Ce que l'ajout d'un agent propose : un abonnement au portail par flux, dans l'ordre de lecture. D'un
+    # flux en doublon, celui en vigueur s'il y en a un.
+    it "keeps one subscription through the portal per data stream, in reading order, the one in force first" do
+      list = build(:portail_subscription_list, subscriptions: [
+        build(:portail_subscription, id: "sub-1", data_stream_code: "DEMO", data_stream_name: nil),
+        build(:portail_subscription, id: "sub-2", data_stream_code: "AEC", data_stream_name: "État civil", access_mode: "api"),
+        build(:portail_subscription, id: "sub-3", data_stream_code: "CERTDC", data_stream_name: "certificat de décès", read_package: false),
+        build(:portail_subscription, id: "sub-4", data_stream_code: "CERTDC", data_stream_name: "certificat de décès"),
+        build(:portail_subscription, id: "sub-5", data_stream_code: "RECENSEMENT", data_stream_name: "Recensement", read_package: false)
+      ])
+
+      expect(list.grantable_subscriptions.map(&:id)).to eq(["sub-4", "sub-1", "sub-5"])
     end
 
     it "is empty without any subscription" do
-      expect(build(:portail_subscription_list, subscriptions: []).grantable_data_streams).to eq([])
+      expect(build(:portail_subscription_list, subscriptions: []).grantable_subscriptions).to eq([])
     end
   end
 
