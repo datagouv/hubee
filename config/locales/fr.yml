@@ -41,13 +41,15 @@ fr:
               invalid: doit comporter 14 chiffres
         membership:
           attributes:
+            agent:
+              required: doit être désigné par son adresse électronique
             agent_id:
               taken: est déjà rattaché à cette organisation
             organization_link:
               siret_already_attached: désigne un SIRET auquel l'agent est déjà rattaché
             data_stream_codes:
               required_for_member: doit compter au moins un flux pour un membre
-              not_subscribed: "contient un flux auquel l'organisation n'est pas abonnée : « %{code} »"
+              not_subscribed: "contient un flux auquel l'organisation n'est pas abonnée par le portail : « %{code} »"
 
   activemodel:
     errors:
@@ -489,7 +491,9 @@ fr:
         email_hint: L'agent y recevra son invitation.
         phone_hint: "Un numéro français (01 23 45 67 89) ou un numéro international (+33 1 23 45 67 89 ou 0033 1 23 45 67 89)."
         data_streams_hint: Un administrateur local sans habilitation a accès à tous les flux.
+        data_stream_not_in_force: "Abonnement pas en vigueur : l'habilitation ne donnera accès aux télédossiers qu'une fois l'abonnement actif."
         submit: Ajouter l'agent
+        cancel: Annuler
       create:
         added: "%{email} a été ajouté à l'organisation. Un courriel d'invitation va lui être envoyé."
     subscriptions:

@@ -1,11 +1,15 @@
-<%# locals: (membership:, grantable_data_streams:) -%>
+<%# locals: (membership:, grantable_subscriptions:) -%>
 <%# `method: :post` explicite : après un refus, le rattachement garde en mémoire de quoi se croire
     enregistré, et le formulaire ne doit pas passer en PATCH. L'adresse se lit par `email`, dont le champ
-    reçoit aussi les refus de l'agent désigné (déjà rattaché, SIRET déjà pris), et les flux par les
-    habilitations. %>
-<% email_errors = [:email, :agent_id, :organization_link].flat_map { membership.errors.full_messages_for(it) } %>
+    reçoit aussi les refus de l'agent désigné (déjà rattaché, SIRET déjà pris, adresse absente) et ceux du
+    formulaire entier, et les flux par les habilitations. Hors Turbo : l'envoi part vers ProConnect quand la
+    preuve de réauthentification a expiré, un autre domaine que Turbo ne suit pas ; un refus (422) se
+    ré-affiche sans lui. %>
+<% email_errors = [:email, :agent, :agent_id, :organization_link, :base].flat_map { membership.errors.full_messages_for(it) } %>
+<% role_errors = membership.errors.full_messages_for(:role) %>
 <% codes_errors = membership.errors.full_messages_for(:data_stream_codes) %>
-<%= form_with model: membership, url: agents_path, scope: :membership, method: :post do |f| %>
+<%= form_with model: membership, url: agents_path, scope: :membership, method: :post,
+      data: {turbo: false} do |f| %>
   <%= render "input_group", f:, attribute: :email, errors: email_errors, input_type: "email", hint: t(".email_hint"),
         input_options: {required: true, autocomplete: "off", spellcheck: false} %>
 
@@ -17,11 +21,28 @@
   <%= render "input_group", f:, attribute: :mobile_phone_number, errors: membership.errors.full_messages_for(:mobile_phone_number),
         input_type: "tel", hint: t(".phone_hint"), input_options: {autocomplete: "tel"} %>
 
-  <%= f.dsfr_radio_buttons :role, [
-        {value: "member", label: t("portail.memberships.roles.member"), checked: membership.role == "member"},
-        {value: "local_administrator", label: t("portail.memberships.roles.local_administrator"),
-         checked: membership.role == "local_administrator"}
-      ], legend: Membership.human_attribute_name(:role) %>
+  <%# Un fieldset en erreur se relie à son message, comme l'écrit le DSFR. %>
+  <fieldset class="<%= class_names("fr-fieldset", "fr-fieldset--error" => role_errors.any?) %>" id="membership-role"
+            <% if role_errors.any? %>role="group" <% end %>aria-labelledby="<%= token_list("membership-role-legend", "membership-role-messages" => role_errors.any?) %>">
+    <legend class="fr-fieldset__legend--regular fr-fieldset__legend" id="membership-role-legend">
+      <%= Membership.human_attribute_name(:role) %>
+    </legend>
+    <% Membership.roles.each_key do |role| %>
+      <div class="fr-fieldset__element">
+        <div class="fr-radio-group">
+          <%= f.radio_button :role, role, checked: membership.role == role %>
+          <%= f.label :role, t("portail.memberships.roles.#{role}"), value: role, class: "fr-label" %>
+        </div>
+      </div>
+    <% end %>
+    <% if role_errors.any? %>
+      <div class="fr-messages-group" id="membership-role-messages" aria-live="polite">
+        <% role_errors.each do |message| %>
+          <p class="fr-message fr-message--error"><%= message %></p>
+        <% end %>
+      </div>
+    <% end %>
+  </fieldset>
 
   <%# Un fieldset en erreur se relie à son message, comme l'écrit le DSFR. %>
   <fieldset class="<%= class_names("fr-fieldset", "fr-fieldset--error" => codes_errors.any?) %>"
@@ -31,12 +52,15 @@
       <%= Membership.human_attribute_name(:data_stream_codes) %>
       <span class="fr-hint-text"><%= t(".data_streams_hint") %></span>
     </legend>
-    <% grantable_data_streams.each_with_index do |(code, name), index| %>
+    <% grantable_subscriptions.each_with_index do |subscription, index| %>
       <div class="fr-fieldset__element">
         <div class="fr-checkbox-group">
-          <%= check_box_tag "membership[data_stream_codes][]", code, membership.data_stream_codes.include?(code),
-                id: "membership-data-stream-codes-#{index}" %>
-          <%= label_tag "membership-data-stream-codes-#{index}", name, class: "fr-label" %>
+          <%= check_box_tag "membership[data_stream_codes][]", subscription.data_stream_code,
+                membership.data_stream_codes.include?(subscription.data_stream_code), id: "membership-data-stream-codes-#{index}" %>
+          <%= label_tag "membership-data-stream-codes-#{index}", class: "fr-label" do %>
+            <%= subscription.data_stream_display_name %>
+            <% unless subscription.read_package %><span class="fr-hint-text"><%= t(".data_stream_not_in_force") %></span><% end %>
+          <% end %>
         </div>
       </div>
     <% end %>
@@ -49,5 +73,9 @@
     <% end %>
   </fieldset>
 
-  <%= f.dsfr_submit t(".submit") %>
+  <%# L'action principale, et le retour à la liste en secondaire. %>
+  <ul class="fr-btns-group fr-btns-group--inline-md">
+    <li><%= f.dsfr_submit t(".submit") %></li>
+    <li><%= link_to t(".cancel"), agents_path, class: "fr-btn fr-btn--secondary" %></li>
+  </ul>
 <% end %>

@@ -7,7 +7,9 @@ RSpec.describe Portail::Memberships::Create::ValidateMembership do
     def subscriptions
       build(:portail_subscription_list, subscriptions: [
         build(:portail_subscription, data_stream_code: "CERTDC"),
-        build(:portail_subscription, id: "sub-2", data_stream_code: "AEC")
+        build(:portail_subscription, id: "sub-2", data_stream_code: "AEC"),
+        build(:portail_subscription, id: "sub-3", data_stream_code: "RECENSEMENT", read_package: false),
+        build(:portail_subscription, id: "sub-4", data_stream_code: "DEMO", access_mode: "api")
       ])
     end
 
@@ -15,8 +17,9 @@ RSpec.describe Portail::Memberships::Create::ValidateMembership do
       create(:organization_link).memberships.build(email:, role:, data_stream_codes:)
     end
 
-    it "lets through a member habilitated on subscribed data streams" do
-      membership = addition(data_stream_codes: ["CERTDC", "AEC"])
+    # Un abonnement au portail qui n'est pas en vigueur compte : l'habilitation est prise à l'avance.
+    it "lets through a member habilitated on data streams subscribed through the portal, in force or not" do
+      membership = addition(data_stream_codes: ["CERTDC", "AEC", "RECENSEMENT"])
 
       result = described_class.call(membership:, subscriptions:)
 
@@ -30,20 +33,21 @@ RSpec.describe Portail::Memberships::Create::ValidateMembership do
       expect(described_class.call(membership:, subscriptions:)).to be_success
     end
 
-    # Toutes les erreurs ensemble : celles des modèles, l'agent compris, puis chaque code hors abonnements.
-    it "stops with every error on the membership, one per code outside the subscriptions" do
-      membership = addition(email: "alice", data_stream_codes: ["CERTDC", "RECENSEMENT", "DEMO"])
+    # Toutes les erreurs ensemble : celles des modèles, l'agent compris, puis chaque code sans abonnement au
+    # portail (INCONNU : aucun abonnement ; DEMO : abonnement par l'API, sans dossiers au portail).
+    it "stops with every error on the membership, one per code outside the subscriptions through the portal" do
+      membership = addition(email: "alice", data_stream_codes: ["CERTDC", "INCONNU", "DEMO"])
 
       result = described_class.call(membership:, subscriptions:)
 
       expect(result).to be_failure
       expect(membership.errors.details).to eq(
         email: [{error: :invalid, value: "alice"}],
-        data_stream_codes: [{error: :not_subscribed, code: "RECENSEMENT"}, {error: :not_subscribed, code: "DEMO"}]
+        data_stream_codes: [{error: :not_subscribed, code: "INCONNU"}, {error: :not_subscribed, code: "DEMO"}]
       )
       expect(membership.errors.full_messages_for(:data_stream_codes)).to eq([
-        "Habilitations contient un flux auquel l'organisation n'est pas abonnée : « RECENSEMENT »",
-        "Habilitations contient un flux auquel l'organisation n'est pas abonnée : « DEMO »"
+        "Habilitations contient un flux auquel l'organisation n'est pas abonnée par le portail : « INCONNU »",
+        "Habilitations contient un flux auquel l'organisation n'est pas abonnée par le portail : « DEMO »"
       ])
     end
 
