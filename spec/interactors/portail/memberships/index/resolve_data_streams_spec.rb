@@ -12,14 +12,16 @@ RSpec.describe Portail::Memberships::Index::ResolveDataStreams do
       .with(siret: "22770001000019", insee_code: "77372")
       .and_return(build(:portail_subscription_list, subscriptions: [
         build(:portail_subscription, data_stream_code: "CERTDC", data_stream_name: "Certificat de décès électronique"),
-        build(:portail_subscription, id: "sub-2", data_stream_code: "SANS_NOM")
+        build(:portail_subscription, id: "sub-2", data_stream_code: "SANS_NOM"),
+        build(:portail_subscription, id: "sub-3", data_stream_code: "DEMO_API", access_mode: "api")
       ]))
 
     result = described_class.call(membership: membership)
 
     expect(result).to be_success
     expect(result.data_stream_names).to eq({"CERTDC" => "Certificat de décès électronique"})
-    expect(result.subscribed_data_stream_codes).to eq(%w[CERTDC SANS_NOM])
+    expect(result.subscribed_data_stream_codes).to eq(%w[CERTDC SANS_NOM DEMO_API])
+    expect(result.api_only_data_stream_codes).to eq(%w[DEMO_API])
   end
 
   # nil et non une liste vide : rien n'a été vérifié, aucune habilitation ne doit passer pour
@@ -32,5 +34,6 @@ RSpec.describe Portail::Memberships::Index::ResolveDataStreams do
     expect(result).to be_success
     expect(result.data_stream_names).to eq({})
     expect(result.subscribed_data_stream_codes).to be_nil
+    expect(result.api_only_data_stream_codes).to be_nil
   end
 end

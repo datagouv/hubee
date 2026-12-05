@@ -37,7 +37,7 @@ module Portail
     # abonnements dit lesquels. `subscribed_codes` nil : les abonnements n'ont pas pu être lus, et on
     # n'accuse pas une habilitation qu'on n'a pas vérifiée. Des tags au nom seul : une douzaine passent
     # à la ligne dans la cellule au lieu d'étirer la ligne, et les flux se répètent d'un agent à l'autre.
-    def membership_data_streams(membership, names:, subscribed_codes:)
+    def membership_data_streams(membership, names:, subscribed_codes:, api_only_codes:)
       if Access::DataStreamPerimeter.unrestricted?(membership)
         return link_to(t("portail.memberships.data_streams.all"), abonnements_path,
           class: "fr-link fr-link--sm", aria: {label: t("portail.memberships.data_streams.all_label")})
@@ -46,19 +46,26 @@ module Portail
 
       codes = membership.data_stream_codes.sort_by { |code| I18n.transliterate(data_stream_name(code, names[code])).downcase }
       tag.ul(class: "fr-tags-group fr-tags-group--sm membership-data-streams") do
-        safe_join(codes.map { |code| tag.li(data_stream_tag(data_stream_name(code, names[code]), code, subscribed_codes)) })
+        safe_join(codes.map { |code| tag.li(data_stream_tag(data_stream_name(code, names[code]), code, subscribed_codes, api_only_codes)) })
       end
     end
 
     private
 
-    # Hors abonnement, le tag lui-même change d'allure : un badge à côté se perdait parmi douze
-    # tags. Le texte le dit aussi, la couleur seule ne suffit pas.
-    def data_stream_tag(name, code, subscribed_codes)
-      return tag.p(name, class: "fr-tag") if subscribed_codes.nil? || subscribed_codes.include?(code)
+    # Hors abonnement, ou abonné seulement par l'API, le tag lui-même change d'allure : un badge à côté se
+    # perdait parmi douze tags. Le texte le dit aussi, la couleur seule ne suffit pas. Par l'API, une
+    # information et non une alerte : l'abonnement existe, ses télédossiers ne passent pas par le portail.
+    def data_stream_tag(name, code, subscribed_codes, api_only_codes)
+      return tag.p(name, class: "fr-tag") if subscribed_codes.nil?
 
-      tag.p(t("portail.memberships.data_streams.unsubscribed", name:),
-        class: "fr-tag fr-tag--icon-left fr-icon-warning-fill membership-data-streams__unsubscribed")
+      unless subscribed_codes.include?(code)
+        return tag.p(t("portail.memberships.data_streams.unsubscribed", name:),
+          class: "fr-tag fr-tag--icon-left fr-icon-warning-fill membership-data-streams__unsubscribed")
+      end
+      return tag.p(name, class: "fr-tag") unless Array(api_only_codes).include?(code)
+
+      tag.p(t("portail.memberships.data_streams.api_only", name:),
+        class: "fr-tag fr-tag--icon-left fr-icon-information-fill membership-data-streams__api")
     end
   end
 end

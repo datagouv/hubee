@@ -22,6 +22,7 @@ module Portail
       result = Memberships::Index.call(membership: current_membership)
       @data_stream_names = result.data_stream_names
       @subscribed_data_stream_codes = result.subscribed_data_stream_codes
+      @api_only_data_stream_codes = result.api_only_data_stream_codes
     end
 
     # Sans garde : la page dit elle-même où en est l'administrateur. Verrouillée, elle ne lit pas l'amont.

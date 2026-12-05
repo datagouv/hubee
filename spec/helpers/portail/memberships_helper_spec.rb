@@ -71,8 +71,8 @@ RSpec.describe Portail::MembershipsHelper, type: :helper do
   describe "#membership_data_streams" do
     def membership_with(*codes, role: "member") = create(:membership, role:, data_stream_codes: codes)
 
-    def cell(membership, names:, subscribed_codes:)
-      Capybara.string(helper.membership_data_streams(membership, names:, subscribed_codes:))
+    def cell(membership, names:, subscribed_codes:, api_only_codes: [])
+      Capybara.string(helper.membership_data_streams(membership, names:, subscribed_codes:, api_only_codes:))
     end
 
     def tags(cell) = cell.all("ul.fr-tags-group li p.fr-tag").map { |tag| tag.text.strip }
@@ -96,6 +96,18 @@ RSpec.describe Portail::MembershipsHelper, type: :helper do
 
       expect(rendered).to have_css("p.fr-tag.fr-icon-warning-fill.membership-data-streams__unsubscribed", exact_text: "HORS · non abonné")
       expect(rendered).to have_css("p.fr-tag:not(.membership-data-streams__unsubscribed)", exact_text: "Certificat de décès électronique")
+    end
+
+    # Abonné, mais seulement par l'API : l'habilitation n'ouvre aucun télédossier au portail. Une information,
+    # pas une alerte : l'abonnement existe. Le texte le dit, la couleur seule ne suffit pas.
+    it "tells a data stream subscribed through the API only" do
+      rendered = cell(membership_with("CERTDC", "DEMO_API"),
+        names: {"CERTDC" => "Certificat de décès électronique", "DEMO_API" => "Démonstration"},
+        subscribed_codes: ["CERTDC", "DEMO_API"], api_only_codes: ["DEMO_API"])
+
+      expect(rendered).to have_css("p.fr-tag.fr-icon-information-fill.membership-data-streams__api", exact_text: "Démonstration · par l'API")
+      expect(rendered).to have_css("p.fr-tag:not(.membership-data-streams__api)", exact_text: "Certificat de décès électronique")
+      expect(rendered).not_to have_css(".membership-data-streams__unsubscribed")
     end
 
     # Des codes renseignés bornent l'administrateur comme un membre : non abonnés, ils ne lui
