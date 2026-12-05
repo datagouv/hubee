@@ -491,6 +491,9 @@ fr:
         email_hint: L'agent y recevra son invitation.
         phone_hint: "Un numéro français (01 23 45 67 89) ou un numéro international (+33 1 23 45 67 89 ou 0033 1 23 45 67 89)."
         data_streams_hint: Un administrateur local sans habilitation a accès à tous les flux.
+        portal_data_streams_hint: "Seuls les flux auxquels l'organisation est abonnée par le portail sont proposés : ceux qui passent par l'API n'affichent pas leurs télédossiers ici."
+        no_grantable_data_stream: "Aucun flux à proposer : seul un administrateur local peut être ajouté."
+        member_unavailable: "Indisponible : aucun flux à proposer."
         data_stream_not_in_force: "Abonnement pas en vigueur : l'habilitation ne donnera accès aux télédossiers qu'une fois l'abonnement actif."
         submit: Ajouter l'agent
         cancel: Annuler

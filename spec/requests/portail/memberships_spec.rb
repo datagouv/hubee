@@ -291,9 +291,32 @@ RSpec.describe "Portail::Memberships", type: :request do
         expect(page.all("input[name='membership[data_stream_codes][]']").map { it[:value] }).to eq(["AEC", "CERTDC"])
         expect(page).to have_unchecked_field("Certificat de décès électronique")
         expect(page).to have_unchecked_field("AEC")
-        expect(page).to have_text("Un administrateur local sans habilitation a accès à tous les flux.")
+        expect(page).to have_css("#membership-data-stream-codes-legend .fr-hint-text", text: "Seuls les flux auxquels " \
+          "l'organisation est abonnée par le portail sont proposés : ceux qui passent par l'API n'affichent pas leurs " \
+          "télédossiers ici. Un administrateur local sans habilitation a accès à tous les flux.")
         expect(page).to have_button("Ajouter l'agent")
         expect(page).not_to have_css("button.proconnect-button")
+      end
+
+      # Un membre a toujours une habilitation : sans flux à proposer, seul un administrateur local s'ajoute. Le
+      # choix reste visible, désactivé, pour dire pourquoi il manque.
+      it "offers only the local administrator role when no data stream is subscribed through the portal" do
+        sign_in_with_proof
+        allow(Portail::HubAPI::Subscriptions).to receive(:list).and_return(build(:portail_subscription_list, subscriptions: [
+          build(:portail_subscription, data_stream_code: "DEMO_API", access_mode: "api"),
+          build(:portail_subscription, id: "sub-2", data_stream_code: "SANS_CANAL", access_mode: nil, read_package: false)
+        ]))
+
+        get "/agents/nouveau"
+
+        expect(page).to have_field("Membre", type: "radio", disabled: true, checked: false)
+        expect(page).to have_css("label[for='membership_role_member']", text: /\A\s*Membre\s+Indisponible : aucun flux à proposer\.\s*\z/)
+        expect(page).to have_checked_field("Administrateur local")
+        expect(page).not_to have_css("input[name='membership[data_stream_codes][]']")
+        expect(page).to have_css("#membership-data-stream-codes .fr-message--info",
+          text: "Aucun flux à proposer : seul un administrateur local peut être ajouté.")
+        expect(page).to have_css("#membership-data-stream-codes-legend .fr-hint-text", text: /\ASeuls les flux/)
+        expect(page).to have_button("Ajouter l'agent")
       end
 
       # Le canal portail seul : un flux par l'API n'a pas de dossiers au portail. Un abonnement qui n'est
