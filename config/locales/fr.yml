@@ -473,9 +473,25 @@ fr:
           email: Adresse électronique
           job_title: Fonction
           phone_number: Téléphone
+          mobile_phone_number: Téléphone mobile
           role: Rôle
           data_streams: Flux habilités
           last_signed_in_at: Dernière connexion
+        add: Ajouter un agent
+      new:
+        title: Ajouter un agent - HubEE
+        heading: Ajouter un agent
+        lead: L'agent est rattaché à votre structure avec le rôle et les flux choisis, et reçoit un courriel d'invitation pour se connecter au portail.
+        unlocked: Vous pouvez ajouter un agent jusqu'à %{time}. Ensuite, il faudra de nouveau confirmer votre connexion avec ProConnect.
+      reauthentication:
+        explanation: "Ajouter un agent demande de confirmer votre connexion avec ProConnect. Vous serez déconnecté puis reconnecté."
+      form:
+        email_hint: L'agent y recevra son invitation.
+        phone_hint: "Un numéro français (01 23 45 67 89) ou un numéro international (+33 1 23 45 67 89 ou 0033 1 23 45 67 89)."
+        data_streams_hint: Un administrateur local sans habilitation a accès à tous les flux.
+        submit: Ajouter l'agent
+      create:
+        added: "%{email} a été ajouté à l'organisation. Un courriel d'invitation va lui être envoyé."
     subscriptions:
       access_modes:
         portal: Portail

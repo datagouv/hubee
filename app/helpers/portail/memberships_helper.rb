@@ -19,6 +19,8 @@ module Portail
 
     def membership_phone_number(membership) = membership.phone_number.presence || MISSING
 
+    def membership_mobile_phone_number(membership) = membership.mobile_phone_number.presence || MISSING
+
     def membership_role(membership)
       tag.p(t("portail.memberships.roles.#{membership.role}"), class: "fr-badge fr-badge--sm")
     end

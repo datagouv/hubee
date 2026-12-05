@@ -1,0 +1,53 @@
+<%# locals: (membership:, grantable_data_streams:) -%>
+<%# `method: :post` explicite : après un refus, le rattachement garde en mémoire de quoi se croire
+    enregistré, et le formulaire ne doit pas passer en PATCH. L'adresse se lit par `email`, dont le champ
+    reçoit aussi les refus de l'agent désigné (déjà rattaché, SIRET déjà pris), et les flux par les
+    habilitations. %>
+<% email_errors = [:email, :agent_id, :organization_link].flat_map { membership.errors.full_messages_for(it) } %>
+<% codes_errors = membership.errors.full_messages_for(:data_stream_codes) %>
+<%= form_with model: membership, url: agents_path, scope: :membership, method: :post do |f| %>
+  <%= render "input_group", f:, attribute: :email, errors: email_errors, input_type: "email", hint: t(".email_hint"),
+        input_options: {required: true, autocomplete: "off", spellcheck: false} %>
+
+  <%# Facultatifs, et rangés sur le rattachement : ils ne disent rien de l'agent lui-même. Le numéro se
+      saisit en forme nationale ou internationale ; la normalisation du modèle le range en E.164. %>
+  <%= render "input_group", f:, attribute: :job_title, errors: membership.errors.full_messages_for(:job_title) %>
+  <%= render "input_group", f:, attribute: :phone_number, errors: membership.errors.full_messages_for(:phone_number),
+        input_type: "tel", hint: t(".phone_hint"), input_options: {autocomplete: "tel"} %>
+  <%= render "input_group", f:, attribute: :mobile_phone_number, errors: membership.errors.full_messages_for(:mobile_phone_number),
+        input_type: "tel", hint: t(".phone_hint"), input_options: {autocomplete: "tel"} %>
+
+  <%= f.dsfr_radio_buttons :role, [
+        {value: "member", label: t("portail.memberships.roles.member"), checked: membership.role == "member"},
+        {value: "local_administrator", label: t("portail.memberships.roles.local_administrator"),
+         checked: membership.role == "local_administrator"}
+      ], legend: Membership.human_attribute_name(:role) %>
+
+  <%# Un fieldset en erreur se relie à son message, comme l'écrit le DSFR. %>
+  <fieldset class="<%= class_names("fr-fieldset", "fr-fieldset--error" => codes_errors.any?) %>"
+            id="membership-data-stream-codes"
+            <% if codes_errors.any? %>role="group" aria-labelledby="membership-data-stream-codes-legend membership-data-stream-codes-messages"<% else %>aria-labelledby="membership-data-stream-codes-legend"<% end %>>
+    <legend class="fr-fieldset__legend--regular fr-fieldset__legend" id="membership-data-stream-codes-legend">
+      <%= Membership.human_attribute_name(:data_stream_codes) %>
+      <span class="fr-hint-text"><%= t(".data_streams_hint") %></span>
+    </legend>
+    <% grantable_data_streams.each_with_index do |(code, name), index| %>
+      <div class="fr-fieldset__element">
+        <div class="fr-checkbox-group">
+          <%= check_box_tag "membership[data_stream_codes][]", code, membership.data_stream_codes.include?(code),
+                id: "membership-data-stream-codes-#{index}" %>
+          <%= label_tag "membership-data-stream-codes-#{index}", name, class: "fr-label" %>
+        </div>
+      </div>
+    <% end %>
+    <% if codes_errors.any? %>
+      <div class="fr-messages-group" id="membership-data-stream-codes-messages" aria-live="polite">
+        <% codes_errors.each do |message| %>
+          <p class="fr-message fr-message--error"><%= message %></p>
+        <% end %>
+      </div>
+    <% end %>
+  </fieldset>
+
+  <%= f.dsfr_submit t(".submit") %>
+<% end %>
