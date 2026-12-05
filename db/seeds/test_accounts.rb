@@ -26,8 +26,8 @@ module Seeds
     Account = Data.define(:email, :first_name, :last_name, :organization, :role, :data_stream_codes, :scope)
 
     # Une habilitation part verbatim vers l'amont : un code recasé donne un écran vide.
-    # Les habilitations bornent tout le monde, administrateur local compris ; le rôle ne tranche
-    # que la liste vide — tout pour l'administrateur, rien pour le membre.
+    # Les habilitations bornent tout le monde, administrateur local compris. Un membre en a toujours
+    # (Membership#member_habilitated) ; un administrateur local sans habilitation voit tout.
     ACCOUNTS = [
       # Environnements déployés : la matrice rôle × habilitation, sur une organisation réelle.
       Account.new(email: "membre-etatcivil@test.proconnect.gouv.fr", first_name: "Camille", last_name: "Membre",
@@ -51,15 +51,13 @@ module Seeds
       # userN@yopmail.com (ProConnect Identité), identités libres de FIA1 (@test.proconnect.gouv.fr,
       # SIRET saisissable), et le compte du FI ANCT.
       Account.new(email: "user@yopmail.com", first_name: "Camille", last_name: "Ordinaire",
-        organization: :dinum, role: "member", data_stream_codes: [], scope: :local),
+        organization: :dinum, role: "member", data_stream_codes: ["EtatCivil"], scope: :local),
       Account.new(email: "user1@yopmail.com", first_name: "Alex", last_name: "Admin",
         organization: :dinum, role: "local_administrator", data_stream_codes: [], scope: :local),
       Account.new(email: "user2@yopmail.com", first_name: "Dominique", last_name: "Habilite",
         organization: :dinum, role: "member", data_stream_codes: ["EtatCivil"], scope: :local),
-      Account.new(email: "user3@yopmail.com", first_name: "Sacha", last_name: "Ailleurs",
-        organization: :lyon, role: "member", data_stream_codes: [], scope: :local),
       Account.new(email: "agent@test.proconnect.gouv.fr", first_name: "Camille", last_name: "Fia",
-        organization: :dinum, role: "member", data_stream_codes: [], scope: :local),
+        organization: :dinum, role: "member", data_stream_codes: ["EtatCivil"], scope: :local),
       Account.new(email: "admin@test.proconnect.gouv.fr", first_name: "Alex", last_name: "Fia",
         organization: :dinum, role: "local_administrator", data_stream_codes: [], scope: :local),
       Account.new(email: "sensible@test.proconnect.gouv.fr", first_name: "Dominique", last_name: "Fia",
@@ -114,11 +112,7 @@ module Seeds
             new_agent.last_name = account.last_name
           end
 
-          # `update!` séparé : le bloc de `find_or_create_by!` ne tourne pas sur un existant.
-          membership = Membership.find_or_create_by!(agent:, organization_link: link_for(account.organization))
-          membership.update!(role: account.role)
-          align_data_stream_accesses(membership, account.data_stream_codes)
-          membership
+          Membership.transaction { enrol_membership!(agent, account) }
         end
       end
 
@@ -136,6 +130,28 @@ module Seeds
 
       private
 
+      # Le rôle et les habilitations réalignés sur un existant aussi. Un rattachement neuf naît avec ses
+      # habilitations, validées et écrites avec lui. Un existant reçoit les siennes avant son rôle : un
+      # administrateur local sans habilitation devenu membre ne passe pas par un état invalide.
+      def enrol_membership!(agent, account)
+        membership = Membership.find_or_initialize_by(agent:, organization_link: link_for(account.organization))
+        if membership.new_record?
+          membership.data_stream_codes = account.data_stream_codes
+        else
+          add_data_stream_accesses(membership, account.data_stream_codes)
+        end
+        membership.update!(role: account.role)
+        remove_other_data_stream_accesses(membership, account.data_stream_codes)
+        membership
+      end
+
+      # L'association est relue ensuite : la requête ne passe pas par elle, et la validation du rôle
+      # lirait sinon les habilitations d'avant.
+      def add_data_stream_accesses(membership, data_stream_codes)
+        data_stream_codes.each { |data_stream_code| DataStreamAccess.find_or_create_by!(membership:, data_stream_code:) }
+        membership.data_stream_accesses.reset
+      end
+
       # Par compte et non d'un bloc : seules les organisations des comptes retenus doivent naître.
       def link_for(organization) = OrganizationLink.find_or_create_by!(**ORGANIZATIONS.fetch(organization))
 
@@ -149,11 +165,11 @@ module Seeds
         end
       end
 
-      # `where.not(data_stream_code: [])` vaut `1=1` : un compte déclaré sans habilitation perd bien
-      # toutes les siennes.
-      def align_data_stream_accesses(membership, data_stream_codes)
+      # `where.not(data_stream_code: [])` vaut `1=1` : un administrateur local déclaré sans habilitation
+      # perd bien toutes les siennes. L'association est relue ensuite, pour le compte rendu.
+      def remove_other_data_stream_accesses(membership, data_stream_codes)
         membership.data_stream_accesses.where.not(data_stream_code: data_stream_codes).destroy_all
-        data_stream_codes.each { |data_stream_code| DataStreamAccess.find_or_create_by!(membership:, data_stream_code:) }
+        membership.data_stream_accesses.reset
       end
     end
   end

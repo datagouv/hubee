@@ -4,7 +4,7 @@
 module PortailHubAPIStubs
   # `allow` et non `expect` : ce helper est inclus globalement dans les request specs et pose
   # le décor de dizaines d'exemples qui n'atteignent pas tous les abonnements (visiteur
-  # redirigé, rattachement sans habilitation). Un exemple qui *vérifie* la lecture arme son
+  # redirigé, refus du périmètre). Un exemple qui *vérifie* la lecture arme son
   # propre expect(...).to receive(:list) dans le `it`. Les deux flux des habilitations courantes
   # des exemples, reçus par le portail : AEC sans intitulé, le repli sur le code est le décor commun.
   def stub_organisation_subscriptions(names = {"CERTDC" => "Certificat de décès électronique", "AEC" => nil})

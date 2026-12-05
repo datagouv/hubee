@@ -20,10 +20,8 @@ RSpec.describe Portail::Deliveries::Index::ResolveDataStreams do
   # Ses flux viennent de ses habilitations ; les abonnements ne servent qu'à les nommer, tous,
   # même ceux qu'il n'a pas : un nom n'ouvre rien.
   it "offers a habilitated member its data streams, sorted, named from the organisation subscriptions, and filters on them" do
-    membership = create(:membership,
+    membership = create(:membership, data_stream_codes: ["CERTDC", "AEC"],
       organization_link: create(:organization_link, siret: "22770001000019", insee_code: "77372"))
-    create(:data_stream_access, membership: membership, data_stream_code: "CERTDC")
-    create(:data_stream_access, membership: membership, data_stream_code: "AEC")
     expect(Portail::HubAPI::Subscriptions).to receive(:fetch)
       .with(siret: "22770001000019", insee_code: "77372")
       .and_return(upstream_subscriptions("CERTDC", "AEC", "DEMO"))
@@ -40,10 +38,7 @@ RSpec.describe Portail::Deliveries::Index::ResolveDataStreams do
   # Le système client de l'organisation traite ce flux : l'habilitation n'y change rien. Nommé
   # quand même, un nom n'ouvre rien.
   it "offers a habilitated member only the data streams its organisation receives through the portal, and filters on them" do
-    membership = create(:membership)
-    create(:data_stream_access, membership: membership, data_stream_code: "CERTDC")
-    create(:data_stream_access, membership: membership, data_stream_code: "DEMO_API")
-    create(:data_stream_access, membership: membership, data_stream_code: "DEMO_NON_ABONNE")
+    membership = create(:membership, data_stream_codes: ["CERTDC", "DEMO_API", "DEMO_NON_ABONNE"])
     expect(Portail::HubAPI::Subscriptions).to receive(:fetch)
       .and_return(upstream_subscriptions("CERTDC", "DEMO_API", api: ["DEMO_API"]))
 
@@ -57,8 +52,7 @@ RSpec.describe Portail::Deliveries::Index::ResolveDataStreams do
 
   # Un filtre vide vaudrait toute l'organisation en aval : rien à demander, la page le dit.
   it "fails as without habilitation when none of the member data streams is received through the portal" do
-    membership = create(:membership)
-    create(:data_stream_access, membership: membership, data_stream_code: "DEMO_API")
+    membership = create(:membership, data_stream_codes: ["DEMO_API"])
     expect(Portail::HubAPI::Subscriptions).to receive(:fetch)
       .and_return(upstream_subscriptions("DEMO_API", api: ["DEMO_API"]))
 
@@ -69,8 +63,7 @@ RSpec.describe Portail::Deliveries::Index::ResolveDataStreams do
   end
 
   it "offers a local administrator with named habilitations those alone" do
-    membership = create(:membership, :local_administrator)
-    create(:data_stream_access, membership: membership, data_stream_code: "CERTDC")
+    membership = create(:membership, :local_administrator, data_stream_codes: ["CERTDC"])
     expect(Portail::HubAPI::Subscriptions).to receive(:fetch).and_return(upstream_subscriptions("CERTDC", "AEC"))
 
     result = described_class.call(membership: membership, criteria: criteria)
@@ -83,8 +76,7 @@ RSpec.describe Portail::Deliveries::Index::ResolveDataStreams do
   # Sans les abonnements, le mode d'accès de ses flux est inconnu : rien à proposer, pas de page.
   # La panne est déjà journalisée par la frontière, qui rend nil.
   it "fails as unavailable when the subscriptions could not be read for a habilitated member" do
-    membership = create(:membership)
-    create(:data_stream_access, membership: membership, data_stream_code: "CERTDC")
+    membership = create(:membership, data_stream_codes: ["CERTDC"])
     expect(Portail::HubAPI::Subscriptions).to receive(:fetch).and_return(nil)
 
     result = described_class.call(membership: membership, criteria: criteria)
@@ -126,9 +118,7 @@ RSpec.describe Portail::Deliveries::Index::ResolveDataStreams do
 
   # Le flux choisi remplace le périmètre, jamais ne l'élargit.
   it "narrows the filter to the chosen data streams when they are all among the offered ones" do
-    membership = create(:membership)
-    create(:data_stream_access, membership: membership, data_stream_code: "CERTDC")
-    create(:data_stream_access, membership: membership, data_stream_code: "AEC")
+    membership = create(:membership, data_stream_codes: ["CERTDC", "AEC"])
     expect(Portail::HubAPI::Subscriptions).to receive(:fetch).and_return(upstream_subscriptions("CERTDC", "AEC"))
 
     result = described_class.call(membership: membership, criteria: criteria(flux: ["AEC", "CERTDC"]))
@@ -155,11 +145,13 @@ RSpec.describe Portail::Deliveries::Index::ResolveDataStreams do
     ))
   end
 
-  # Sans habilitation, la réponse se sait sans l'amont : ni appel, ni panne qui la masquerait.
+  # Sans habilitation, la réponse se sait sans l'amont : ni appel, ni panne qui la masquerait. Un
+  # membre enregistré a toujours une habilitation (Membership#member_habilitated) : la défense
+  # s'éprouve sur un rattachement construit.
   it "fails as without habilitation without reading the subscriptions for a member without habilitation" do
     expect(Portail::HubAPI::Subscriptions).not_to receive(:fetch)
 
-    result = described_class.call(membership: create(:membership), criteria: criteria)
+    result = described_class.call(membership: build(:membership, data_stream_codes: []), criteria: criteria)
 
     expect(result).to be_failure
     expect(result.error).to eq(:no_habilitation)

@@ -159,16 +159,6 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
       ))
     end
 
-    it "refuses a member without habilitation before reading anything" do
-      sign_in_member(data_stream_codes: [])
-      expect(Portail::HubAPI::Subscriptions).not_to receive(:find)
-      expect(Portail::HubAPI::Subscriptions).not_to receive(:credentials)
-
-      expect { reveal }.not_to change(Event, :count)
-
-      expect(response).to have_http_status(:not_found)
-    end
-
     # La requête amont porte l'organisation ; l'amont n'est pas cru sur parole.
     it "refuses a subscription the upstream served for another organisation, without asking for its secret" do
       sign_in_with_proof

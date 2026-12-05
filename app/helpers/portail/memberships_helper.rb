@@ -30,11 +30,11 @@ module Portail
     end
 
     # La liste vide se lit selon le rôle, comme le périmètre réel : tout pour l'administrateur,
-    # rien pour le membre. « Tous les flux » est une règle et non une liste : elle vaut aussi pour
-    # les abonnements à venir, et le lien vers les abonnements dit lesquels. `subscribed_codes`
-    # nil : les abonnements n'ont pas pu être lus, et on n'accuse pas une habilitation qu'on n'a
-    # pas vérifiée. Des tags au nom seul : une douzaine passent à la ligne dans la cellule au lieu
-    # d'étirer la ligne, et les flux se répètent d'un agent à l'autre.
+    # rien pour un membre (cas qui ne s'enregistre pas, gardé en défense). « Tous les flux » est une
+    # règle et non une liste : elle vaut aussi pour les abonnements à venir, et le lien vers les
+    # abonnements dit lesquels. `subscribed_codes` nil : les abonnements n'ont pas pu être lus, et on
+    # n'accuse pas une habilitation qu'on n'a pas vérifiée. Des tags au nom seul : une douzaine passent
+    # à la ligne dans la cellule au lieu d'étirer la ligne, et les flux se répètent d'un agent à l'autre.
     def membership_data_streams(membership, names:, subscribed_codes:)
       if Access::DataStreamPerimeter.unrestricted?(membership)
         return link_to(t("portail.memberships.data_streams.all"), abonnements_path,

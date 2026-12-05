@@ -6,8 +6,7 @@ RSpec.describe API::Internal::V1::Agents::Index do
   describe ".call" do
     # Le cas standard : un membre habilité sur un flux, retrouvé par son SIRET.
     it "hands back the agents matching the criteria" do
-      membership = create(:membership, organization_link: create(:organization_link, siret: "21750056000016"))
-      create(:data_stream_access, membership:, data_stream_code: "CERTDC")
+      membership = create(:membership, organization_link: create(:organization_link, siret: "21750056000016"), data_stream_codes: ["CERTDC"])
       create(:membership, organization_link: create(:organization_link, siret: "13002526500013"))
       form = API::Internal::V1::AgentSearchForm.new(siret: "21750056000016")
 

@@ -36,35 +36,54 @@ RSpec.describe API::Internal::V1::Agents::Create do
     end
   end
 
-  describe ".call" do
-    it "registers two first agents of an organisation at the same time under a single link" do
-      # Les deux appels se retrouvent après avoir constaté l'organisation inconnue de la V2, puis
-      # chacun garde sa transaction ouverte sur ses traces : l'autre cherche le lien sans le voir.
-      barrier = Concurrent::CyclicBarrier.new(2)
-      stub_subscribed_data_streams("CERTDC")
-      expect(Hubee::HubAPI::Organizations).to receive(:find).twice do
-        raise "barrier timed out" unless barrier.wait(5)
-        Hubee::Organization.new(name: "Mairie de Paris")
-      end
-      expect(Event).to receive(:create!).exactly(4).times.and_wrap_original do |original, **attributes|
-        sleep 0.2
-        original.call(**attributes)
-      end
-
-      results = %w[alice.martin@ville.fr bruno.durand@ville.fr].map { |email|
-        Thread.new do
-          ActiveRecord::Base.connection_pool.with_connection do
-            described_class.call(form: build(:api_internal_v1_agent_create_form, email:), api_client:, request_id: email)
+  # Deux premiers agents d'une organisation enregistrés ensemble créent chacun le lien, dans
+  # BuildMembership, hors de la transaction de Register. Une autre connexion a inséré le lien sans
+  # encore commiter : la recherche ne le voit pas, l'INSERT attend sa fin puis se heurte à l'index, et le
+  # lien est relu. Au sein d'une transaction englobante aussi : l'INSERT refusé ne doit pas la rendre
+  # inutilisable.
+  describe API::Internal::V1::Agents::Create::BuildMembership do
+    def insert_link_elsewhere
+      inserted = Queue.new
+      thread = Thread.new do
+        ActiveRecord::Base.connection_pool.with_connection do |connection|
+          connection.transaction do
+            OrganizationLink.insert({siret: "21750056000016", insee_code: "75056"})
+            inserted << true
+            sleep 0.3
           end
         end
-      }.map(&:value)
-
-      expect(results).to all(be_success)
-      expect(OrganizationLink.pluck(:siret, :insee_code)).to eq([["21750056000016", "75056"]])
-      expect(Membership.pluck(:organization_link_id).uniq).to eq([OrganizationLink.sole.id])
-      expect(Agent.pluck(:email)).to contain_exactly("alice.martin@ville.fr", "bruno.durand@ville.fr")
+      end
+      inserted.pop
+      thread
     end
 
+    def failed_queries_during
+      failed_queries = Queue.new
+      on_failed_query = ->(*, payload) { failed_queries << payload[:exception_object].class if payload[:exception_object] }
+      ActiveSupport::Notifications.subscribed(on_failed_query, "sql.active_record") { yield }
+      Array.new(failed_queries.size) { failed_queries.pop }
+    end
+
+    {
+      "on its own" => ->(&build) { build.call },
+      "within an enclosing transaction" => ->(&build) { ActiveRecord::Base.transaction { build.call } }
+    }.each do |label, surrounding|
+      it "reads the link another registration inserted meanwhile, stopped by the unique index, #{label}" do
+        elsewhere = insert_link_elsewhere
+        result = nil
+
+        failed_queries = failed_queries_during do
+          surrounding.call { result = described_class.call(form: build(:api_internal_v1_agent_create_form)) }
+        end
+        elsewhere.join
+
+        expect(failed_queries).to eq([ActiveRecord::RecordNotUnique])
+        expect(result.membership.organization_link).to eq(OrganizationLink.sole)
+      end
+    end
+  end
+
+  describe ".call" do
     # Tout rejeu est refusé comme déjà rattaché, même quand l'appel rejoué part en même temps.
     it "refuses as already attached the same registration sent twice at the same time" do
       agent = create(:agent, email: "alice.martin@ville.fr")
@@ -106,11 +125,16 @@ RSpec.describe API::Internal::V1::Agents::Create do
       stub_subscribed_data_streams("CERTDC")
       expect(Hubee::HubAPI::Organizations).to receive(:find).and_return(Hubee::Organization.new(name: "Mairie de Paris"))
       outside = nil
-      on_membership_save do |original|
-        outside = insert_membership_elsewhere(agent, organization_link)
-        # L'insertion ne peut obtenir le verrou tenu ici : l'attendre, c'est attendre son abandon.
-        outside.join
-        original.call
+      # Entre le verrou, pris avant les validations, et l'INSERT du rattachement : seul le verrou peut
+      # retenir l'insertion. Elle ne peut l'obtenir : l'attendre, c'est attendre son abandon.
+      expect(Membership).to receive(:new).and_wrap_original do |original, **attributes|
+        original.call(**attributes).tap do |membership|
+          expect(membership).to receive(:one_membership_per_siret).and_wrap_original do |validation|
+            outside = insert_membership_elsewhere(agent, organization_link)
+            outside.join
+            validation.call
+          end
+        end
       end
 
       result = described_class.call(form: build(:api_internal_v1_agent_create_form, email: "alice.martin@ville.fr"),

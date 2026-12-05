@@ -448,13 +448,6 @@ RSpec.describe "Portail::Attachments", type: :request do
           ))
         end
 
-        it "refuses a member without any habilitation" do
-          sign_in_member(data_stream_codes: [])
-          expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(delivery_on("CERTDC"))
-
-          expect_a_refusal
-        end
-
         # L'accès à une pièce est celui de son télédossier : un état non servi ferme aussi les octets.
         it "refuses a piece of a delivery in a state the portal does not serve" do
           sign_in_member(data_stream_codes: ["CERTDC"])

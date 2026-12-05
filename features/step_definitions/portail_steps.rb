@@ -3,6 +3,8 @@
 # Hors de la plage des factories et des seeds, comme dans les request specs.
 E2E_SIRET = "99999999911111"
 
+# Un membre a toujours une habilitation : celle de la factory porte sur un flux que l'amont ne sert
+# pas. Les étapes suivantes ajoutent les flux servis, ou remplacent le rôle et les flux.
 Étantdonné("un agent rattaché à une organisation") do
   @agent = create(:agent, email: "agent@example.gouv.fr", first_name: "Alex", last_name: "Martin")
   link = OrganizationLink.find_or_create_by!(siret: E2E_SIRET, insee_code: "00001")
@@ -106,21 +108,23 @@ end
   create(:data_stream_access, membership: Membership.find_by!(agent: @agent), data_stream_code: code)
 end
 
-# Le rattachement remplacé en entier : les habilitations posées par le contexte sont retirées.
+# Le rattachement remplacé en entier : les habilitations posées par le contexte sont retirées. Les
+# nouvelles d'abord, le rôle ensuite, les anciennes en dernier : un membre n'est jamais, même un
+# instant, sans habilitation (Membership#member_habilitated).
 def e2e_membership_as(role, data_stream_codes)
   membership = Membership.find_by!(agent: @agent)
-  membership.data_stream_accesses.destroy_all
-  data_stream_codes.each { |code| create(:data_stream_access, membership:, data_stream_code: code) }
-  membership.update!(role:)
+  kept_accesses, former_accesses = membership.data_stream_accesses.partition do |access|
+    data_stream_codes.include?(access.data_stream_code)
+  end
+  added_codes = data_stream_codes - kept_accesses.map(&:data_stream_code)
+  added_codes.each { |code| create(:data_stream_access, membership:, data_stream_code: code) }
+  membership.reload.update!(role:)
+  former_accesses.each(&:destroy!)
 end
 
-# Sans habilitation, seul le rôle décide : l'administrateur local lit tout, le membre rien.
+# Sans habilitation, le rôle seul décide : l'administrateur local lit tout.
 Étantdonné("il est administrateur local sans habilitation") do
   e2e_membership_as("local_administrator", [])
-end
-
-Étantdonné("il est membre sans habilitation") do
-  e2e_membership_as("member", [])
 end
 
 Étantdonné("il est membre habilité sur le seul flux {string}") do |code|
@@ -736,9 +740,8 @@ end
 
 Étantdonné("un collègue membre habilité sur le flux {string}") do |code|
   colleague = create(:agent, first_name: "Alice", last_name: "Bernard")
-  membership = create(:membership, agent: colleague,
+  create(:membership, agent: colleague, data_stream_codes: [code],
     organization_link: Membership.find_by!(agent: @agent).organization_link)
-  create(:data_stream_access, membership:, data_stream_code: code)
 end
 
 Quand("il ouvre les agents depuis le menu") do

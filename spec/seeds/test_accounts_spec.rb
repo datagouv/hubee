@@ -47,6 +47,19 @@ RSpec.describe Seeds::TestAccounts do
       expect(membership.reload.role).to eq("member")
     end
 
+    # Un membre a toujours une habilitation : ses flux reviennent avant son rôle, sans quoi la
+    # validation refuserait le réalignement.
+    it "realigns a member drifted to a local administrator without habilitation" do
+      described_class.apply!(%i[deployed])
+      membership = membership_for("membre-etatcivil@test.proconnect.gouv.fr")
+      membership.update!(role: "local_administrator")
+      DataStreamAccess.where(membership:).delete_all
+
+      described_class.apply!(%i[deployed])
+
+      expect(membership.reload).to have_attributes(role: "member", data_stream_codes: ["EtatCivil"])
+    end
+
     it "revokes a data stream access that the catalogue no longer declares" do
       described_class.apply!(%i[deployed])
       membership = membership_for("membre-etatcivil@test.proconnect.gouv.fr")

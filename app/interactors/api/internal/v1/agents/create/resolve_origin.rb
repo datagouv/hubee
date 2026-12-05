@@ -5,7 +5,7 @@ module API
     module V1
       module Agents
         class Create
-          # Pose l'origine que l'écriture partagée met en tête de ses traces.
+          # Pose l'origine que Register met en tête de ses traces.
           class ResolveOrigin
             include Interactor
             include TraceOrigin

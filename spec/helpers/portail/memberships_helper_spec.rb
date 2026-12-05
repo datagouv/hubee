@@ -62,11 +62,7 @@ RSpec.describe Portail::MembershipsHelper, type: :helper do
   end
 
   describe "#membership_data_streams" do
-    def membership_with(*codes, role: "member")
-      create(:membership, role:).tap do |membership|
-        codes.each { |code| create(:data_stream_access, membership:, data_stream_code: code) }
-      end
-    end
+    def membership_with(*codes, role: "member") = create(:membership, role:, data_stream_codes: codes)
 
     def cell(membership, names:, subscribed_codes:)
       Capybara.string(helper.membership_data_streams(membership, names:, subscribed_codes:))
@@ -130,8 +126,10 @@ RSpec.describe Portail::MembershipsHelper, type: :helper do
       expect(rendered).not_to have_css(".fr-tag")
     end
 
+    # Un membre enregistré a toujours une habilitation (Membership#member_habilitated) : la défense
+    # s'éprouve sur un rattachement construit.
     it "says a member without habilitation reaches none" do
-      rendered = cell(membership_with, names: {}, subscribed_codes: [])
+      rendered = cell(build(:membership, data_stream_codes: []), names: {}, subscribed_codes: [])
 
       expect(rendered).to have_text("Aucun flux")
       expect(rendered).not_to have_css(".fr-tag")

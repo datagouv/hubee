@@ -72,6 +72,36 @@ RSpec.describe API::Internal::V1::Agents::Update::Write do
       )
     end
 
+    # Un membre a toujours une habilitation : les codes ajoutés doivent précéder le rôle, sans quoi la
+    # validation du rattachement refuserait une demande valide.
+    it "makes a local administrator without habilitation a habilitated member" do
+      agent = create(:agent, email: "alice.martin@ville.fr")
+      membership = attach_agent(agent, siret: "21750056000016", insee_code: "75056", role: "local_administrator", codes: [])
+
+      result = write(agent_update_form(agent.reload, {"memberships" => [
+        {"id" => membership.id, "role" => "member", "data_stream_codes" => ["CERTDC"]}
+      ]}))
+
+      expect(result).to be_success
+      expect(membership.reload).to have_attributes(role: "member", data_stream_codes: ["CERTDC"])
+      expect(Event.sole.metadata).to include(
+        "before" => {"role" => "local_administrator", "data_stream_codes" => []},
+        "after" => {"role" => "member", "data_stream_codes" => ["CERTDC"]}
+      )
+    end
+
+    it "makes a habilitated member a local administrator without habilitation" do
+      agent = habilitated_agent
+      membership = agent.memberships.sole
+
+      result = write(agent_update_form(agent, {"memberships" => [
+        {"id" => membership.id, "role" => "local_administrator", "data_stream_codes" => [], "all_data_streams" => true}
+      ]}))
+
+      expect(result).to be_success
+      expect(membership.reload).to have_attributes(role: "local_administrator", data_stream_codes: [])
+    end
+
     it "writes nothing and leaves no trace for a call without effect" do
       agent = habilitated_agent(civility: "ms")
       membership = agent.memberships.sole

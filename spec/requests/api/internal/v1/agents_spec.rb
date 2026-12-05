@@ -27,9 +27,9 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
     [Agent.count, OrganizationLink.count, Membership.count, DataStreamAccess.count, Event.count]
   end
 
-  def attach(email:, siret: "21750056000016", insee_code: "75056", role: "member")
+  def attach(email:, siret: "21750056000016", insee_code: "75056", role: "member", codes: ["CERTDC"])
     agent = create(:agent, email:)
-    create(:membership, agent:, role:, organization_link: create(:organization_link, siret:, insee_code:))
+    create(:membership, agent:, role:, organization_link: create(:organization_link, siret:, insee_code:), data_stream_codes: codes)
   end
 
   let(:internal_client) { create(:oauth_application, :with_agent_registration_right, name: "systeme-interne") }
@@ -221,7 +221,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
       end
 
       it "registers several local administrators for one organisation" do
-        attach(email: "premier.admin@ville.fr", role: "local_administrator")
+        attach(email: "premier.admin@ville.fr", role: "local_administrator", codes: [])
         stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
 
         register(payload({}, role: "local_administrator", data_stream_codes: []))
@@ -311,7 +311,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
 
         expect(response).to have_http_status(:conflict)
         expect(json).to eq("email" => ["désigne un agent déjà rattaché à cette organisation"])
-        expect(membership.reload).to have_attributes(role: "member", data_stream_codes: [])
+        expect(membership.reload).to have_attributes(role: "member", data_stream_codes: ["CERTDC"])
       end
 
       it "recognizes the agent whatever the case of the address" do

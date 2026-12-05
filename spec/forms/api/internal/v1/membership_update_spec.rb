@@ -6,9 +6,7 @@ RSpec.describe API::Internal::V1::MembershipUpdate do
   # Le cas standard : un membre habilité sur un flux.
   def habilitated_member(role: "member", codes: ["CERTDC"], **attributes)
     link = create(:organization_link, siret: "21750056000016", insee_code: "75056")
-    membership = create(:membership, role:, organization_link: link, **attributes)
-    codes.each { membership.data_stream_accesses.create!(data_stream_code: it) }
-    membership.reload
+    create(:membership, role:, organization_link: link, data_stream_codes: codes, **attributes).reload
   end
 
   def update(membership, attributes) = described_class.new(membership, {"id" => membership.id, **attributes})

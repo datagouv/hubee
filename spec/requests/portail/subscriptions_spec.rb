@@ -82,16 +82,6 @@ RSpec.describe "Portail::Subscriptions", type: :request do
         ))
       end
 
-      it "refuses the page to a member without habilitation" do
-        sign_in_member(data_stream_codes: [])
-        expect(Portail::HubAPI::Subscriptions).not_to receive(:list)
-
-        get "/abonnements"
-
-        expect(response).to have_http_status(:not_found)
-        expect(Capybara.string(response.body)).to have_css("h1", text: "Page introuvable")
-      end
-
       # La requête amont porte l'organisation ; un abonnement d'une autre est écarté, pas montré.
       it "drops a subscription the upstream served for another organisation" do
         sign_in_local_administrator
@@ -230,20 +220,6 @@ RSpec.describe "Portail::Subscriptions", type: :request do
             event: "Portail::Access::Refusal", reason: :out_of_perimeter, path: path,
             agent_id: agent.id, membership_id: Membership.find_by!(agent: agent).id
           }
-        ))
-      end
-
-      it "refuses the page to a member without habilitation" do
-        sign_in_member(data_stream_codes: [])
-        expect(Portail::HubAPI::Subscriptions).not_to receive(:find)
-
-        events = capture_semantic_logger_events { get path }
-
-        expect(response).to have_http_status(:not_found)
-        expect(Capybara.string(response.body)).to have_css("h1", text: "Page introuvable")
-        expect(events).to include(be_a_semantic_logger_event(
-          level: :info, message: "Décision d'accès",
-          payload_includes: {event: "Portail::Access::Refusal", reason: :out_of_perimeter, path: path}
         ))
       end
 
