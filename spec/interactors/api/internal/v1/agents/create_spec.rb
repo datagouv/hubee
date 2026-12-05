@@ -41,12 +41,11 @@ RSpec.describe API::Internal::V1::Agents::Create do
 
       result = described_class.call(form:, api_client:, request_id: "req-1")
 
-      expect(API::InviteAgentJob).to have_been_enqueued.exactly(:once)
-        .with(
-          result.membership.agent,
-          organization_name: "Mairie de Paris", siret: "21750056000016", insee_code: "75056",
-          api_client: "systeme-interne", api_client_uid: api_client.uid, request_id: "req-1"
-        )
+      expect(Hubee::InviteAgentJob).to have_been_enqueued.exactly(:once).with(
+        result.membership,
+        organization_name: "Mairie de Paris",
+        origin: {api_client: "systeme-interne", api_client_uid: api_client.uid, request_id: "req-1"}
+      )
     end
 
     # Chaque vérification porte sur les champs valides, et la demande reçoit tous ses motifs.
@@ -67,7 +66,7 @@ RSpec.describe API::Internal::V1::Agents::Create do
       ])
       expect(form.errors.details).to eq(phone_number: [{error: :invalid, value: "abc"}])
       expect(result.membership).to be_nil
-      expect(API::InviteAgentJob).not_to have_been_enqueued
+      expect(Hubee::InviteAgentJob).not_to have_been_enqueued
     end
   end
 end

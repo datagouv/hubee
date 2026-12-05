@@ -136,9 +136,6 @@ fr:
               immutable: *immutable
 
   api:
-    agent_mailer:
-      invitation:
-        subject: "[HubEE] Votre accès au portail HubEE"
     errors:
       bad_request: La requête est mal formée.
       forbidden: Ce client n'a pas le droit d'effectuer cette opération.
@@ -152,6 +149,11 @@ fr:
           missing_actor: La demande doit désigner dans l'en-tête X-Actor-Id la personne ou le traitement qui agit.
           invalid_actor: "L'en-tête X-Actor-Id ne doit contenir que des lettres ASCII sans accent, des chiffres et les caractères . _ : @ - (de 1 à 255 caractères)."
           unavailable: Le référentiel V1 ne répond pas. Réessayez dans quelques instants.
+
+  hubee:
+    agent_mailer:
+      invitation:
+        subject: "[HubEE] Votre accès au portail HubEE"
 
   portail:
     shared:

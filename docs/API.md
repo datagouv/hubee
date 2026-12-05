@@ -204,8 +204,10 @@ client appelant (nom et uid), la requête, l'adresse, l'organisation, le rôle e
 Un `source_info` fourni est repris tel quel sous cette clé dans `agent.created` et `membership.created` ;
 absent, la clé n'y figure pas.
 Une invitation remise laisse `agent.invited` sur l'agent, écrit par le job après l'envoi : mêmes
-métadonnées que `agent.created`, sans le rôle, les habilitations, `send_invitation` ni `source_info`. Le `send_invitation`
-de `agent.created` dit la demande, pas l'envoi : une invitation demandée sans `agent.invited` n'a pas été remise.
+métadonnées que `agent.created`, sans le rôle, les habilitations, `send_invitation` ni `source_info`, plus
+`membership_id` (le rattachement invité). Il y a une invitation par rattachement : un rejeu du même job n'envoie
+rien de plus. Le `send_invitation` de `agent.created` dit la demande, pas l'envoi : une invitation demandée sans
+`agent.invited` n'a pas été remise.
 L'identifiant de la requête est celui que le client envoie dans `X-Request-Id` (255 caractères au plus,
 lettres, chiffres, `-`, `_` et `@`), à défaut un UUID généré par le serveur : il sert à recouper les
 journaux, pas à prouver l'origine d'un appel.

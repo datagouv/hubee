@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-RSpec.describe API::AgentMailer do
+RSpec.describe Hubee::AgentMailer do
   describe ".invitation" do
     let(:agent) { create(:agent, first_name: "Alice", last_name: "Martin", email: "alice.martin@ville.fr") }
     let(:html) { Capybara.string(mail.html_part.body.decoded) }
@@ -74,6 +74,25 @@ RSpec.describe API::AgentMailer do
           Merci de ne pas y répondre.
         TEXT
       end
+    end
+
+    it "greets without a name an agent who has none yet" do
+      nameless = create(:agent, first_name: nil, last_name: nil, email: "alice.martin@ville.fr")
+
+      mail = described_class.invitation(nameless, organization_name: "Mairie de Paris", siret: "21750056000016")
+
+      expect(Capybara.string(mail.html_part.body.decoded)).to have_text("Bonjour,")
+      expect(mail.text_part.body.decoded).to include("Bonjour,\n")
+      expect(mail.text_part.body.decoded).not_to include("Bonjour ,")
+    end
+
+    it "greets by the only name the agent has" do
+      alice = create(:agent, first_name: "Alice", last_name: nil, email: "alice.martin@ville.fr")
+
+      mail = described_class.invitation(alice, organization_name: "Mairie de Paris", siret: "21750056000016")
+
+      expect(Capybara.string(mail.html_part.body.decoded)).to have_text("Bonjour Alice,")
+      expect(mail.text_part.body.decoded).to include("Bonjour Alice,\n")
     end
 
     {"nil" => nil, "empty" => "", "blank" => " "}.each do |kind, name|
