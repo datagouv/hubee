@@ -41,10 +41,11 @@ class Membership < ApplicationRecord
   # === Callbacks ===
   # Les validations tournent dans la transaction de l'enregistrement : le verrou fait attendre tout autre
   # rattachement du même agent jusqu'à sa fin, et `one_membership_per_siret` le voit alors. Appelé hors
-  # transaction (une validation seule), il est relâché aussitôt, sans effet. Un agent né dans cette
-  # transaction n'est visible d'aucune autre : rien à attendre, et le verrou, qui le relit, lui ôterait
-  # `previously_new_record?`.
-  before_validation :lock_agent, on: :create, if: -> { agent&.persisted? && !agent.previously_new_record? }
+  # transaction (une validation seule), il est relâché aussitôt, sans effet. L'agent inséré par
+  # `save_with_agent!` n'est visible d'aucune autre : rien à attendre, et le verrou, qui le relit, lui
+  # ôterait `previously_new_record?`. Ce drapeau seul ne suffit pas à l'exempter : il survit au commit, et
+  # l'agent créé par une transaction antérieure est visible de toutes.
+  before_validation :lock_agent, on: :create, if: -> { agent&.persisted? && !agent.equal?(@inserted_agent) }
 
   # === Méthodes d'instance ===
   # L'adresse désigne l'agent : connu, il est rattaché tel quel ; inconnu, il naît de l'adresse seule.
@@ -93,6 +94,7 @@ class Membership < ApplicationRecord
 
   def save_new_agent
     transaction(requires_new: true) { agent.save! }
+    @inserted_agent = agent
   rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid => e
     raise if e.is_a?(ActiveRecord::RecordInvalid) && !e.record.errors.of_kind?(:email, :taken)
 
