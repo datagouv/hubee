@@ -171,7 +171,7 @@ fr:
         help: Aide
         help_title: Aide - nouvelle fenêtre
         contact: Nous contacter
-        signed_in_as: "Connecté en tant que %{name} (%{email})"
+        signed_in_as: "Connecté en tant que"
         sign_out: Se déconnecter
       # Objets sans accent : certains clients mail les abîment, et ils servent à trier la boîte.
       beta_notice:

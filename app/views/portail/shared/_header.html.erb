@@ -29,20 +29,18 @@
                   côte, la déconnexion tout à droite, là où on la cherche. %>
               <% if agent_signed_in? %>
                 <li>
-                  <%# Même rembourrage vertical que le bouton : les <li> du groupe étant
-                      alignés en haut, c'est ce qui met les deux textes sur la même ligne. %>
-                  <p class="fr-text--sm fr-m-0 fr-py-1v">
-                    <%= t(".signed_in_as", name: current_agent.first_name, email: current_agent.email) %>
+                  <%# L'adresse seule, derrière l'icône de compte : « Connecté en tant que » n'est lu que
+                      par les lecteurs d'écran, la place manquant à l'écran. Tronquée si longue, elle
+                      reste entière au survol. Même rembourrage vertical que le bouton : les <li> du
+                      groupe étant alignés en haut, c'est ce qui met les textes sur la même ligne. %>
+                  <p class="fr-text--sm fr-m-0 fr-py-1v header-identity" title="<%= current_agent.email %>">
+                    <span class="fr-icon-account-circle-line fr-icon--sm fr-mr-1v" aria-hidden="true"></span><span class="fr-sr-only"><%= t(".signed_in_as") %></span>
+                    <%= current_agent.email %>
                   </p>
                 </li>
               <% end %>
-              <%# Pour tous, connecté ou non : c'est souvent avant la connexion qu'on cherche l'aide. %>
-              <li>
-                <%= link_to t(".help"), help_url,
-                      class: "fr-btn fr-btn--icon-left fr-icon-question-line",
-                      target: "_blank", rel: "noopener", title: t(".help_title") %>
-              </li>
-              <%# Pour tous aussi. Un mailto nu : ni sujet ni corps prérempli, rien de personnel à l'insu de l'agent. %>
+              <%# Pour tous, connecté ou non : c'est souvent avant la connexion qu'on cherche de l'aide.
+                  Un mailto nu : ni sujet ni corps prérempli, rien de personnel à l'insu de l'agent. %>
               <li>
                 <%= mail_to support_email, t(".contact"),
                       class: "fr-btn fr-btn--icon-left fr-icon-mail-line" %>
@@ -87,6 +85,12 @@
               <%= link_to t(".memberships"), agents_path, class: "fr-nav__link", "aria-current": (current_page?(agents_path) ? "page" : nil) %>
             </li>
           <% end %>
+          <%# Pour tous aussi, en dernier : le centre d'aide est hors du portail. Dans la navigation
+              plutôt qu'en accès rapide, où il repoussait le bloc marque. %>
+          <li class="fr-nav__item">
+            <%= link_to t(".help"), help_url, class: "fr-nav__link",
+                  target: "_blank", rel: "noopener", title: t(".help_title") %>
+          </li>
         </ul>
       </nav>
     </div>

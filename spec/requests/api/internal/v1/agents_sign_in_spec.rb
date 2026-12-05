@@ -49,7 +49,7 @@ RSpec.describe "Agent registered through the internal API", type: :request do
     expect(response).to have_http_status(:success)
     expect(request.path).to eq(teledossiers_path)
     page = Capybara.string(response.body)
-    expect(page).to have_text("Connecté en tant que Alex (alice.martin@ville.fr)")
+    expect(page.find(".fr-header__tools-links")).to have_text("alice.martin@ville.fr")
     expect(page).to have_text("DGS-CERTDC-0000000000001-01")
   end
 
