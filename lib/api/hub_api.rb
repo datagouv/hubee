@@ -16,7 +16,6 @@ module API
       # La classe d'origine reste dans le message : c'est elle qui distingue les pannes au journal.
       def translated(error)
         case error
-        when HubApiV1::OrganizationNotFoundError then NotFound.new(error.message)
         when HubApiV1::V2::DataStreamNotFoundError then NotFound.new(error.message)
         # Refusée par la gem avant tout appel : un bug d'appelant, que réessayer ne corrigera pas.
         when HubApiV1::InvalidArgumentError then ArgumentError.new(error.message)
