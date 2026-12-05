@@ -156,3 +156,30 @@
   background-color: var(--background-contrast-warning);
   color: var(--text-default-warning);
 }
+
+/* Bloc marque de l'en-tête (portail/shared/_header) : jamais rogné. Quand la place manque entre
+   992 et 1280px, le DSFR le laisse rétrécir et coupe « RÉPUBLIQUE FRANÇAISE » ; c'est alors le nom
+   et la description du service qui passent à la ligne. Mise en page seule, rien d'autre du
+   bloc n'est touché. */
+.fr-header__brand-top {
+  flex-shrink: 0;
+}
+
+/* header-identity : l'adresse de l'agent connecté, parmi les accès rapides de l'en-tête
+   (portail/shared/_header). Une adresse longue s'arrête sur des points de suspension plutôt que
+   de repousser le bloc marque : `fr-ellipsis` ne convient pas, il force l'affichage en ligne,
+   où la troncature n'opère pas. L'adresse entière reste lue par les lecteurs d'écran, et dans le
+   title au survol. Bornée à partir du point de rupture LG du DSFR, où les accès rapides passent
+   dans l'en-tête ; dans le menu mobile, la largeur du menu suffit. */
+.header-identity {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 62em) {
+  .header-identity {
+    max-width: 16rem;
+  }
+}

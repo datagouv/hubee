@@ -53,7 +53,7 @@ Quand("il clique sur {string}") do |label|
 end
 
 Alors("il est connecté au portail") do
-  expect(page).to have_text("Connecté en tant que Alex (agent@example.gouv.fr)")
+  expect(page.find(".fr-header__tools-links")).to have_text("agent@example.gouv.fr")
 end
 
 Alors("il est revenu déconnecté à l'accueil") do
