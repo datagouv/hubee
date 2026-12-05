@@ -36,12 +36,11 @@ RSpec.describe API::Internal::V1::Agents::Create do
     end
   end
 
-  # Deux premiers agents d'une organisation enregistrés ensemble créent chacun le lien, dans
-  # BuildMembership, hors de la transaction de Register. Une autre connexion a inséré le lien sans
-  # encore commiter : la recherche ne le voit pas, l'INSERT attend sa fin puis se heurte à l'index, et le
-  # lien est relu. Au sein d'une transaction englobante aussi : l'INSERT refusé ne doit pas la rendre
-  # inutilisable.
-  describe API::Internal::V1::Agents::Create::BuildMembership do
+  # Deux premiers agents d'une organisation enregistrés ensemble créent chacun le lien, dans la
+  # transaction de Register. Une autre connexion a inséré le lien sans encore commiter : la recherche ne
+  # le voit pas, l'INSERT attend sa fin puis se heurte à l'index, et le lien est relu. L'INSERT refusé ne
+  # doit pas rendre la transaction inutilisable : le rattachement et ses traces s'écrivent ensuite.
+  describe API::Internal::V1::Agents::Create::Register do
     def insert_link_elsewhere
       inserted = Queue.new
       thread = Thread.new do
@@ -64,22 +63,19 @@ RSpec.describe API::Internal::V1::Agents::Create do
       Array.new(failed_queries.size) { failed_queries.pop }
     end
 
-    {
-      "on its own" => ->(&build) { build.call },
-      "within an enclosing transaction" => ->(&build) { ActiveRecord::Base.transaction { build.call } }
-    }.each do |label, surrounding|
-      it "reads the link another registration inserted meanwhile, stopped by the unique index, #{label}" do
-        elsewhere = insert_link_elsewhere
-        result = nil
+    it "reads the link another registration inserted meanwhile, stopped by the unique index, and goes on" do
+      elsewhere = insert_link_elsewhere
+      result = nil
 
-        failed_queries = failed_queries_during do
-          surrounding.call { result = described_class.call(form: build(:api_internal_v1_agent_create_form)) }
-        end
-        elsewhere.join
-
-        expect(failed_queries).to eq([ActiveRecord::RecordNotUnique])
-        expect(result.membership.organization_link).to eq(OrganizationLink.sole)
+      failed_queries = failed_queries_during do
+        result = described_class.call(form: build(:api_internal_v1_agent_create_form), api_client:, request_id: "req-1")
       end
+      elsewhere.join
+
+      expect(failed_queries).to eq([ActiveRecord::RecordNotUnique])
+      expect(result).to be_success
+      expect(result.membership.reload.organization_link).to eq(OrganizationLink.sole)
+      expect(Event.pluck(:event_type)).to contain_exactly("agent.created", "membership.created")
     end
   end
 
