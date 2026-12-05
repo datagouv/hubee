@@ -5,7 +5,7 @@ require "rails_helper"
 RSpec.describe Portail::Reauthentications::Complete do
   subject(:result) do
     described_class.call(code: "the-code", nonce: "nonce-1", provider_session:, purpose: "credentials:42",
-      kind: :reauthentication)
+      level: :very_sensitive, kind: :reauthentication)
   end
 
   # Les cas d'échec des étapes partagées (agent inconnu, autre organisation, autre `sub`) sont éprouvés
@@ -80,5 +80,29 @@ RSpec.describe Portail::Reauthentications::Complete do
     expect(AccessDecision.last).to have_attributes(outcome: "granted", kind: "reauthentication",
       email: "agent@example.gouv.fr", provider_sub: "sub-agent", siret: "99999999911111", idp_id: "idp-1",
       acr: "eidas1-mfa", agent_id: membership.agent_id, membership_id: membership.id)
+  end
+
+  # Le niveau sensible : le second facteur de la connexion, sans identité vérifiée.
+  describe "at the sensitive level" do
+    subject(:sensitive_result) do
+      described_class.call(code: "the-code", nonce: "nonce-1", provider_session:, purpose: "agent_addition:7",
+        level: :sensitive, kind: :reauthentication)
+    end
+
+    it "records a proof at eidas0-mfa" do
+      proconnect_returns(acr: "eidas0-mfa", amr: ["mfa"])
+
+      expect(sensitive_result).to be_success
+      expect(provider_session.reload).to have_attributes(reauthenticated_at: Time.current,
+        reauthenticated_for: "agent_addition:7", acr: "eidas0-mfa", amr: ["mfa"])
+    end
+
+    # eidas1 passe le niveau accepté : sans le second facteur jugé ici, il deviendrait une preuve.
+    it "fails without a proof at eidas1 without mfa" do
+      proconnect_returns(acr: "eidas1", amr: ["pwd"])
+
+      expect(sensitive_result.error).to eq(:second_factor_required)
+      expect(provider_session.reload).to have_attributes(reauthenticated_at: nil, acr: "eidas1-mfa")
+    end
   end
 end

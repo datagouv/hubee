@@ -387,9 +387,14 @@ fr:
       # Par action déclarée (`requires_reauthentication`) ; `default` pour une action sans message propre.
       verified:
         default: Identité vérifiée. Vous pouvez reprendre votre action dans les %{minutes} minutes.
+        agent_addition: Connexion confirmée. Vous pouvez ajouter un agent pendant %{minutes} minutes.
       failed: La vérification de votre identité n'a pas abouti. Réessayez.
-      # Par motif de Reauthentications::Deny qui garde la session ; `failed` pour les autres.
+      # Par motif de Reauthentications::Deny qui garde la session, propre à l'action s'il le faut, sinon
+      # commun ; `failed` pour les autres.
       refused:
+        agent_addition:
+          second_factor_required: &second_factor_required Ajouter un agent exige une connexion avec un second facteur. Recommencez en le validant dans ProConnect.
+          insufficient_authentication_level: *second_factor_required
         identity_not_verified: &identity_not_verified Consulter les identifiants exige une identité vérifiée. Recommencez et, si ProConnect vous le propose, allez au bout de la vérification de votre identité avec FranceConnect.
         insufficient_authentication_level: *identity_not_verified
       # Par motif de Reauthentications::Deny qui ferme la session.

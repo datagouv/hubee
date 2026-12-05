@@ -7,6 +7,10 @@ module Portail
   #   requires_reauthentication :credentials, only: :create,
   #     subject: -> { params[:abonnement_id] }, return_to: -> { abonnement_path(params[:abonnement_id]) }
   #
+  # Une action sensible peut exiger une `margin:` : une preuve qui expire avant ce délai ne suffit pas,
+  # pour que l'agent ait le temps de remplir le formulaire qu'elle ouvre. Sans objet au niveau très
+  # sensible, dont la preuve est consommée par l'action même.
+  #
   # Une action sans déclaration est standard : la session ouverte suffit. Sans preuve valable, l'agent
   # part se réauthentifier, puis revient sur `return_to` et refait son geste : rien ne se rejoue seul,
   # et un formulaire se retrouve tel que l'agent l'a laissé. Le contrôleur d'une page qui propose
@@ -23,11 +27,11 @@ module Portail
     class_methods do
       # `subject` et `return_to` sont évalués dans le contrôleur : ils dépendent de la requête. Le
       # niveau est lu à chaque requête : une action non classée échoue à son premier appel.
-      def requires_reauthentication(action, subject:, return_to:, **)
+      def requires_reauthentication(action, subject:, return_to:, margin: 0.seconds, **)
         before_action(**) do
           level = Access::Reauthentication.level(action)
           purpose = Access::Reauthentication.purpose(action, instance_exec(&subject))
-          next if reauthenticated?(level, purpose)
+          next if reauthenticated?(level, purpose, margin:)
 
           start_reauthentication(action:, purpose:, return_to: instance_exec(&return_to))
         end
@@ -38,9 +42,9 @@ module Portail
 
     # Pour le contrôleur d'une page qui propose une action sensible, à passer à sa vue : si l'action est
     # débloquée sur cet objet, et jusqu'à quand (Access::Reauthentication::Status). N'ouvre rien et ne
-    # consomme rien.
-    def reauthentication_status(action, subject_id)
-      Access::Reauthentication.status(Current.provider_session, action:, subject_id:)
+    # consomme rien. `margin` : celle du garde qui ouvre le formulaire, pour en dire autant que lui.
+    def reauthentication_status(action, subject_id, margin: 0.seconds)
+      Access::Reauthentication.status(Current.provider_session, action:, subject_id:, margin:)
     end
 
     # Le parcours en cours dans ce navigateur, s'il est récent et appartient à la session ouverte.
@@ -59,11 +63,11 @@ module Portail
 
     # Très sensible : la preuve est consommée ici, avant l'action. Si l'action échoue ensuite,
     # l'agent se réauthentifie de nouveau — la sécurité prime sur le confort.
-    def reauthenticated?(level, purpose)
+    def reauthenticated?(level, purpose, margin:)
       if level == :very_sensitive
         Access::Reauthentication.consume!(Current.provider_session, purpose:)
       else
-        Access::Reauthentication.satisfied?(Current.provider_session, level:, purpose:)
+        Access::Reauthentication.satisfied?(Current.provider_session, level:, purpose:, margin:)
       end
     end
 

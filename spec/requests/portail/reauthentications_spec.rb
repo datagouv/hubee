@@ -3,15 +3,19 @@
 require "rails_helper"
 
 module Portail
-  # Une action propre à ce fichier, gardée comme la consultation des identifiants : le mécanisme
-  # s'éprouve de bout en bout sans dépendre de sa page.
+  # Deux actions propres à ce fichier, gardées comme la consultation des identifiants et l'ajout d'un
+  # agent : le mécanisme s'éprouve de bout en bout sans dépendre de leurs pages.
   class ReauthenticationProbesController < Portail::BaseController
     skip_after_action :verify_authorized
 
     requires_reauthentication :credentials, only: :create,
       subject: -> { params[:id] }, return_to: -> { "/abonnements/#{params[:id]}" }
+    requires_reauthentication :agent_addition, only: :update,
+      subject: -> { params[:id] }, return_to: -> { "/agents/nouveau" }
 
     def create = head(:ok)
+
+    def update = head(:ok)
   end
 end
 
@@ -23,13 +27,17 @@ end
 RSpec.describe "Portail::Reauthentications", type: :request do
   let(:subject_id) { "550e8400-e29b-41d4-a716-446655440000" }
   let(:probe_path) { "/test/sonde/#{subject_id}" }
+  let(:sensitive_probe_path) { "/test/sonde-sensible/#{subject_id}" }
   let(:purpose) { Portail::Access::Reauthentication.purpose(:credentials, subject_id) }
   let(:return_to) { "/abonnements/#{subject_id}" }
 
   # Ajoutée aux routes de l'application le temps d'un exemple, puis retirée.
   around do |example|
     Rails.application.routes.disable_clear_and_finalize = true
-    Rails.application.routes.draw { post "test/sonde/:id", to: "portail/reauthentication_probes#create" }
+    Rails.application.routes.draw do
+      post "test/sonde/:id", to: "portail/reauthentication_probes#create"
+      post "test/sonde-sensible/:id", to: "portail/reauthentication_probes#update"
+    end
     example.run
   ensure
     Rails.application.routes.disable_clear_and_finalize = false
@@ -99,6 +107,24 @@ RSpec.describe "Portail::Reauthentications", type: :request do
       get reauthentication_start_path
 
       expect(response).to redirect_to("https://proconnect.test/api/v2/authorize")
+    end
+
+    # Le même niveau qu'à la connexion : l'ajout d'un agent n'exige pas d'identité vérifiée.
+    it "departs for ProConnect demanding a second factor for a sensitive action" do
+      agent = sign_in_member
+      expect(Portail::ProConnect::Client).to receive(:reauthentication_logout_url)
+        .and_return("https://proconnect.test/api/v2/session/end?id_token_hint=x")
+      post sensitive_probe_path
+
+      expect(Portail::ProConnect::Client).to receive(:authorization)
+        .with(essential_acr: %w[eidas0-mfa eidas1-mfa eidas2 eidas3], login_hint: agent.email,
+          siret_hint: ProConnectTestHelper::TEST_SIRET)
+        .and_return(proconnect_authorization)
+      get reauthentication_start_path
+
+      expect(response).to redirect_to("https://proconnect.test/api/v2/authorize")
+      expect(session[:reauthentication]).to include("action" => "agent_addition",
+        "state" => ProConnectTestHelper::STATE)
     end
 
     it "goes home on a logout return with no reauthentication pending" do
@@ -360,6 +386,58 @@ RSpec.describe "Portail::Reauthentications", type: :request do
       expect(response).to redirect_to(root_path)
       expect(AccessDecision.last).to have_attributes(outcome: "granted", kind: "sign_in")
       expect(granted_session.reauthenticated_at).to be_nil
+    end
+  end
+
+  # Le niveau sensible demande le second facteur, comme la connexion, et jamais l'identité vérifiée.
+  describe "GET /connexion/proconnect/retour during a sensitive reauthentication" do
+    let(:agent) { Agent.find_by!(provider_sub: "sub-membre") }
+    let(:sensitive_purpose) { Portail::Access::Reauthentication.purpose(:agent_addition, subject_id) }
+
+    before { sign_in_member }
+
+    def granted_session = ProviderSession.granted.sole
+
+    it "returns with a proof when a sensitive reauthentication comes back at eidas0-mfa" do
+      freeze_time
+      mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas0-mfa", amr: ["mfa"])
+
+      reauthenticate(from: sensitive_probe_path)
+
+      expect(response).to redirect_to("/agents/nouveau")
+      expect(flash[:notice]).to eq("Connexion confirmée. Vous pouvez ajouter un agent pendant 30 minutes.")
+      expect(granted_session).to have_attributes(id: session[:provider_session_id],
+        reauthenticated_for: sensitive_purpose, reauthenticated_at: Time.current, acr: "eidas0-mfa", amr: ["mfa"])
+      expect(AccessDecision.last).to have_attributes(outcome: "granted", kind: "reauthentication", acr: "eidas0-mfa")
+    end
+
+    # eidas1 est accepté par le niveau : seul le second facteur, jugé ensuite, l'arrête.
+    it "keeps the session and asks for a second factor when a sensitive reauthentication comes back at eidas1 without mfa" do
+      mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas1", amr: ["pwd"])
+
+      reauthenticate(from: sensitive_probe_path)
+
+      expect(response).to redirect_to("/agents/nouveau")
+      expect(flash[:alert]).to eq("Ajouter un agent exige une connexion avec un second facteur. Recommencez en " \
+        "le validant dans ProConnect.")
+      expect(granted_session).to have_attributes(id: session[:provider_session_id], reauthenticated_at: nil,
+        acr: "eidas1-mfa", amr: ["mfa"])
+      expect(AccessDecision.last).to have_attributes(outcome: "denied", kind: "reauthentication",
+        reason: "second_factor_required", acr: "eidas1", amr: ["pwd"], agent_id: agent.id)
+    end
+
+    # Le message des identifiants, qui parle d'identité vérifiée, ne s'affiche pas pour l'ajout.
+    it "asks for a second factor when a sensitive reauthentication comes back at eidas0" do
+      mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas0", amr: ["mfa"])
+
+      reauthenticate(from: sensitive_probe_path)
+
+      expect(response).to redirect_to("/agents/nouveau")
+      expect(flash[:alert]).to eq("Ajouter un agent exige une connexion avec un second facteur. Recommencez en " \
+        "le validant dans ProConnect.")
+      expect(granted_session.reauthenticated_at).to be_nil
+      expect(AccessDecision.last).to have_attributes(outcome: "denied", kind: "reauthentication",
+        reason: "insufficient_authentication_level", acr: "eidas0")
     end
   end
 end

@@ -82,30 +82,35 @@ module Portail
     # Reauthentications::Deny ; il ne reste ici que la session HTTP et la réponse.
     def complete_reauthentication(pending)
       session.delete(:reauthentication)
-      return_to = pending["return_to"]
+      return_to, action = pending.values_at("return_to", "action")
       # Lus avant tout : `state` et `nonce` sont consommés même quand ProConnect renvoie une erreur.
       nonce = session.delete(:proconnect_nonce)
       aborted = params[:error].present?
-      return deny_reauthentication(return_to, error: :reauthentication_aborted) if !valid_state? || aborted
+      return deny_reauthentication(return_to, action, error: :reauthentication_aborted) if !valid_state? || aborted
 
+      # Le niveau vient de l'action interceptée, rangée en session au départ : rien du navigateur.
       result = Portail::Reauthentications::Complete.call(code: params[:code], nonce:,
-        provider_session: Current.provider_session, purpose: pending["purpose"], kind: :reauthentication)
+        provider_session: Current.provider_session, purpose: pending["purpose"],
+        level: Access::Reauthentication.level(action.to_sym), kind: :reauthentication)
       return redirect_to(return_to, notice: verified_notice(pending)) if result.success?
 
-      deny_reauthentication(return_to, error: result.error, claims: result.claims, email: result.info&.email,
-        siret: result.siret, idp_id: result.idp_id, organization_label: result.organization_label)
+      deny_reauthentication(return_to, action, error: result.error, claims: result.claims,
+        email: result.info&.email, siret: result.siret, idp_id: result.idp_id,
+        organization_label: result.organization_label)
     end
 
-    def deny_reauthentication(return_to, error:, **presented)
+    def deny_reauthentication(return_to, action, error:, **presented)
       denial = Portail::Reauthentications::Deny.call(error:, provider_session: Current.provider_session, **presented)
-      return redirect_to(return_to, alert: refusal_alert(denial.reason)) unless denial.close_session
+      return redirect_to(return_to, alert: refusal_alert(denial.reason, action)) unless denial.close_session
 
       terminate_session
       redirect_to root_path, alert: t("portail.reauthentications.closed.#{denial.reason}")
     end
 
-    def refusal_alert(reason)
-      t("portail.reauthentications.refused.#{reason}", default: :"portail.reauthentications.failed")
+    # Le message propre à l'action, à défaut le message commun du motif, à défaut l'échec générique.
+    def refusal_alert(reason, action)
+      t("portail.reauthentications.refused.#{action}.#{reason}",
+        default: [:"portail.reauthentications.refused.#{reason}", :"portail.reauthentications.failed"])
     end
 
     # L'agent refait son geste : le message le lui dit, par action, avec le délai que lui laisse la
