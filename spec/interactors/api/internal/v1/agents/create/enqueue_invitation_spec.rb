@@ -8,34 +8,26 @@ RSpec.describe API::Internal::V1::Agents::Create::EnqueueInvitation do
   describe ".call" do
     let(:agent) { create(:agent) }
     let(:membership) { create(:membership, agent:) }
-    let(:api_client) { create(:oauth_application, name: "systeme-interne") }
+    let(:origin) { {api_client: "systeme-interne", api_client_uid: "uid-123", request_id: "req-42"} }
 
     def enqueue(send_invitation:, agent_created:, organization_name: "Mairie de Paris")
       form = build(:api_internal_v1_agent_create_form, send_invitation:, siret: "21750056000016", insee_code: "75056")
       form.organization_name = organization_name
-      described_class.call(form:, membership:, agent_created:, api_client:, request_id: "req-42")
+      described_class.call(form:, membership:, agent_created:, origin:)
     end
 
     it "enqueues the invitation of an agent created by a call that asked for it" do
       result = enqueue(send_invitation: true, agent_created: true)
 
       expect(result).to be_success
-      expect(API::InviteAgentJob).to have_been_enqueued.exactly(:once)
-        .with(
-          agent,
-          organization_name: "Mairie de Paris", siret: "21750056000016", insee_code: "75056",
-          api_client: "systeme-interne", api_client_uid: api_client.uid, request_id: "req-42"
-        )
+      expect(Hubee::InviteAgentJob).to have_been_enqueued.exactly(:once)
+        .with(membership, organization_name: "Mairie de Paris", origin:)
     end
 
     it "enqueues the invitation without a name when the referential had none" do
       enqueue(send_invitation: true, agent_created: true, organization_name: nil)
 
-      expect(API::InviteAgentJob).to have_been_enqueued.with(
-        agent,
-        organization_name: nil, siret: "21750056000016", insee_code: "75056",
-        api_client: "systeme-interne", api_client_uid: api_client.uid, request_id: "req-42"
-      )
+      expect(Hubee::InviteAgentJob).to have_been_enqueued.with(membership, organization_name: nil, origin:)
     end
 
     {
@@ -46,13 +38,13 @@ RSpec.describe API::Internal::V1::Agents::Create::EnqueueInvitation do
         result = enqueue(**arguments)
 
         expect(result).to be_success
-        expect(API::InviteAgentJob).not_to have_been_enqueued
+        expect(Hubee::InviteAgentJob).not_to have_been_enqueued
       end
     end
 
     it "succeeds and reports the failure when the job cannot be enqueued" do
       error = ActiveJob::EnqueueError.new("queue down")
-      expect(API::InviteAgentJob).to receive(:perform_later).and_raise(error)
+      expect(Hubee::InviteAgentJob).to receive(:perform_later).and_raise(error)
       expect(Rails.error).to receive(:report).with(error, handled: true)
 
       expect(enqueue(send_invitation: true, agent_created: true)).to be_success

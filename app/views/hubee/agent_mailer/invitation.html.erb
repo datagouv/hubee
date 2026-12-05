@@ -1,4 +1,4 @@
-<p style="margin: 0 0 16px;">Bonjour <%= @agent.first_name %> <%= @agent.last_name %>,</p>
+<p style="margin: 0 0 16px;">Bonjour<%= " #{@agent_name}" if @agent_name %>,</p>
 
 <p style="margin: 0 0 16px;">
   Vous avez désormais accès au portail HubEE pour

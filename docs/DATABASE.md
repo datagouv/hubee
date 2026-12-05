@@ -435,7 +435,7 @@ Event.expired.delete_all  # created_at <= il y a 1 an : la borne est incluse
 |------|-------------------------------------------|
 | `agent.created` | `siret`, `insee_code`, `role`, `data_stream_codes` (le rattachement initial), `send_invitation`, `source_info` facultatif |
 | `agent.updated` | `before`, `after` : `email`, `civility` changés |
-| `agent.invited` | `siret`, `insee_code` de l'organisation de l'invitation |
+| `agent.invited` | `siret`, `insee_code` de l'organisation de l'invitation, `membership_id` du rattachement invité (une invitation par rattachement) |
 | `membership.created` | `role`, `data_stream_codes` (dans l'ordre de la demande), `source_info` facultatif |
 | `membership.updated` | `before`, `after` : `role`, `data_stream_codes`, `job_title`, `phone_number`, `mobile_phone_number` changés |
 | `membership.deleted` | `role`, `data_stream_codes` retirés |

@@ -22,10 +22,8 @@ module API
 
             # L'agent est enregistré : une file indisponible ne doit pas changer la réponse.
             def enqueue
-              InviteAgentJob.perform_later(
-                context.membership.agent,
-                organization_name: form.organization_name, siret: form.siret, insee_code: form.insee_code,
-                api_client: context.api_client.name, api_client_uid: context.api_client.uid, request_id: context.request_id
+              Hubee::InviteAgentJob.perform_later(
+                context.membership, organization_name: form.organization_name, origin: context.origin
               )
             rescue => e
               Rails.error.report(e, handled: true)

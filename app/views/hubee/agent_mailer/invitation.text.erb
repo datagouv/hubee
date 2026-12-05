@@ -1,4 +1,4 @@
-Bonjour <%= @agent.first_name %> <%= @agent.last_name %>,
+Bonjour<%= " #{@agent_name}" if @agent_name %>,
 
 Vous avez désormais accès au portail HubEE pour <%= @organization_name ? "l'organisation #{@organization_name} (SIRET #{@siret})" : "l'organisation de SIRET #{@siret}" %>.
 

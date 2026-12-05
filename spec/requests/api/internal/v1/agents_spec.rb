@@ -780,10 +780,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
 
     context "with the invitation of the agent" do
       let(:origin) do
-        {
-          siret: "21750056000016", insee_code: "75056", api_client: "systeme-interne",
-          api_client_uid: internal_client.uid, request_id: response.headers["X-Request-Id"]
-        }
+        {api_client: "systeme-interne", api_client_uid: internal_client.uid, request_id: response.headers["X-Request-Id"]}
       end
 
       def stub_referential(name: "Mairie de Paris")
@@ -800,8 +797,8 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
         register(payload({send_invitation: true}))
 
         expect(response).to have_http_status(:created)
-        expect(API::InviteAgentJob).to have_been_enqueued.exactly(:once)
-          .with(Agent.sole, organization_name: "Mairie de Paris", **origin)
+        expect(Hubee::InviteAgentJob).to have_been_enqueued.exactly(:once)
+          .with(Membership.sole, organization_name: "Mairie de Paris", origin:)
         perform_enqueued_jobs
         mail = ActionMailer::Base.deliveries.sole
         expect(mail.to).to eq(["alice.martin@ville.fr"])
@@ -824,7 +821,8 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
             "request_id" => response.headers["X-Request-Id"],
             "email" => "alice.martin@ville.fr",
             "siret" => "21750056000016",
-            "insee_code" => "75056"
+            "insee_code" => "75056",
+            "membership_id" => Membership.sole.id
           }
         )
       end
@@ -846,7 +844,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
         register(payload({send_invitation: true}))
 
         expect(response).to have_http_status(:created)
-        expect(API::InviteAgentJob).to have_been_enqueued.with(Agent.sole, organization_name: nil, **origin)
+        expect(Hubee::InviteAgentJob).to have_been_enqueued.with(Membership.sole, organization_name: nil, origin:)
       end
 
       it "enqueues nothing for a created agent when explicitly not asked" do
@@ -855,7 +853,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
         register(payload({send_invitation: false}))
 
         expect(response).to have_http_status(:created)
-        expect(API::InviteAgentJob).not_to have_been_enqueued
+        expect(Hubee::InviteAgentJob).not_to have_been_enqueued
       end
 
       it "enqueues nothing for a created agent when not mentioned" do
@@ -864,7 +862,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
         register(payload)
 
         expect(response).to have_http_status(:created)
-        expect(API::InviteAgentJob).not_to have_been_enqueued
+        expect(Hubee::InviteAgentJob).not_to have_been_enqueued
       end
 
       it "enqueues nothing on a replay, even asked" do
@@ -874,7 +872,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
         register(payload({send_invitation: true}))
 
         expect(response).to have_http_status(:conflict)
-        expect(API::InviteAgentJob).not_to have_been_enqueued
+        expect(Hubee::InviteAgentJob).not_to have_been_enqueued
       end
 
       it "enqueues nothing for an agent already known attached to a new organisation, even asked" do
@@ -884,7 +882,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
         register(payload({send_invitation: true}))
 
         expect(response).to have_http_status(:created)
-        expect(API::InviteAgentJob).not_to have_been_enqueued
+        expect(Hubee::InviteAgentJob).not_to have_been_enqueued
       end
 
       it "enqueues nothing for a refused request, even asked" do
@@ -894,7 +892,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
         register(payload({send_invitation: true}))
 
         expect(response).to have_http_status(:unprocessable_content)
-        expect(API::InviteAgentJob).not_to have_been_enqueued
+        expect(Hubee::InviteAgentJob).not_to have_been_enqueued
       end
 
       it "enqueues nothing while the referential is unavailable, even asked" do
@@ -904,12 +902,12 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
         register(payload({send_invitation: true}))
 
         expect(response).to have_http_status(:service_unavailable)
-        expect(API::InviteAgentJob).not_to have_been_enqueued
+        expect(Hubee::InviteAgentJob).not_to have_been_enqueued
       end
 
       it "answers the registered state all the same when the job cannot be enqueued" do
         stub_referential
-        expect(API::InviteAgentJob).to receive(:perform_later).and_raise(ActiveJob::EnqueueError)
+        expect(Hubee::InviteAgentJob).to receive(:perform_later).and_raise(ActiveJob::EnqueueError)
 
         register(payload({send_invitation: true}))
 
