@@ -8,7 +8,7 @@ module Portail
   #     subject: -> { params[:abonnement_id] }, return_to: -> { abonnement_path(params[:abonnement_id]) }
   #
   # Une action sensible peut exiger une `margin:` : une preuve qui expire avant ce délai ne suffit pas,
-  # pour que l'agent ait le temps de remplir le formulaire qu'elle ouvre. Sans objet au niveau très
+  # pour que l'agent ait le temps de remplir le formulaire qu'elle ouvre. Refusée au niveau très
   # sensible, dont la preuve est consommée par l'action même.
   #
   # Une action sans déclaration est standard : la session ouverte suffit. Sans preuve valable, l'agent

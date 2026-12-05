@@ -44,7 +44,11 @@ module Portail
         end
 
         # Le nouvel id_token remplace l'ancien : celui-ci correspond à une session ProConnect fermée
-        # par la réauthentification, « Se déconnecter » ne doit plus le présenter.
+        # par la réauthentification, « Se déconnecter » ne doit plus le présenter. L'`acr` et l'`amr`
+        # suivent le jeton : ce sont ceux de la session ProConnect en cours, pas ceux de la connexion au
+        # portail. Une réauthentification sensible peut donc les abaisser (identité vérifiée à la
+        # connexion, second facteur seul ici) : rien ne doit autoriser sur eux, les gardes jugent le
+        # jeton au retour.
         def record!(provider_session, purpose:, id_token:, acr:, amr:)
           provider_session.update!(reauthenticated_at: Time.current, reauthenticated_for: purpose,
             reauthentication_consumed_at: nil, provider_id_token: id_token, acr:, amr:)
@@ -52,9 +56,13 @@ module Portail
 
         # Sans effet de bord : le garde d'une action sensible, et l'affichage. Le garde d'une action très
         # sensible passe par `consume!`. `margin` : la preuve doit valoir encore au moins ce temps-là, pour
-        # laisser à l'agent celui de remplir un formulaire. Sans objet au niveau très sensible, dont la
-        # preuve est consommée par l'action même.
+        # laisser à l'agent celui de remplir un formulaire. Refusée au niveau très sensible, dont la preuve
+        # est consommée par l'action même : ignorée, elle laisserait croire à une protection.
         def satisfied?(provider_session, level:, purpose:, margin: 0.seconds)
+          if level == :very_sensitive && margin.positive?
+            raise ArgumentError, "pas de marge au niveau très sensible : la preuve est consommée par l'action même"
+          end
+
           reauthenticated_at = provider_session&.reauthenticated_at
           return false if reauthenticated_at.nil?
 

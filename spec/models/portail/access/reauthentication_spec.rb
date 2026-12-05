@@ -129,13 +129,14 @@ RSpec.describe Portail::Access::Reauthentication do
       purpose: described_class.purpose(:agent_addition, "x"))).to be(true)
   end
 
-  # La preuve très sensible est consommée par l'action même : la marge n'y a pas d'objet.
-  it "ignores the margin at the very sensitive level" do
+  # La preuve très sensible est consommée par l'action même : une marge n'y a pas d'objet, et l'ignorer
+  # laisserait croire à une protection.
+  it "refuses a margin at the very sensitive level" do
     prove
-    travel 4.minutes
 
-    expect(described_class.satisfied?(provider_session, level: :very_sensitive, purpose:, margin: 5.minutes))
-      .to be(true)
+    expect { described_class.satisfied?(provider_session, level: :very_sensitive, purpose:, margin: 1.minute) }
+      .to raise_error(ArgumentError, /très sensible/)
+    expect(described_class.satisfied?(provider_session, level: :very_sensitive, purpose:, margin: 0.seconds)).to be(true)
   end
 
   it "satisfies the very sensitive level only for its purpose, within 5 minutes, once" do
