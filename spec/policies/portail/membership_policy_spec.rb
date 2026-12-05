@@ -4,11 +4,18 @@ require "rails_helper"
 
 # La liste des agents regarde l'administrateur local seul, et ses habilitations par flux n'y
 # changent rien. Les rattachements sont locaux : le scope est la borne elle-même, et une
-# organisation qui partage le SIRET n'en fait pas partie.
+# organisation qui partage le SIRET n'en fait pas partie. L'ajout juge le rattachement construit : il doit
+# être de l'organisation de l'administrateur, lien contre lien.
 RSpec.describe Portail::MembershipPolicy do
   def scope = described_class::Scope.new(membership, Membership.all).resolve
 
   def index? = described_class.new(membership, Membership).index?
+
+  def new? = described_class.new(membership, Membership).new?
+
+  def create?(added = addition_to(membership.organization_link)) = described_class.new(membership, added).create?
+
+  def addition_to(organization_link) = organization_link.memberships.build(email: "alice.martin@ville.fr", data_stream_codes: ["CERTDC"])
 
   def colleague_of(membership) = create(:membership, organization_link: membership.organization_link)
 
@@ -18,13 +25,23 @@ RSpec.describe Portail::MembershipPolicy do
   end
 
   context "for a member habilitated on CERTDC" do
-    let(:membership) { create(:membership) }
-
-    before { create(:data_stream_access, membership: membership, data_stream_code: "CERTDC") }
+    let(:membership) { create(:membership, data_stream_codes: ["CERTDC"]) }
 
     describe "#index?" do
       it "refuses the list" do
         expect(index?).to be(false)
+      end
+    end
+
+    describe "#new?" do
+      it "refuses the form" do
+        expect(new?).to be(false)
+      end
+    end
+
+    describe "#create?" do
+      it "refuses the addition" do
+        expect(create?).to be(false)
       end
     end
 
@@ -37,32 +54,34 @@ RSpec.describe Portail::MembershipPolicy do
     end
   end
 
-  context "for a member without habilitation" do
-    let(:membership) { create(:membership) }
-
-    describe "#index?" do
-      it "refuses the list" do
-        expect(index?).to be(false)
-      end
-    end
-
-    describe "Scope#resolve" do
-      it "keeps nothing" do
-        colleague_of(membership)
-
-        expect(scope).to be_empty
-      end
-    end
-  end
-
   context "for a local administrator habilitated on CERTDC" do
-    let(:membership) { create(:membership, :local_administrator) }
-
-    before { create(:data_stream_access, membership: membership, data_stream_code: "CERTDC") }
+    let(:membership) { create(:membership, :local_administrator, data_stream_codes: ["CERTDC"]) }
 
     describe "#index?" do
       it "accepts the list" do
         expect(index?).to be(true)
+      end
+    end
+
+    describe "#new?" do
+      it "accepts the form" do
+        expect(new?).to be(true)
+      end
+    end
+
+    describe "#create?" do
+      it "accepts the addition to its own organisation" do
+        expect(create?).to be(true)
+      end
+
+      it "refuses the addition to another organisation" do
+        expect(create?(addition_to(create(:organization_link)))).to be(false)
+      end
+
+      it "refuses the addition to an organisation sharing the SIRET under another insee code" do
+        same_siret = create(:organization_link, siret: membership.organization_link.siret)
+
+        expect(create?(addition_to(same_siret))).to be(false)
       end
     end
 
@@ -82,6 +101,28 @@ RSpec.describe Portail::MembershipPolicy do
     describe "#index?" do
       it "accepts the list" do
         expect(index?).to be(true)
+      end
+    end
+
+    describe "#new?" do
+      it "accepts the form" do
+        expect(new?).to be(true)
+      end
+    end
+
+    describe "#create?" do
+      it "accepts the addition to its own organisation" do
+        expect(create?).to be(true)
+      end
+
+      it "refuses the addition to another organisation" do
+        expect(create?(addition_to(create(:organization_link)))).to be(false)
+      end
+
+      it "refuses the addition to an organisation sharing the SIRET under another insee code" do
+        same_siret = create(:organization_link, siret: membership.organization_link.siret)
+
+        expect(create?(addition_to(same_siret))).to be(false)
       end
     end
 
