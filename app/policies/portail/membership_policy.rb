@@ -5,14 +5,24 @@ module Portail
   # habilitations : elles bornent les télédossiers, pas cette liste. Les rattachements sont en
   # base : le scope n'y vérifie pas un amont, il est la borne elle-même.
   class MembershipPolicy
-    attr_reader :membership
+    attr_reader :membership, :record
 
-    # La liste n'a pas d'enregistrement à juger : seul le rattachement compte.
-    def initialize(membership, _record)
+    # La liste et le formulaire vierge n'ont pas d'enregistrement à juger : seul le rattachement de
+    # l'agent connecté compte. L'ajout juge le rattachement construit (`record`).
+    def initialize(membership, record)
       @membership = membership
+      @record = record
     end
 
     def index? = membership.local_administrator?
+
+    def new? = membership.local_administrator?
+
+    # Le lien et non le SIRET : deux organisations peuvent le partager. Le contrôleur construit déjà le
+    # rattachement depuis l'organisation de l'administrateur ; ce contrôle en garde la certitude.
+    def create?
+      membership.local_administrator? && record.organization_link == membership.organization_link
+    end
 
     class Scope
       attr_reader :membership, :scope

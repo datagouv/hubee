@@ -1,0 +1,89 @@
+# frozen_string_literal: true
+
+require "rails_helper"
+
+RSpec.describe Portail::Memberships::Create::ValidateMembership do
+  describe ".call" do
+    def subscriptions
+      build(:portail_subscription_list, subscriptions: [
+        build(:portail_subscription, data_stream_code: "CERTDC"),
+        build(:portail_subscription, id: "sub-2", data_stream_code: "AEC")
+      ])
+    end
+
+    def addition(email: "alice.martin@ville.fr", role: "member", data_stream_codes: ["CERTDC"])
+      create(:organization_link).memberships.build(email:, role:, data_stream_codes:)
+    end
+
+    it "lets through a member habilitated on subscribed data streams" do
+      membership = addition(data_stream_codes: ["CERTDC", "AEC"])
+
+      result = described_class.call(membership:, subscriptions:)
+
+      expect(result).to be_success
+      expect(membership.errors).to be_empty
+    end
+
+    it "lets through a local administrator without habilitation" do
+      membership = addition(role: "local_administrator", data_stream_codes: [])
+
+      expect(described_class.call(membership:, subscriptions:)).to be_success
+    end
+
+    # Toutes les erreurs ensemble : celles des modèles, l'agent compris, puis chaque code hors abonnements.
+    it "stops with every error on the membership, one per code outside the subscriptions" do
+      membership = addition(email: "alice", data_stream_codes: ["CERTDC", "RECENSEMENT", "DEMO"])
+
+      result = described_class.call(membership:, subscriptions:)
+
+      expect(result).to be_failure
+      expect(membership.errors.details).to eq(
+        email: [{error: :invalid, value: "alice"}],
+        data_stream_codes: [{error: :not_subscribed, code: "RECENSEMENT"}, {error: :not_subscribed, code: "DEMO"}]
+      )
+      expect(membership.errors.full_messages_for(:data_stream_codes)).to eq([
+        "Habilitations contient un flux auquel l'organisation n'est pas abonnée : « RECENSEMENT »",
+        "Habilitations contient un flux auquel l'organisation n'est pas abonnée : « DEMO »"
+      ])
+    end
+
+    # Le formulaire n'a qu'un champ d'adresse : ce que l'agent nouveau en refuse s'y affiche.
+    it "reports the errors of the new agent's address on the email" do
+      blank = addition(email: "")
+      invalid = addition(email: "alice")
+
+      expect(described_class.call(membership: blank, subscriptions:)).to be_failure
+      expect(blank.errors.details).to eq(email: [{error: :blank}])
+      expect(blank.errors.full_messages).to eq(["Adresse électronique doit être rempli(e)"])
+      expect(described_class.call(membership: invalid, subscriptions:)).to be_failure
+      expect(invalid.errors.details).to eq(email: [{error: :invalid, value: "alice"}])
+      expect(invalid.errors.full_messages).to eq(["Adresse électronique n'est pas valide"])
+    end
+
+    # Un agent créé entre-temps sous la même adresse : l'enregistrement le rattache, ce n'est pas un refus.
+    it "leaves to the writing an address taken since the agent was looked up" do
+      membership = addition
+      create(:agent, email: "alice.martin@ville.fr")
+
+      expect(described_class.call(membership:, subscriptions:)).to be_success
+      expect(membership.agent.errors.details).to eq(email: [{error: :taken, value: "alice.martin@ville.fr"}])
+    end
+
+    it "accepts a known agent, whose address it does not judge" do
+      known = create(:agent, email: "alice.martin@ville.fr")
+      known.update_column(:email, "not an address")
+      membership = create(:organization_link).memberships.build(agent: known, data_stream_codes: ["CERTDC"])
+
+      expect(described_class.call(membership:, subscriptions:)).to be_success
+    end
+
+    it "stops at a member without habilitation" do
+      membership = addition(data_stream_codes: [])
+
+      result = described_class.call(membership:, subscriptions:)
+
+      expect(result).to be_failure
+      expect(membership.errors.details).to eq(data_stream_codes: [{error: :required_for_member}])
+    end
+  end
+end
