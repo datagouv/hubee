@@ -15,11 +15,16 @@ module Portail
       class Register
         include Interactor
 
+        # L'agent a été supprimé pendant l'ajout (avant son verrou, ou avant sa relecture après une collision
+        # d'adresse). `RecordNotFound` se rendrait en page introuvable après un envoi, alors que l'ajout est
+        # rejouable (l'agent sera créé). Une erreur serveur le dit.
+        AgentVanished = Class.new(StandardError)
+
         # Le portail invite toujours : la trace de l'agent créé le dit.
         def call
           ActiveRecord::Base.transaction do
-            agent_created = save_membership
-            Event.create!(eventable: agent, event_type: "agent.created", metadata: metadata.merge(send_invitation: true)) if agent_created
+            save_membership
+            Event.create!(eventable: agent, event_type: "agent.created", metadata: metadata.merge(send_invitation: true)) if agent.previously_new_record?
             Event.create!(eventable: membership, event_type: "membership.created", metadata:)
           end
         end
@@ -42,6 +47,8 @@ module Portail
         rescue ActiveRecord::RecordNotUnique
           membership.errors.add(:agent_id, :taken)
           context.fail!
+        rescue ActiveRecord::RecordNotFound
+          raise AgentVanished, "l'agent a été supprimé avant son rattachement"
         end
 
         # L'adresse suffit à désigner l'agent, même après sa suppression ; l'administrateur qui ajoute vient de

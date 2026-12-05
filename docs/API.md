@@ -196,7 +196,10 @@ des contrôles »).
 | 422 | organisation inconnue du référentiel V1 | motif sur `membership.siret` |
 | 422 | code de flux auquel l'organisation n'est pas abonnée, inconnu du référentiel des flux compris | un motif par code sur `membership.data_stream_codes`, qui le cite : « contient un code de flux auquel l'organisation n'est pas abonnée : « AEC » » |
 | 503 | référentiel V1 (hub-api) injoignable ou incohérent, pour l'organisation ou ses abonnements : réessayable, sans en-tête `Retry-After` | `{"error": "service_unavailable", "message": "…"}` |
-| 500 | agent existant dont l'adresse change, ou qui est supprimé, au même instant : rien n'est écrit, rejouable (l'agent est alors créé) | `{"error": "internal_server_error", "message": "…"}` |
+| 500 | agent existant supprimé au même instant, entre sa recherche et son rattachement : rien n'est écrit, rejouable (l'agent est alors créé). Une erreur serveur et non un 404, qui dirait que la route n'existe pas | `{"error": "internal_server_error", "message": "…"}` |
+
+Un agent existant dont l'adresse change au même instant n'est pas une erreur : le rattachement est enregistré
+sur l'agent, sous sa nouvelle adresse, que porte alors la réponse.
 
 Chaque écriture laisse sa trace (`agent.created` si l'agent est créé, `membership.created`) : le
 client appelant (nom et uid), la requête, l'adresse, l'organisation, le rôle et les habilitations ;

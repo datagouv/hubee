@@ -41,8 +41,10 @@ class Membership < ApplicationRecord
   # === Callbacks ===
   # Les validations tournent dans la transaction de l'enregistrement : le verrou fait attendre tout autre
   # rattachement du même agent jusqu'à sa fin, et `one_membership_per_siret` le voit alors. Appelé hors
-  # transaction (une validation seule), il est relâché aussitôt, sans effet.
-  before_validation :lock_agent, on: :create, if: -> { agent&.persisted? }
+  # transaction (une validation seule), il est relâché aussitôt, sans effet. Un agent né dans cette
+  # transaction n'est visible d'aucune autre : rien à attendre, et le verrou, qui le relit, lui ôterait
+  # `previously_new_record?`.
+  before_validation :lock_agent, on: :create, if: -> { agent&.persisted? && !agent.previously_new_record? }
 
   # === Méthodes d'instance ===
   # L'adresse désigne l'agent : connu, il est rattaché tel quel ; inconnu, il naît de l'adresse seule.
@@ -55,13 +57,12 @@ class Membership < ApplicationRecord
   # Un agent est unique par son adresse, même quand deux ajouts simultanés font naître la même : le
   # second rattache l'agent du premier, relu par l'adresse. L'index le révèle si le premier n'a pas
   # commité, la validation sinon ; le point de sauvegarde garde utilisable la transaction englobante.
-  # Lève comme `save!` sur toute autre invalidité. Rend vrai si l'agent est né de cet enregistrement : les
-  # traces de l'appelant le disent (le verrou de l'agent, relu, n'en garde pas la marque).
+  # Lève comme `save!` sur toute autre invalidité. L'agent né de cet enregistrement le dit par
+  # `previously_new_record?`, ce que les traces de l'appelant reprennent.
   def save_with_agent!
     transaction do
-      agent_created = agent&.new_record? ? save_new_agent : false
+      save_new_agent if agent&.new_record?
       save!
-      agent_created
     end
   end
 
@@ -92,12 +93,10 @@ class Membership < ApplicationRecord
 
   def save_new_agent
     transaction(requires_new: true) { agent.save! }
-    true
   rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid => e
     raise if e.is_a?(ActiveRecord::RecordInvalid) && !e.record.errors.of_kind?(:email, :taken)
 
     self.agent = Agent.find_by!(email: agent.email)
-    false
   end
 
   # ProConnect n'atteste que le SIRET : deux rattachements le partageant seraient

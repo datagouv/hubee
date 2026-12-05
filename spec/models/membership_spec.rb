@@ -39,13 +39,18 @@ RSpec.describe Membership, type: :model do
       expect(membership.save).to be(true)
     end
 
-    it "does not lock a new agent, nor the agent of a saved membership" do
+    # Un agent né dans la transaction n'est visible d'aucune autre : rien à attendre. Relu par le verrou,
+    # il perdrait `previously_new_record?`, par quoi l'appelant sait qu'il est né.
+    it "does not lock a new agent, saved with the membership or just before it, nor the agent of a saved membership" do
       newcomer = build(:agent)
+      just_saved = build(:membership, email: "nouvel.agent@ville.fr")
       saved = create(:membership, agent: agent, organization_link: link)
       expect(newcomer).not_to receive(:lock!)
+      expect(just_saved.agent).not_to receive(:lock!)
       expect(saved.agent).not_to receive(:lock!)
 
       expect(build(:membership, agent: newcomer).save).to be(true)
+      expect(just_saved.save_with_agent!).to be(true)
       expect(saved.update(job_title: "Juriste")).to be(true)
     end
 
@@ -274,22 +279,22 @@ RSpec.describe Membership, type: :model do
 
     def addition(email: "alice.martin@ville.fr") = link.memberships.build(email:, data_stream_codes: ["CERTDC"])
 
-    it "saves a new agent with the membership, telling it was created" do
+    it "saves a new agent with the membership, that tells it was born" do
       membership = addition
 
       expect(membership.save_with_agent!).to be(true)
 
       expect(membership).to have_attributes(persisted?: true, organization_link: link)
-      expect(membership.agent).to have_attributes(persisted?: true, email: "alice.martin@ville.fr")
+      expect(membership.agent).to have_attributes(persisted?: true, previously_new_record?: true, email: "alice.martin@ville.fr")
     end
 
     it "attaches a known agent, unchanged" do
       known = create(:agent, email: "alice.martin@ville.fr", first_name: "Alicia")
       membership = addition
 
-      expect(membership.save_with_agent!).to be(false)
+      expect(membership.save_with_agent!).to be(true)
 
-      expect(membership.agent).to have_attributes(id: known.id, first_name: "Alicia")
+      expect(membership.agent).to have_attributes(id: known.id, first_name: "Alicia", previously_new_record?: false)
     end
 
     # Le premier ajout n'a pas commité : l'index unique arrête l'INSERT, dans un point de sauvegarde qui garde
@@ -300,9 +305,9 @@ RSpec.describe Membership, type: :model do
       concurrent = Agent.create!(email: "alice.martin@ville.fr", first_name: "Alicia")
       expect(newcomer).to receive(:save!).once.and_wrap_original { |original| original.call(validate: false) }
 
-      expect(membership.save_with_agent!).to be(false)
+      expect(membership.save_with_agent!).to be(true)
 
-      expect(membership.agent).to have_attributes(id: concurrent.id, first_name: "Alicia")
+      expect(membership.agent).to have_attributes(id: concurrent.id, first_name: "Alicia", previously_new_record?: false)
       expect([Agent.count, Membership.count]).to eq([1, 1])
     end
 
@@ -311,9 +316,10 @@ RSpec.describe Membership, type: :model do
       membership = addition
       concurrent = create(:agent, email: "alice.martin@ville.fr")
 
-      expect(membership.save_with_agent!).to be(false)
+      expect(membership.save_with_agent!).to be(true)
 
       expect(membership.agent).to eq(concurrent)
+      expect(membership.agent).not_to be_previously_new_record
       expect([Agent.count, Membership.count]).to eq([1, 1])
     end
 

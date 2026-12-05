@@ -109,6 +109,18 @@ RSpec.describe Portail::Memberships::Create::Register do
       expect(written).to eq([0, 0, 0, 0])
     end
 
+    # Sa suppression au même instant : l'erreur « introuvable » du verrou se rendrait en page introuvable après
+    # un envoi. L'ajout est rejouable : une erreur serveur.
+    it "raises an agent vanished error when the known agent is deleted before his lock, writing nothing" do
+      known = create(:agent, email: "alice.martin@ville.fr")
+      membership = organization_link.memberships.build(agent: Agent.find(known.id), role: "member", data_stream_codes: ["CERTDC"])
+      Agent.where(id: known.id).delete_all
+
+      expect { register(membership) }.to raise_error(described_class::AgentVanished)
+
+      expect(written).to eq([0, 0, 0, 0])
+    end
+
     it "writes nothing when a trace cannot be written" do
       expect(Event).to receive(:create!).and_raise(ActiveRecord::RecordInvalid)
 
