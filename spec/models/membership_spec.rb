@@ -188,4 +188,41 @@ RSpec.describe Membership, type: :model do
       expect(create(:membership).data_stream_codes).to eq([])
     end
   end
+
+  describe "#data_stream_codes=" do
+    it "builds the accesses of the given codes, in order and once each" do
+      membership = build(:membership)
+
+      membership.data_stream_codes = ["CERTDC", "AEC", "", nil, "CERTDC", " AEC "]
+
+      expect(membership.data_stream_accesses.map(&:data_stream_code)).to eq(["CERTDC", "AEC"])
+      expect(membership.data_stream_accesses).to all(be_new_record)
+    end
+
+    it "saves the accesses with a new membership" do
+      membership = build(:membership, data_stream_codes: ["CERTDC", "AEC"])
+
+      expect { membership.save! }.to change(DataStreamAccess, :count).by(2)
+
+      expect(membership.reload.data_stream_codes).to contain_exactly("CERTDC", "AEC")
+    end
+
+    # Rails détacherait aussitôt les anciennes habilitations, ce que la clé non nulle refuse.
+    it "refuses to replace the accesses of a saved membership, leaving them untouched" do
+      membership = create(:membership, data_stream_codes: ["CERTDC"])
+
+      expect { membership.data_stream_codes = ["AEC"] }
+        .to raise_error(ArgumentError, "les habilitations d'un rattachement enregistré ne se remplacent pas ici")
+
+      expect(membership.reload.data_stream_codes).to eq(["CERTDC"])
+    end
+
+    it "does not save a new membership with an invalid code" do
+      membership = build(:membership, data_stream_codes: ["CERTDC", "pas un code"])
+
+      expect { membership.save }.not_to change { [Membership.count, DataStreamAccess.count] }
+
+      expect(membership.errors.details[:data_stream_accesses]).to eq([{error: :invalid}])
+    end
+  end
 end

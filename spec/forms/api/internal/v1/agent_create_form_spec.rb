@@ -53,6 +53,14 @@ RSpec.describe API::Internal::V1::AgentCreateForm do
       expect(errors_of(form(email: "alice.martin"))).to eq(email: [{error: :invalid, value: "alice.martin"}])
     end
 
+    # La borne d'Agent : passée ici, l'enregistrement lèverait au lieu de refuser.
+    it "refuses an address longer than 254 characters" do
+      domain = "@ville.fr"
+
+      expect(form(email: "#{"a" * (254 - domain.length)}#{domain}")).to be_valid
+      expect(errors_of(form(email: "#{"a" * (255 - domain.length)}#{domain}"))).to eq(email: [{error: :too_long, count: 254}])
+    end
+
     it "refuses a SIRET that is not 14 digits" do
       expect(errors_of(form({}, siret: "2175005600001"))).to eq(siret: [{error: :invalid, value: "2175005600001"}])
     end
@@ -253,24 +261,6 @@ RSpec.describe API::Internal::V1::AgentCreateForm do
 
       expect(invalid.valid_on?(:email, :insee_code)).to be(true)
       expect(invalid.valid_on?(:email, :siret)).to be(false)
-    end
-  end
-
-  describe "#registration" do
-    it "exposes its registration" do
-      registered = form(
-        {civility: "ms"},
-        {job_title: "Officier d'état civil", phone_number: "+33123456789", mobile_phone_number: "+33612345678"}
-      ).registration
-
-      expect(registered).to eq(
-        Hubee::AgentRegistration.new(
-          email: "alice.martin@ville.fr", first_name: "Alice", last_name: "Martin", civility: "ms",
-          siret: "21750056000016", insee_code: "75056", role: "member", data_stream_codes: ["CERTDC"],
-          job_title: "Officier d'état civil", phone_number: "+33123456789", mobile_phone_number: "+33612345678",
-          send_invitation: false, source_info: nil
-        )
-      )
     end
   end
 

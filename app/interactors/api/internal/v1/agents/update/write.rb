@@ -94,8 +94,7 @@ module API
             def create_membership(agent, creation)
               state = creation.final_state
               organization_link = find_or_create_organization_link(creation)
-              membership = Membership.create!(agent:, organization_link:, **state.except(:data_stream_codes))
-              state[:data_stream_codes].each { membership.data_stream_accesses.create!(data_stream_code: it) }
+              membership = Membership.create!(agent:, organization_link:, **state)
               # La trace de l'enregistrement : les codes dans l'ordre de la demande, ni fonction ni téléphone.
               trace_membership(agent, membership, "membership.created", role: state[:role], data_stream_codes: creation.data_stream_codes)
             end

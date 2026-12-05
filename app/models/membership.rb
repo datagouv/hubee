@@ -35,6 +35,19 @@ class Membership < ApplicationRecord
   # préchargée.
   def data_stream_codes = data_stream_accesses.map(&:data_stream_code)
 
+  # Remplace les habilitations, comme les `*_ids=` de Rails : sur un rattachement neuf, elles sont
+  # validées et écrites avec lui. Sur un rattachement enregistré, Rails détacherait aussitôt les
+  # anciennes, ce que la clé non nulle refuse : sa modification passe par son propre chemin.
+  # Normalisés avant le dédoublonnage : deux formes d'un même code passeraient sinon la validation
+  # d'unicité, qui ne compare qu'à la base, et heurteraient l'index.
+  def data_stream_codes=(codes)
+    raise ArgumentError, "les habilitations d'un rattachement enregistré ne se remplacent pas ici" if persisted?
+
+    self.data_stream_accesses = Array(codes).compact_blank
+      .map { DataStreamAccess.normalize_value_for(:data_stream_code, it) }.uniq
+      .map { DataStreamAccess.new(data_stream_code: it) }
+  end
+
   private
 
   # ProConnect n'atteste que le SIRET : deux rattachements le partageant seraient

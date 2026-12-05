@@ -34,7 +34,8 @@ module API
         normalizes :phone_number, :mobile_phone_number, with: ->(number) { Membership.normalize_value_for(:phone_number, number) }
         normalizes :data_stream_codes, with: ->(codes) { MembershipRulesValidator.normalize_data_stream_codes(codes) }
 
-        validates :email, presence: true, format: {with: URI::MailTo::EMAIL_REGEXP, allow_blank: true}
+        validates :email, presence: true, format: {with: URI::MailTo::EMAIL_REGEXP, allow_blank: true},
+          length: {maximum: Agent::EMAIL_MAX_LENGTH}
         validates :first_name, :last_name, :siret, :insee_code, presence: true
         validates :civility, inclusion: {in: Agent.civilities.keys}, allow_nil: true
         validate :send_invitation_boolean
@@ -75,14 +76,6 @@ module API
         def data_stream_codes_to_verify = data_stream_codes
 
         def data_stream_codes_given? = @data_stream_codes_given
-
-        # Ce que l'écriture partagée (Hubee::Shared::RegisterAgent) lit de la demande.
-        def registration
-          Hubee::AgentRegistration.new(
-            email:, first_name:, last_name:, civility:, siret:, insee_code:, role:, data_stream_codes:,
-            job_title:, phone_number:, mobile_phone_number:, send_invitation:, source_info:
-          )
-        end
 
         # Les motifs reprennent l'imbrication du payload, enveloppe `agent` en moins.
         def error_details

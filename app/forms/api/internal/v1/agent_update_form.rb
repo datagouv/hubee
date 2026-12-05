@@ -13,9 +13,6 @@ module API
         include ActiveModel::Validations
         include FieldValidity
 
-        # La borne d'une adresse (RFC 5321) : le format seul n'en pose aucune.
-        EMAIL_MAX_LENGTH = 254
-
         attr_reader :agent, :payload, :membership_list
 
         validates_with StringValidator, attributes: %i[email civility]
@@ -74,8 +71,8 @@ module API
           value = email
           if value.blank?
             errors.add(:email, :blank)
-          elsif value.length > EMAIL_MAX_LENGTH
-            errors.add(:email, :too_long, count: EMAIL_MAX_LENGTH)
+          elsif value.length > Agent::EMAIL_MAX_LENGTH
+            errors.add(:email, :too_long, count: Agent::EMAIL_MAX_LENGTH)
           elsif !value.match?(URI::MailTo::EMAIL_REGEXP)
             errors.add(:email, :invalid, value:)
           end

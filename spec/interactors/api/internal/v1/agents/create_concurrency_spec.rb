@@ -14,6 +14,28 @@ RSpec.describe API::Internal::V1::Agents::Create do
     [Event, DataStreamAccess, Membership, Agent, OrganizationLink].each(&:delete_all)
   end
 
+  # Le rattachement que construit l'organizer : agir au moment où il s'enregistre.
+  def on_membership_save(times: 1, &on_save)
+    expect(Membership).to receive(:new).exactly(times).times.and_wrap_original do |original, **attributes|
+      original.call(**attributes).tap { expect(it).to receive(:save!).and_wrap_original(&on_save) }
+    end
+  end
+
+  # Une insertion d'une autre connexion, qui abandonne si le verrou de l'agent ne se libère pas.
+  def insert_membership_elsewhere(agent, organization_link)
+    Thread.new do
+      ActiveRecord::Base.connection_pool.with_connection do |connection|
+        connection.transaction do
+          connection.execute("SET LOCAL lock_timeout = '1s'")
+          Membership.insert({agent_id: agent.id, organization_link_id: organization_link.id})
+        end
+        nil
+      rescue ActiveRecord::LockWaitTimeout => e
+        e.class
+      end
+    end
+  end
+
   describe ".call" do
     it "registers two first agents of an organisation at the same time under a single link" do
       # Les deux appels se retrouvent après avoir constaté l'organisation inconnue de la V2, puis
@@ -84,21 +106,11 @@ RSpec.describe API::Internal::V1::Agents::Create do
       stub_hub_api_v2_data_stream(code: "CERTDC")
       expect(Hubee::HubAPI::Organizations).to receive(:find).and_return(Hubee::Organization.new(name: "Mairie de Paris"))
       outside = nil
-      expect(Membership).to receive(:create!).and_wrap_original do |original, **attributes|
-        outside = Thread.new do
-          ActiveRecord::Base.connection_pool.with_connection do |connection|
-            connection.transaction do
-              connection.execute("SET LOCAL lock_timeout = '1s'")
-              Membership.insert({agent_id: agent.id, organization_link_id: organization_link.id})
-            end
-            nil
-          rescue ActiveRecord::LockWaitTimeout => e
-            e.class
-          end
-        end
+      on_membership_save do |original|
+        outside = insert_membership_elsewhere(agent, organization_link)
         # L'insertion ne peut obtenir le verrou tenu ici : l'attendre, c'est attendre son abandon.
         outside.join
-        original.call(**attributes)
+        original.call
       end
 
       result = described_class.call(form: build(:api_internal_v1_agent_create_form, email: "alice.martin@ville.fr"),
@@ -114,7 +126,9 @@ RSpec.describe API::Internal::V1::Agents::Create do
     it "still refuses as already attached through the unique index once the lock is gone" do
       agent = create(:agent, email: "alice.martin@ville.fr")
       create(:organization_link, siret: "21750056000016", insee_code: "75056")
-      expect(Agent).to receive(:lock).twice.and_return(Agent.all)
+      expect(Agent).to receive(:find_or_initialize_by).twice.and_wrap_original do |original, **attributes, &block|
+        original.call(**attributes, &block).tap { expect(it).to receive(:lock!).and_return(it) }
+      end
       barrier = Concurrent::CyclicBarrier.new(2)
       stub_hub_api_v2_data_stream(code: "CERTDC")
       expect(Hubee::HubAPI::Organizations).to receive(:find).twice do
@@ -122,8 +136,8 @@ RSpec.describe API::Internal::V1::Agents::Create do
         Hubee::Organization.new(name: "Mairie de Paris")
       end
       raised = Queue.new
-      expect(Membership).to receive(:create!).twice.and_wrap_original do |original, **attributes|
-        original.call(**attributes)
+      on_membership_save(times: 2) do |original|
+        original.call
       rescue => e
         raised << e.class
         raise
@@ -147,6 +161,43 @@ RSpec.describe API::Internal::V1::Agents::Create do
       expect(Array.new(raised.size) { raised.pop }).to eq([ActiveRecord::RecordNotUnique])
       expect(Membership.where(agent:).count).to eq(1)
       expect(Event.pluck(:event_type)).to eq(["membership.created"])
+    end
+
+    # Deux ajouts simultanés du même nouvel agent, dans deux organisations : le second se heurte à
+    # l'index unique de l'adresse, relit l'agent du premier et le rattache. L'INSERT refusé ne doit pas
+    # rendre inutilisable la transaction du second.
+    it "registers the same new agent twice at the same time in two organisations, under a single agent" do
+      barrier = Concurrent::CyclicBarrier.new(2)
+      stub_hub_api_v2_data_stream(code: "CERTDC")
+      expect(Hubee::HubAPI::Organizations).to receive(:find).twice do
+        raise "barrier timed out" unless barrier.wait(5)
+        Hubee::Organization.new(name: "Mairie de Paris")
+      end
+      expect(Event).to receive(:create!).exactly(3).times.and_wrap_original do |original, **attributes|
+        sleep 0.2
+        original.call(**attributes)
+      end
+      failed_queries = Queue.new
+      on_failed_query = ->(*, payload) { failed_queries << payload[:exception_object].class if payload[:exception_object] }
+
+      results = ActiveSupport::Notifications.subscribed(on_failed_query, "sql.active_record") do
+        %w[21750056000016 13002526500013].map { |siret|
+          Thread.new do
+            ActiveRecord::Base.connection_pool.with_connection do
+              form = build(:api_internal_v1_agent_create_form, email: "alice.martin@ville.fr", siret:)
+              described_class.call(form:, api_client:, request_id: siret)
+            end
+          end
+        }.map(&:value)
+      end
+
+      expect(results).to all(be_success)
+      expect(results.map(&:agent_created)).to contain_exactly(true, false)
+      expect(Array.new(failed_queries.size) { failed_queries.pop }).to eq([ActiveRecord::RecordNotUnique])
+      agent = Agent.sole
+      expect(agent.email).to eq("alice.martin@ville.fr")
+      expect(agent.organization_links.pluck(:siret)).to contain_exactly("21750056000016", "13002526500013")
+      expect(Event.pluck(:event_type)).to contain_exactly("agent.created", "membership.created", "membership.created")
     end
 
     # Un seul rattachement par SIRET, même pour deux appels qui partent ensemble sous deux codes
