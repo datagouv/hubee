@@ -15,9 +15,12 @@ module Portail
       # AdoptIdToken écrit avant l'identité vérifiée, à dessein : dès que ProConnect a authentifié le
       # rattachement de la session, la session ProConnect ouverte est la sienne, et « Se déconnecter »
       # doit pouvoir la fermer même si la réauthentification est refusée ensuite.
+      #
+      # Le niveau de l'action (`level`) décide de ce qui est exigé : l'identité vérifiée au niveau très
+      # sensible, le second facteur à tous. Le niveau accepté seul ne suffirait pas : il admet eidas1.
       organize Shared::ExchangeCode, Shared::VerifyIdToken, Shared::CheckAuthenticationLevel,
         Shared::FindAgent, Shared::FindMembership, Complete::CheckSameMembership, Complete::CheckLoggedOut,
-        Complete::AdoptIdToken, Complete::CheckVerifiedIdentity, Complete::RecordProof
+        Complete::AdoptIdToken, Complete::CheckVerifiedIdentity, Shared::CheckSecondFactor, Complete::RecordProof
     end
   end
 end

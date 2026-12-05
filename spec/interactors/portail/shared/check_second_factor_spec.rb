@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-RSpec.describe Portail::Sessions::Create::CheckSecondFactor do
+RSpec.describe Portail::Shared::CheckSecondFactor do
   it "lets the session through when the level attests a second factor" do
     expect(described_class.call(claims: {acr: "eidas0-mfa", amr: ["pwd"]})).to be_success
   end

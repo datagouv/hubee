@@ -10,6 +10,9 @@ RSpec.describe Portail::BaseController, type: :controller do
 
     requires_reauthentication :export, only: :index,
       subject: -> { params[:id] }, return_to: -> { "/exports/#{params[:id]}" }
+    # L'ouverture d'un formulaire : la preuve doit encore laisser le temps de le remplir.
+    requires_reauthentication :export, only: :update, margin: 5.minutes,
+      subject: -> { params[:id] }, return_to: -> { "/exports/#{params[:id]}" }
     requires_reauthentication :credentials, only: :create,
       subject: -> { params[:id] }, return_to: -> { "/abonnements/#{params[:id]}" }
     requires_reauthentication :unclassed, only: :destroy,
@@ -19,6 +22,8 @@ RSpec.describe Portail::BaseController, type: :controller do
 
     def create = head(:ok)
 
+    def update = head(:ok)
+
     def destroy = head(:ok)
 
     # Ce qu'une page lirait pour proposer l'action.
@@ -26,12 +31,18 @@ RSpec.describe Portail::BaseController, type: :controller do
       status = reauthentication_status(:credentials, params[:id])
       render(plain: "#{status.unlocked?} #{status.unlocked_until}")
     end
+
+    # Ce que lirait la page d'un formulaire, avec la même marge que son ouverture.
+    def new
+      status = reauthentication_status(:export, params[:id], margin: 5.minutes)
+      render(plain: "#{status.unlocked?} #{status.unlocked_until}")
+    end
   end
 
   let(:provider_session) { create(:provider_session) }
   let(:logout_url) { "https://proconnect.test/api/v2/session/end?id_token_hint=x" }
 
-  # Aucune action réelle n'est encore « sensible » : celle-ci n'est classée que le temps des exemples.
+  # Une action fictive, classée le temps des exemples : le garde s'éprouve sans dépendre d'une page.
   before do
     stub_const("Portail::Access::Reauthentication::ACTIONS", {export: :sensitive, credentials: :very_sensitive})
     freeze_time
@@ -67,6 +78,25 @@ RSpec.describe Portail::BaseController, type: :controller do
     get :index, params: {id: "7"}
 
     expect(response).to redirect_to(logout_url)
+  end
+
+  it "departs for a reauthentication when the proof expires within the margin" do
+    prove("credentials:42")
+    provider_session.update_column(:reauthenticated_at, 26.minutes.ago)
+    expect_logout
+
+    patch :update, params: {id: "7"}
+
+    expect(response).to redirect_to(logout_url)
+  end
+
+  it "lets the action through with a proof outside the margin" do
+    prove("credentials:42")
+    provider_session.update_column(:reauthenticated_at, 25.minutes.ago)
+
+    patch :update, params: {id: "7"}
+
+    expect(response).to have_http_status(:ok)
   end
 
   it "lets a very sensitive action through once, then departs for a reauthentication" do
@@ -128,5 +158,18 @@ RSpec.describe Portail::BaseController, type: :controller do
     get :show, params: {id: "41"}
     expect(response.body).to eq("false ")
     expect(provider_session.reload.reauthentication_consumed_at).to be_nil
+  end
+
+  # La page ne propose le formulaire que s'il reste le temps de le remplir ; l'échéance est la vraie.
+  it "tells a page that a sensitive action is locked when its proof expires within the margin" do
+    prove("credentials:42")
+    provider_session.update_column(:reauthenticated_at, 25.minutes.ago)
+
+    get :new, params: {id: "7"}
+    expect(response.body).to eq("true #{5.minutes.from_now}")
+
+    provider_session.update_column(:reauthenticated_at, 26.minutes.ago)
+    get :new, params: {id: "7"}
+    expect(response.body).to eq("false ")
   end
 end

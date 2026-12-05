@@ -21,8 +21,20 @@ RSpec.describe Portail::Access::Reauthentication do
     expect(described_class.level(:credentials)).to eq(:very_sensitive)
   end
 
+  it "classes the addition of an agent as sensitive" do
+    expect(described_class.level(:agent_addition)).to eq(:sensitive)
+  end
+
   it "rejects an action that is not classed" do
     expect { described_class.level(:export) }.to raise_error(ArgumentError, /export/)
+  end
+
+  # Ce que la reconnexion demande à ProConnect, selon le niveau de l'action.
+  describe ".essential_acr" do
+    it "demands a second factor for a sensitive action, a verified identity for a very sensitive one" do
+      expect(described_class.essential_acr(:agent_addition)).to eq(%w[eidas0-mfa eidas1-mfa eidas2 eidas3])
+      expect(described_class.essential_acr(:credentials)).to eq(%w[eidas1-mfa eidas2 eidas3])
+    end
   end
 
   # Ce qu'une page peut dire d'une action sensible, sans rien ouvrir : un état nommé, jamais un nil
@@ -54,6 +66,19 @@ RSpec.describe Portail::Access::Reauthentication do
 
       expect(status.unlocked?).to be(false)
     end
+
+    # Débloquée selon la marge ; l'échéance montrée reste celle de la preuve, jamais avancée de la marge.
+    it "unlocks with the real deadline of the proof, and locks within the margin" do
+      prove
+      travel 20.minutes
+
+      expect(described_class.status(provider_session, action: :agent_addition, subject_id: "x", margin: 5.minutes))
+        .to have_attributes(unlocked?: true, unlocked_until: 10.minutes.from_now)
+
+      travel 6.minutes
+      expect(described_class.status(provider_session, action: :agent_addition, subject_id: "x", margin: 5.minutes))
+        .to have_attributes(unlocked?: false, unlocked_until: nil)
+    end
   end
 
   it "is not satisfied without any reauthentication" do
@@ -78,6 +103,39 @@ RSpec.describe Portail::Access::Reauthentication do
 
     travel 2.minutes
     expect(described_class.satisfied?(provider_session, level: :sensitive, purpose: "other:1")).to be(false)
+  end
+
+  # La marge : la preuve doit valoir encore au moins ce temps-là.
+  it "refuses a sensitive proof that expires within the margin" do
+    prove
+    travel 25.minutes
+
+    expect(described_class.satisfied?(provider_session, level: :sensitive, purpose: "other:1", margin: 5.minutes))
+      .to be(true)
+
+    travel 1.second
+    expect(described_class.satisfied?(provider_session, level: :sensitive, purpose: "other:1", margin: 5.minutes))
+      .to be(false)
+    expect(described_class.satisfied?(provider_session, level: :sensitive, purpose: "other:1")).to be(true)
+  end
+
+  # Une identité vérifiée vaut a fortiori second facteur : la preuve faite pour les identifiants
+  # débloque l'ajout d'un agent pendant 30 minutes, même consommée.
+  it "unlocks a sensitive action with a proof made for credentials" do
+    prove(purpose: described_class.purpose(:credentials, "42"))
+    described_class.consume!(provider_session, purpose: described_class.purpose(:credentials, "42"))
+
+    expect(described_class.satisfied?(provider_session, level: :sensitive,
+      purpose: described_class.purpose(:agent_addition, "x"))).to be(true)
+  end
+
+  # La preuve très sensible est consommée par l'action même : la marge n'y a pas d'objet.
+  it "ignores the margin at the very sensitive level" do
+    prove
+    travel 4.minutes
+
+    expect(described_class.satisfied?(provider_session, level: :very_sensitive, purpose:, margin: 5.minutes))
+      .to be(true)
   end
 
   it "satisfies the very sensitive level only for its purpose, within 5 minutes, once" do

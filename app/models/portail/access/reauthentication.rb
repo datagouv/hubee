@@ -13,7 +13,14 @@ module Portail
 
       # Les actions sensibles du portail, chacune classée une seule fois : le garde qui la protège et
       # la page qui la propose en tirent son niveau, sans le réécrire.
-      ACTIONS = {credentials: :very_sensitive}.freeze
+      ACTIONS = {credentials: :very_sensitive, agent_addition: :sensitive}.freeze
+
+      # Ce que la reconnexion demande à ProConnect. Sensible : le second facteur, comme à la connexion.
+      # Très sensible : l'identité vérifiée.
+      ESSENTIAL_ACR = {
+        sensitive: AuthenticationLevels::SECOND_FACTOR,
+        very_sensitive: AuthenticationLevels::VERIFIED_IDENTITY
+      }.freeze
 
       # Ce qu'une page peut dire d'une action sensible sur un objet : débloquée ou non, et jusqu'à
       # quand. Un état nommé, pour que la vue n'ait pas à lire un nil comme un signal.
@@ -26,10 +33,13 @@ module Portail
 
         def purpose(action, subject_id) = "#{action}:#{subject_id}"
 
+        def essential_acr(action) = ESSENTIAL_ACR.fetch(level(action))
+
         # Pour l'affichage seulement : il n'ouvre rien, le garde reste seul à décider et à consommer.
-        def status(provider_session, action:, subject_id:)
+        # Débloquée selon la marge, mais l'échéance dite est celle de la preuve.
+        def status(provider_session, action:, subject_id:, margin: 0.seconds)
           level = level(action)
-          unlocked = satisfied?(provider_session, level:, purpose: purpose(action, subject_id))
+          unlocked = satisfied?(provider_session, level:, purpose: purpose(action, subject_id), margin:)
           Status.new(unlocked_until: (provider_session.reauthenticated_at + WINDOWS.fetch(level) if unlocked))
         end
 
@@ -41,11 +51,16 @@ module Portail
         end
 
         # Sans effet de bord : le garde d'une action sensible, et l'affichage. Le garde d'une action très
-        # sensible passe par `consume!`.
-        def satisfied?(provider_session, level:, purpose:)
+        # sensible passe par `consume!`. `margin` : la preuve doit valoir encore au moins ce temps-là, pour
+        # laisser à l'agent celui de remplir un formulaire. Sans objet au niveau très sensible, dont la
+        # preuve est consommée par l'action même.
+        def satisfied?(provider_session, level:, purpose:, margin: 0.seconds)
           reauthenticated_at = provider_session&.reauthenticated_at
-          return false if reauthenticated_at.nil? || reauthenticated_at <= WINDOWS.fetch(level).ago
-          return true if level == :sensitive
+          return false if reauthenticated_at.nil?
+
+          deadline = reauthenticated_at + WINDOWS.fetch(level)
+          return false if deadline <= Time.current
+          return deadline >= margin.from_now if level == :sensitive
 
           provider_session.reauthenticated_for == purpose && provider_session.reauthentication_consumed_at.nil?
         end

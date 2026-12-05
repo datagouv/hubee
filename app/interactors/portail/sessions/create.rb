@@ -9,7 +9,7 @@ module Portail
       # acquis, c'est-à-dire tant que FindMembership n'a pas conclu. Les étapes partagées
       # le sont avec la réauthentification, qui juge le même retour ProConnect.
       organize Shared::ExchangeCode, Shared::VerifyIdToken, Shared::CheckAuthenticationLevel,
-        Shared::FindAgent, Shared::FindMembership, CheckSecondFactor,
+        Shared::FindAgent, Shared::FindMembership, Shared::CheckSecondFactor,
         SyncAgentIdentity, OpenSession
     end
   end
