@@ -18,6 +18,9 @@ module Portail
     # ni portail ni API.
     def portal_access? = access_mode == PORTAL_ACCESS
 
+    # Un abonnement tout juste créé : son canal, portail ou API, se choisit à l'activation.
+    def channel_undecided? = access_mode.nil?
+
     # Le seul canal où un éditeur peut se connecter à la place de l'organisation.
     def api_access? = access_mode == API_ACCESS
 

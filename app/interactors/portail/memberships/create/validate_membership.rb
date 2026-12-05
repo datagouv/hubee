@@ -34,7 +34,7 @@ module Portail
         end
 
         # Quoi que le navigateur ait posté, ou qu'un abonnement ait disparu depuis l'affichage : les cases ne
-        # proposent que les flux abonnés par le portail.
+        # proposent que les flux abonnés hors API.
         def unsubscribed_codes = membership.data_stream_codes - context.subscriptions.grantable_data_stream_codes
       end
     end

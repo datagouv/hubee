@@ -12,7 +12,7 @@
     choix du membre reste affiché, désactivé, pour dire pourquoi il manque ; le serveur le refuse de toute
     façon. %>
 <% member_available = grantable_subscriptions.any? %>
-<% selected_role = member_available ? membership.role : "local_administrator" %>
+<% selected_role = member_available ? membership.role : Membership.roles[:local_administrator] %>
 <%= form_with model: membership, url: agents_path, scope: :membership, method: :post,
       data: {turbo: false} do |f| %>
   <%= render "input_group", f:, attribute: :email, errors: email_errors, input_type: "email", hint: t(".email_hint"),
@@ -35,7 +35,7 @@
     <% Membership.roles.each_key do |role| %>
       <div class="fr-fieldset__element">
         <div class="fr-radio-group">
-          <% unavailable = role == "member" && !member_available %>
+          <% unavailable = role == Membership.roles[:member] && !member_available %>
           <%= f.radio_button :role, role, checked: selected_role == role, disabled: unavailable %>
           <%= f.label :role, value: role, class: "fr-label" do %>
             <%= t("portail.memberships.roles.#{role}") %>
@@ -59,7 +59,7 @@
             <% if codes_errors.any? %>role="group" aria-labelledby="membership-data-stream-codes-legend membership-data-stream-codes-messages"<% else %>aria-labelledby="membership-data-stream-codes-legend"<% end %>>
     <legend class="fr-fieldset__legend--regular fr-fieldset__legend" id="membership-data-stream-codes-legend">
       <%= Membership.human_attribute_name(:data_stream_codes) %>
-      <span class="fr-hint-text"><%= t(".portal_data_streams_hint") %> <%= t(".data_streams_hint") %></span>
+      <span class="fr-hint-text"><%= t(".api_data_streams_hint") %> <%= t(".data_streams_hint") %></span>
     </legend>
     <% unless member_available %>
       <div class="fr-fieldset__element">
@@ -73,7 +73,11 @@
                 membership.data_stream_codes.include?(subscription.data_stream_code), id: "membership-data-stream-codes-#{index}" %>
           <%= label_tag "membership-data-stream-codes-#{index}", class: "fr-label" do %>
             <%= subscription.data_stream_display_name %>
-            <% unless subscription.read_package %><span class="fr-hint-text"><%= t(".data_stream_not_in_force") %></span><% end %>
+            <% if subscription.channel_undecided? %>
+              <span class="fr-hint-text"><%= t(".data_stream_channel_undecided") %></span>
+            <% elsif !subscription.read_package %>
+              <span class="fr-hint-text"><%= t(".data_stream_not_in_force") %></span>
+            <% end %>
           <% end %>
         </div>
       </div>
