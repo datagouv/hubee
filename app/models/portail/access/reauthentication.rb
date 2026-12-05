@@ -9,7 +9,7 @@ module Portail
     # modèle AR de `::` ne porte pas de logique d'un seul module.
     module Reauthentication
       # Très sensible : faite juste avant, pour cette action sur cet objet, et une seule fois.
-      WINDOWS = {sensitive: 30.minutes, very_sensitive: 5.minutes}.freeze
+      WINDOWS = {sensitive: 15.minutes, very_sensitive: 5.minutes}.freeze
 
       # Les actions sensibles du portail, chacune classée une seule fois : le garde qui la protège et
       # la page qui la propose en tirent son niveau, sans le réécrire.
@@ -66,9 +66,9 @@ module Portail
           reauthenticated_at = provider_session&.reauthenticated_at
           return false if reauthenticated_at.nil?
 
-          deadline = reauthenticated_at + WINDOWS.fetch(level)
-          return false if deadline <= Time.current
-          return deadline >= margin.from_now if level == :sensitive
+          # Assez fraîche, à tout niveau ; seul le très sensible demande en plus sa propre preuve, inemployée.
+          return false if reauthenticated_at + WINDOWS.fetch(level) < margin.from_now
+          return true if level == :sensitive
 
           provider_session.reauthenticated_for == purpose && provider_session.reauthentication_consumed_at.nil?
         end

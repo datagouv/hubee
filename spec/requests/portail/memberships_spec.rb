@@ -267,9 +267,9 @@ RSpec.describe "Portail::Memberships", type: :request do
       end
 
       it "shows the form with the subscribed data streams and the deadline of the proof" do
-        sign_in_with_proof(age: 10.minutes)
+        sign_in_with_proof(age: 5.minutes)
         stub_organisation_subscriptions
-        deadline = I18n.l(ProviderSession.granted.sole.reauthenticated_at + 30.minutes, format: :hour)
+        deadline = I18n.l(ProviderSession.granted.sole.reauthenticated_at + 15.minutes, format: :hour)
 
         get "/agents/nouveau"
 
@@ -341,7 +341,7 @@ RSpec.describe "Portail::Memberships", type: :request do
       # La preuve ne laisserait pas le temps de remplir le formulaire : l'amont n'est pas lu, rien ne
       # s'ouvre.
       it "offers the ProConnect button without reading the subscriptions when the proof expires within 5 minutes" do
-        sign_in_with_proof(age: 26.minutes)
+        sign_in_with_proof(age: 11.minutes)
         expect(Portail::HubAPI::Subscriptions).not_to receive(:list)
 
         get "/agents/nouveau"
@@ -422,8 +422,8 @@ RSpec.describe "Portail::Memberships", type: :request do
           .to have_attributes(role: "local_administrator", data_stream_codes: [])
       end
 
-      it "adds the agent when the proof is 29 minutes old" do
-        sign_in_with_proof(age: 29.minutes)
+      it "adds the agent when the proof is 14 minutes old" do
+        sign_in_with_proof(age: 14.minutes)
         stub_organisation_subscriptions
 
         expect { add }.to change(Membership, :count).by(1)
@@ -432,7 +432,7 @@ RSpec.describe "Portail::Memberships", type: :request do
       end
 
       it "departs for a reauthentication on submit when the proof has expired, back to the form" do
-        sign_in_with_proof(age: 31.minutes)
+        sign_in_with_proof(age: 16.minutes)
         expect(Portail::HubAPI::Subscriptions).not_to receive(:list)
         expect_reauthentication_logout
 
