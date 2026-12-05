@@ -15,6 +15,25 @@ RSpec.describe Agent, type: :model do
     # ignoring_case_sensitivity : le matcher éprouve la casse en la permutant, or
     # `normalizes` la rabat en minuscules — la permutation entre donc en collision.
     it { is_expected.to validate_uniqueness_of(:email).ignoring_case_sensitivity }
+
+    it "rejects an address without @" do
+      agent = build(:agent, email: "alice.martin.ville.fr")
+
+      expect(agent).not_to be_valid
+      expect(agent.errors.details[:email]).to eq([{error: :invalid, value: "alice.martin.ville.fr"}])
+    end
+
+    # La borne d'une adresse (RFC 5321) : le format seul n'en pose aucune.
+    it "rejects an address longer than 254 characters" do
+      domain = "@ville.fr"
+
+      longest = build(:agent, email: "#{"a" * (254 - domain.length)}#{domain}")
+      too_long = build(:agent, email: "#{"a" * (255 - domain.length)}#{domain}")
+
+      expect(longest).to be_valid
+      expect(too_long).not_to be_valid
+      expect(too_long.errors.details[:email]).to eq([{error: :too_long, count: 254}])
+    end
   end
 
   describe "civility" do
