@@ -9,7 +9,7 @@ module API
 
           # Les vérifications accumulent leurs motifs sans s'interrompre. Seule RegisterAgent
           # écrit, après les appels réseau : la transaction ne reste jamais ouverte pendant l'un d'eux.
-          organize ValidatePayload, CheckMemberships, Shared::CheckOrganizations, Shared::CheckDataStreams, EnsureNoRefusal,
+          organize ValidatePayload, CheckMemberships, Shared::CheckOrganizations, Shared::CheckSubscriptions, EnsureNoRefusal,
             ResolveOrigin, BuildMembership, Hubee::Shared::RegisterAgent, EnqueueInvitation
         end
       end

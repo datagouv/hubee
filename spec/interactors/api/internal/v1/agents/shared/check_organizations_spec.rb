@@ -5,7 +5,7 @@ require "rails_helper"
 RSpec.describe API::Internal::V1::Agents::Shared::CheckOrganizations do
   describe ".call" do
     # Le form d'une modification, réduit au contrat de l'étape : plusieurs rattachements à vérifier.
-    def multi_entry_form(entries) = Struct.new(:organization_entries).new(entries)
+    def multi_membership_form(entries) = Struct.new(:new_memberships).new(entries)
 
     def validated_form(**attributes)
       build(:api_internal_v1_agent_create_form, **attributes).tap(&:validate)
@@ -54,13 +54,13 @@ RSpec.describe API::Internal::V1::Agents::Shared::CheckOrganizations do
       end
     end
 
-    it "checks every entry, refusing only the unknown one" do
+    it "checks every new membership, refusing only the unknown organisation" do
       stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
       stub_hub_api_organization_not_found(siret: "21130055300016")
       known = validated_form
       unknown = validated_form(siret: "21130055300016", insee_code: "13055")
 
-      result = described_class.call(form: multi_entry_form([known, unknown]))
+      result = described_class.call(form: multi_membership_form([known, unknown]))
 
       expect(result).to be_success
       expect(result.refusals).to eq([[:unknown_organization, {on: unknown}]])
@@ -74,7 +74,7 @@ RSpec.describe API::Internal::V1::Agents::Shared::CheckOrganizations do
       first = validated_form
       second = validated_form(siret: "21130055300016", insee_code: "13055")
 
-      result = described_class.call(form: multi_entry_form([first, second]))
+      result = described_class.call(form: multi_membership_form([first, second]))
 
       expect(result).to be_success
       expect(result.unavailable).to be(true)

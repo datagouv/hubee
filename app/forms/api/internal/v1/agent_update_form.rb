@@ -18,7 +18,7 @@ module API
         validates_with StringValidator, attributes: %i[email civility]
         validate :email_well_formed, :civility_admitted, :memberships_judged
 
-        delegate :creations, :updates, :removals, :organization_entries, :data_stream_entries, to: :membership_list
+        delegate :creations, :updates, :removals, :new_memberships, :requested_memberships, to: :membership_list
 
         def initialize(agent:, memberships:, payload:)
           @agent = agent

@@ -39,7 +39,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
     context "with a new agent" do
       it "registers a member habilitated on a data stream and answers the registered state" do
         stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
+        stub_subscribed_data_streams("CERTDC")
 
         register(payload(
           {civility: "ms"},
@@ -72,7 +72,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
 
       it "traces who granted what, without name nor phone" do
         stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
+        stub_subscribed_data_streams("CERTDC")
 
         register(payload({}, phone_number: "+33123456789"))
 
@@ -94,7 +94,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
       [true, false].each do |asked|
         it "traces on the agent that the invitation was #{asked ? "asked for" : "declined"}" do
           stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-          stub_hub_api_v2_data_stream(code: "CERTDC")
+          stub_subscribed_data_streams("CERTDC")
 
           register(payload({send_invitation: asked}))
 
@@ -107,7 +107,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
       [true, false].each do |asked|
         it "answers the usual body when the invitation is #{asked ? "asked for" : "declined"}" do
           stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-          stub_hub_api_v2_data_stream(code: "CERTDC")
+          stub_subscribed_data_streams("CERTDC")
 
           register(payload({send_invitation: asked}))
 
@@ -156,7 +156,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
 
       it "traces the source of the call, given beside the agent, on the agent and on his membership" do
         stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
+        stub_subscribed_data_streams("CERTDC")
         source_info = {"import" => true, "job_id" => 123, "report_id" => 45}
 
         register(payload.merge(source_info:))
@@ -168,7 +168,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
 
       it "does not read the source from the query string" do
         stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
+        stub_subscribed_data_streams("CERTDC")
 
         post "/api/internal/v1/agents?source_info=oui", params: payload, headers: bearer(internal_client), as: :json
 
@@ -179,7 +179,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
 
       it "does not read the source inside the agent, nor refuse it" do
         stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
+        stub_subscribed_data_streams("CERTDC")
 
         register(payload({source_info: "oui"}))
 
@@ -199,7 +199,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
 
       it "registers a local administrator habilitated on a data stream, bounded to it" do
         stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
+        stub_subscribed_data_streams("CERTDC")
 
         register(payload({}, role: "local_administrator", data_stream_codes: ["CERTDC"]))
 
@@ -233,7 +233,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
 
       it "logs the request without the agent's identity nor phones" do
         stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
+        stub_subscribed_data_streams("CERTDC")
 
         events = capture_semantic_logger_events do
           register(payload({civility: "ms"}, job_title: "Officier d'état civil", phone_number: "+33123456789", mobile_phone_number: "+33612345678"))
@@ -261,8 +261,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
       # Un code est un identifiant opaque, que la V2 ne change jamais de casse.
       it "counts a repeated data stream code once and keeps codes that only differ by case" do
         stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
-        stub_hub_api_v2_data_stream(code: "certdc")
+        stub_subscribed_data_streams("CERTDC", "certdc")
 
         register(payload({}, data_stream_codes: ["CERTDC", "CERTDC", "certdc"]))
 
@@ -278,7 +277,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
         agent = create(:agent, email: "alice.martin@ville.fr", first_name: "Alicia", last_name: "Martin-Durand")
         create(:membership, agent:, organization_link: create(:organization_link, siret: "13002526500013"))
         stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
+        stub_subscribed_data_streams("CERTDC")
 
         register(payload(email: "Alice.Martin@Ville.fr"))
 
@@ -296,7 +295,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
 
       it "refuses an identical replay on the address, writes nothing and answers no state" do
         attach(email: "alice.martin@ville.fr")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
+        stub_subscribed_data_streams("CERTDC")
 
         expect { register(payload) }.not_to change { written }
 
@@ -306,7 +305,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
 
       it "refuses a replay with another role and other habilitations, and changes nothing" do
         membership = attach(email: "alice.martin@ville.fr")
-        stub_hub_api_v2_data_stream(code: "AEC")
+        stub_subscribed_data_streams("AEC")
 
         expect { register(payload({}, role: "local_administrator", data_stream_codes: ["AEC"])) }.not_to change { written }
 
@@ -317,7 +316,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
 
       it "recognizes the agent whatever the case of the address" do
         attach(email: "alice.martin@ville.fr")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
+        stub_subscribed_data_streams("CERTDC")
 
         expect { register(payload(email: "ALICE.Martin@ville.fr")) }.not_to change { written }
 
@@ -331,7 +330,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
       it "refuses on the insee code, distinctly, and writes nothing" do
         attach(email: "alice.martin@ville.fr", insee_code: "75101")
         stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
+        stub_subscribed_data_streams("CERTDC")
 
         expect { register(payload) }.not_to change { written }
 
@@ -346,7 +345,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
       # La base donne « member » par défaut, jamais un appel.
       it "refuses a missing role and creates no member" do
         stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
+        stub_subscribed_data_streams("CERTDC")
 
         expect { register(payload({}, role: nil)) }.not_to change { written }
 
@@ -356,7 +355,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
 
       it "refuses a role other than the two of the V2" do
         stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
+        stub_subscribed_data_streams("CERTDC")
 
         expect { register(payload({}, role: "admin")) }.not_to change { written }
 
@@ -376,7 +375,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
 
       it "refuses an incomplete identity and a malformed phone, each on its field" do
         stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
+        stub_subscribed_data_streams("CERTDC")
 
         expect { register(payload({first_name: ""}, mobile_phone_number: "06 12")) }.not_to change { written }
 
@@ -457,7 +456,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
       {"a string" => "true", "the string false" => "false", "a number" => 1, "zero" => 0, "null" => nil, "an empty string" => "", "a list" => [true], "an object" => {"a" => true}}.each do |label, value|
         it "refuses an invitation that is #{label}, and writes nothing" do
           stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-          stub_hub_api_v2_data_stream(code: "CERTDC")
+          stub_subscribed_data_streams("CERTDC")
 
           expect { register(payload({send_invitation: value})) }.not_to change { written }
 
@@ -470,7 +469,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
       {"null" => nil, "a string" => "import", "an unknown key" => {batch: 1}, "an import that is a string" => {import: "true"}, "a job id that is a string" => {job_id: "123"}}.each do |label, value|
         it "refuses a source that is #{label}, and writes nothing" do
           stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-          stub_hub_api_v2_data_stream(code: "CERTDC")
+          stub_subscribed_data_streams("CERTDC")
 
           expect { register(payload.merge(source_info: value)) }.not_to change { written }
 
@@ -481,7 +480,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
         end
       end
 
-      # La borne protège hub-api d'un appel abusif, même interne.
+      # La borne arrête un appel abusif, même interne.
       it "refuses more than 100 distinct data stream codes" do
         stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
 
@@ -503,7 +502,6 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
     context "with an organisation unknown to the referential" do
       it "refuses on the SIRET and leaves the organisation unknown to the V2" do
         stub_hub_api_organization_not_found(siret: "21750056000016")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
 
         expect { register(payload) }.not_to change { written }
 
@@ -516,7 +514,6 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
       it "refuses an organisation the V2 still knows once the referential no longer has it" do
         attach(email: "premier.agent@ville.fr")
         stub_hub_api_organization_not_found(siret: "21750056000016")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
 
         expect { register(payload) }.not_to change { written }
 
@@ -530,7 +527,6 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
     context "with the referential unavailable" do
       it "answers a retryable refusal without Retry-After and writes nothing" do
         stub_hub_api_organization_error(siret: "21750056000016")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
 
         expect { register(payload) }.not_to change { written }
 
@@ -541,7 +537,6 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
 
       it "still answers the reasons already established instead" do
         stub_hub_api_organization_error(siret: "21750056000016")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
 
         expect { register(payload({}, phone_number: "abc")) }.not_to change { written }
 
@@ -549,23 +544,24 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
         expect(json).to eq("membership" => {"phone_number" => ["n'est pas valide"]})
       end
 
-      it "still checks the data stream codes, and answers the unknown ones instead" do
+      # Une organisation que le référentiel n'a pas pu confirmer n'est jugée sur aucun abonnement.
+      it "does not read the subscriptions of an organisation it could not verify" do
         stub_hub_api_organization_error(siret: "21750056000016")
-        stub_hub_api_v2_data_stream_not_found(code: "CERTDC")
+        expect(HubApiV1::V2::Subscription).not_to receive(:list)
 
         expect { register(payload) }.not_to change { written }
 
-        expect(response).to have_http_status(:unprocessable_content)
-        expect(json).to eq("membership" => {"data_stream_codes" => ["contient un code de flux inconnu du référentiel : « CERTDC »"]})
+        expect(response).to have_http_status(:service_unavailable)
+        expect(json).to eq("error" => "service_unavailable", "message" => "Le référentiel V1 ne répond pas. Réessayez dans quelques instants.")
       end
     end
 
-    # Une habilitation porte sur un flux que hub-api connaît.
-    context "with data stream codes checked by hub-api" do
-      it "habilitates the agent on exactly the known data streams sent" do
+    # Une habilitation ne s'accorde que sur un flux auquel l'organisation est abonnée. Un code inconnu du
+    # référentiel des flux ne l'est d'aucune.
+    context "with data stream codes bounded by the organisation's subscriptions" do
+      it "habilitates the agent on exactly the subscribed data streams sent" do
         stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
-        stub_hub_api_v2_data_stream(code: "AEC")
+        stub_subscribed_data_streams("CERTDC", "AEC", "DECES")
 
         register(payload({}, data_stream_codes: ["CERTDC", "AEC"]))
 
@@ -574,29 +570,28 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
         expect(Membership.sole.data_stream_codes).to contain_exactly("CERTDC", "AEC")
       end
 
-      it "refuses an unknown code on the habilitations and writes nothing" do
+      it "refuses to grant a data stream the organisation is not subscribed to" do
         stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-        stub_hub_api_v2_data_stream_not_found(code: "CERTDC")
+        stub_subscribed_data_streams("CERTDC")
 
-        expect { register(payload) }.not_to change { written }
+        expect { register(payload({}, data_stream_codes: ["CERTDC", "AEC"])) }.not_to change { written }
 
         expect(response).to have_http_status(:unprocessable_content)
-        expect(json).to eq("membership" => {"data_stream_codes" => ["contient un code de flux inconnu du référentiel : « CERTDC »"]})
+        expect(json).to eq("membership" => {"data_stream_codes" => [
+          "contient un code de flux auquel l'organisation n'est pas abonnée : « AEC »"
+        ]})
       end
 
-      it "refuses the whole request for unknown codes among known ones, citing each of them" do
+      it "refuses the whole request for codes unknown to the referential among subscribed ones, citing each of them" do
         stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
-        stub_hub_api_v2_data_stream(code: "AEC")
-        stub_hub_api_v2_data_stream_not_found(code: "INCONNU")
-        stub_hub_api_v2_data_stream_not_found(code: "AUTRE")
+        stub_subscribed_data_streams("CERTDC", "AEC")
 
         expect { register(payload({}, data_stream_codes: ["CERTDC", "INCONNU", "AEC", "AUTRE"])) }.not_to change { written }
 
         expect(response).to have_http_status(:unprocessable_content)
         expect(json).to eq("membership" => {"data_stream_codes" => [
-          "contient un code de flux inconnu du référentiel : « INCONNU »",
-          "contient un code de flux inconnu du référentiel : « AUTRE »"
+          "contient un code de flux auquel l'organisation n'est pas abonnée : « INCONNU »",
+          "contient un code de flux auquel l'organisation n'est pas abonnée : « AUTRE »"
         ]})
       end
 
@@ -611,60 +606,37 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
         expect(client.requests).to be_empty
       end
 
-      # La gem refuse de placer « .. » dans un chemin : aucun flux ne s'appelle ainsi.
-      it "answers a dot segment as an unknown code, without asking hub-api" do
+      it "answers 503 when the subscriptions cannot be read" do
         stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-        client = use_hub_api_fake_client
-
-        expect { register(payload({}, data_stream_codes: [".."])) }.not_to change { written }
-
-        expect(response).to have_http_status(:unprocessable_content)
-        expect(json).to eq("membership" => {"data_stream_codes" => ["contient un code de flux inconnu du référentiel : « .. »"]})
-        expect(client.requests).to be_empty
-      end
-
-      it "answers a retryable refusal when hub-api does not answer, and writes nothing" do
-        stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-        stub_hub_api_v2_data_stream_error(code: "CERTDC")
+        stub_hub_api_v2_subscriptions_error(siret: "21750056000016")
 
         expect { register(payload) }.not_to change { written }
 
         expect(response).to have_http_status(:service_unavailable)
         expect(json).to eq("error" => "service_unavailable", "message" => "Le référentiel V1 ne répond pas. Réessayez dans quelques instants.")
       end
-
-      it "answers the unknown codes found before hub-api stops answering" do
-        stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-        stub_hub_api_v2_data_stream_not_found(code: "INCONNU")
-        stub_hub_api_v2_data_stream_error(code: "CERTDC")
-
-        expect { register(payload({}, data_stream_codes: ["INCONNU", "CERTDC"])) }.not_to change { written }
-
-        expect(response).to have_http_status(:unprocessable_content)
-        expect(json).to eq("membership" => {"data_stream_codes" => ["contient un code de flux inconnu du référentiel : « INCONNU »"]})
-      end
     end
 
     # Tous les motifs à la fois, chacun sur son champ ; un conflit l'emporte.
     context "with a request refused for several reasons" do
-      it "answers the agent already attached with the unknown data stream code" do
+      it "answers the agent already attached with the data stream code the organisation is not subscribed to" do
         attach(email: "alice.martin@ville.fr")
         stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-        stub_hub_api_v2_data_stream_not_found(code: "CERTDC")
+        stub_subscribed_data_streams("AEC")
 
         expect { register(payload) }.not_to change { written }
 
         expect(response).to have_http_status(:conflict)
         expect(json).to eq(
           "email" => ["désigne un agent déjà rattaché à cette organisation"],
-          "membership" => {"data_stream_codes" => ["contient un code de flux inconnu du référentiel : « CERTDC »"]}
+          "membership" => {"data_stream_codes" => ["contient un code de flux auquel l'organisation n'est pas abonnée : « CERTDC »"]}
         )
       end
 
       it "answers every reason with the conflict status" do
         attach(email: "alice.martin@ville.fr")
         stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
+        stub_subscribed_data_streams("CERTDC")
 
         expect { register(payload({last_name: ""}, phone_number: "abc")) }.not_to change { written }
 
@@ -679,7 +651,6 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
       it "answers the conflict on the insee code with the organisation unknown to the referential" do
         attach(email: "alice.martin@ville.fr", insee_code: "75101")
         stub_hub_api_organization_not_found(siret: "21750056000016")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
 
         expect { register(payload) }.not_to change { written }
 
@@ -788,7 +759,7 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
           siret: "21750056000016", type: "SI", branch_code: "75056",
           record: build_organization_record(name:, siret: "21750056000016", type: "SI", branch_code: "75056")
         )
-        stub_hub_api_v2_data_stream(code: "CERTDC")
+        stub_subscribed_data_streams("CERTDC")
       end
 
       it "enqueues it for a created agent when asked, and delivers it naming the organisation" do
@@ -887,7 +858,6 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
 
       it "enqueues nothing for a refused request, even asked" do
         stub_hub_api_organization_not_found(siret: "21750056000016")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
 
         register(payload({send_invitation: true}))
 
@@ -897,7 +867,6 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
 
       it "enqueues nothing while the referential is unavailable, even asked" do
         stub_hub_api_organization_error(siret: "21750056000016")
-        stub_hub_api_v2_data_stream(code: "CERTDC")
 
         register(payload({send_invitation: true}))
 

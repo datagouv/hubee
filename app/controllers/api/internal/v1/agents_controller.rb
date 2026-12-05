@@ -11,7 +11,7 @@ module API
           siret_already_attached: {attribute: :insee_code, status: :conflict},
           email_taken: {attribute: :email, status: :conflict},
           unknown_organization: {attribute: :siret, status: :unprocessable_content},
-          unknown_data_stream: {attribute: :data_stream_codes, status: :unprocessable_content}
+          not_subscribed: {attribute: :data_stream_codes, status: :unprocessable_content}
         }.freeze
 
         # Qui, chez le client, demande l'opération : un identifiant de personne ou de traitement

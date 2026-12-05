@@ -10,7 +10,7 @@ RSpec.describe API::Internal::V1::Agents::Create do
   describe ".call" do
     it "registers an agent in an organisation the referential confirms" do
       stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-      stub_hub_api_v2_data_stream(code: "CERTDC")
+      stub_subscribed_data_streams("CERTDC")
       form = build(:api_internal_v1_agent_create_form, email: "alice.martin@ville.fr")
 
       result = described_class.call(form:, api_client:, request_id: "req-1")
@@ -22,7 +22,7 @@ RSpec.describe API::Internal::V1::Agents::Create do
 
     it "keeps the effective invitation in the context for the steps that follow" do
       stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
-      stub_hub_api_v2_data_stream(code: "CERTDC")
+      stub_subscribed_data_streams("CERTDC")
 
       results = [build(:api_internal_v1_agent_create_form), build(:api_internal_v1_agent_create_form, send_invitation: true)].map do
         described_class.call(form: it, api_client:, request_id: "req-1")
@@ -36,7 +36,7 @@ RSpec.describe API::Internal::V1::Agents::Create do
         siret: "21750056000016", type: "SI", branch_code: "75056",
         record: build_organization_record(name: "Mairie de Paris", siret: "21750056000016", type: "SI", branch_code: "75056")
       )
-      stub_hub_api_v2_data_stream(code: "CERTDC")
+      stub_subscribed_data_streams("CERTDC")
       form = build(:api_internal_v1_agent_create_form, send_invitation: true)
 
       result = described_class.call(form:, api_client:, request_id: "req-1")
@@ -53,7 +53,6 @@ RSpec.describe API::Internal::V1::Agents::Create do
       agent = create(:agent, email: "alice.martin@ville.fr")
       create(:membership, agent:, organization_link: create(:organization_link, siret: "21750056000016", insee_code: "75101"))
       stub_hub_api_organization_not_found(siret: "21750056000016")
-      stub_hub_api_v2_data_stream_not_found(code: "CERTDC")
       form = build(:api_internal_v1_agent_create_form, email: "alice.martin@ville.fr", phone_number: "abc", send_invitation: true)
 
       result = nil
@@ -61,9 +60,8 @@ RSpec.describe API::Internal::V1::Agents::Create do
         .not_to change { [Agent.count, OrganizationLink.count, Membership.count, Event.count] }
 
       expect(result).to be_failure
-      expect(result.refusals).to eq([
-        :siret_already_attached, [:unknown_organization, {on: form}], [:unknown_data_stream, {code: "CERTDC", on: form}]
-      ])
+      # Une organisation inconnue n'est abonnée à rien : ses codes ne reçoivent pas de second motif.
+      expect(result.refusals).to eq([:siret_already_attached, [:unknown_organization, {on: form}]])
       expect(form.errors.details).to eq(phone_number: [{error: :invalid, value: "abc"}])
       expect(result.membership).to be_nil
       expect(Hubee::InviteAgentJob).not_to have_been_enqueued

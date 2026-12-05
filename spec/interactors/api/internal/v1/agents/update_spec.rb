@@ -12,10 +12,10 @@ RSpec.describe API::Internal::V1::Agents::Update do
       {"siret" => siret, "insee_code" => insee_code, "role" => "member", "data_stream_codes" => codes}
     end
 
-    it "adds a membership once the referential knows its organisation and hub-api its codes" do
+    it "adds a membership once the referential knows its organisation, subscribed to its codes" do
       agent = habilitated_agent
       stub_hub_api_organization_found(siret: "21130055300016", type: "SI", branch_code: "13055")
-      stub_hub_api_v2_data_stream(code: "DECES")
+      stub_subscribed_data_streams("DECES", siret: "21130055300016", insee_code: "13055")
 
       result = update(agent_update_form(agent, {"memberships" => [creation(codes: ["DECES"])]}))
 
@@ -25,12 +25,10 @@ RSpec.describe API::Internal::V1::Agents::Update do
       expect(Event.sole.event_type).to eq("membership.created")
     end
 
-    it "asks hub-api only about the codes a modification adds" do
+    # L'abonnement au flux déjà détenu a pris fin : seul le code ajouté est jugé.
+    it "judges against the subscriptions only the codes a modification adds" do
       agent = habilitated_agent
-      client = use_hub_api_fake_client
-      expect(HubApiV1::V2::DataStream).to receive(:find).with(code: "DECES", client:).once
-        .and_return(build_v2_data_stream(code: "DECES"))
-      expect(HubApiV1::V2::DataStream).not_to receive(:find).with(code: "CERTDC", client:)
+      stub_subscribed_data_streams("DECES")
 
       result = update(agent_update_form(agent, {"memberships" => [
         {"id" => agent.memberships.sole.id, "data_stream_codes" => ["CERTDC", "DECES"]}
@@ -43,19 +41,21 @@ RSpec.describe API::Internal::V1::Agents::Update do
     it "gathers every reason of a refused request and writes nothing" do
       agent = habilitated_agent
       stub_hub_api_organization_not_found(siret: "21130055300016")
-      stub_hub_api_v2_data_stream_not_found(code: "INCONNU")
-      form = agent_update_form(agent, {"email" => "alice", "memberships" => [creation(codes: ["INCONNU"])]})
+      stub_subscribed_data_streams("CERTDC")
+      form = agent_update_form(agent, {"email" => "alice", "memberships" => [
+        {"id" => agent.memberships.sole.id, "data_stream_codes" => ["CERTDC", "DECES"]}, creation
+      ]})
 
       result = nil
       expect { result = update(form) }.not_to change { [Membership.count, Event.count] }
 
       expect(result).to be_failure
       expect(result.form.errors.details).to eq(email: [{error: :invalid, value: "alice"}])
-      creation_entry = result.form.membership_list.entries.sole
+      update_entry, creation_entry = result.form.membership_list.entries
       expect(result.refusals).to eq([
-        [:unknown_organization, {on: creation_entry}], [:unknown_data_stream, {code: "INCONNU", on: creation_entry}]
+        [:unknown_organization, {on: creation_entry}], [:not_subscribed, {code: "DECES", on: update_entry}]
       ])
-      expect(creation_entry.errors).to be_empty
+      expect(result.form.membership_list.entries.map { it.errors.to_hash }).to eq([{}, {}])
     end
 
     it "refuses an address another agent carries" do
@@ -70,7 +70,6 @@ RSpec.describe API::Internal::V1::Agents::Update do
 
     it "writes nothing while the referential does not answer" do
       stub_hub_api_organization_error(siret: "21130055300016")
-      stub_hub_api_v2_data_stream(code: "CERTDC")
       expect(Rails.logger).to receive(:error).with(/\ARéférentiel des organisations indisponible — /)
       form = agent_update_form(habilitated_agent, {"memberships" => [creation]})
 
