@@ -134,6 +134,23 @@ RSpec.describe "Portail::Memberships", type: :request do
       expect(rows.map(&:first)).to eq(["ARNAUD Bruno", "ARNAUD Zoé", "BERNARD Alice", "MARTIN Alex", "—"])
     end
 
+    # Une habilitation sur un flux abonné seulement par l'API est dite telle : elle n'ouvre aucun télédossier
+    # au portail, ce que la page explique.
+    it "tells the habilitations on data streams subscribed through the API only" do
+      sign_in_local_administrator(data_stream_codes: ["CERTDC"])
+      colleague(data_stream_codes: ["DEMO_API"])
+      allow(Portail::HubAPI::Subscriptions).to receive(:list).and_return(build(:portail_subscription_list, subscriptions: [
+        build(:portail_subscription, data_stream_code: "CERTDC", data_stream_name: "Certificat de décès électronique"),
+        build(:portail_subscription, id: "sub-2", data_stream_code: "DEMO_API", data_stream_name: "Démonstration", access_mode: "api")
+      ]))
+
+      get "/agents"
+
+      expect(rows.map { |row| row[6] }).to eq(["Démonstration · par l'API", "Certificat de décès électronique"])
+      expect(Capybara.string(response.body)).to have_text("Un flux marqué « par l'API » est reçu par le logiciel de votre " \
+        "structure : ses télédossiers ne s'affichent pas au portail.")
+    end
+
     # Une information d'affichage : sans les abonnements, les codes seuls, et aucune
     # habilitation accusée d'être hors abonnement.
     it "still lists agents when the subscriptions cannot be read" do

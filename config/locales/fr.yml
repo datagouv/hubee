@@ -464,11 +464,13 @@ fr:
         all_label: Tous les flux, voir les abonnements de la structure
         none: Aucun flux
         unsubscribed: "%{name} · non abonné"
+        api_only: "%{name} · par l'API"
       never_signed_in: Jamais
       index:
         title: Agents - HubEE
         heading: Les agents de ma structure
         lead: Les agents qui ont accès au portail pour votre structure, leur rôle et les flux sur lesquels ils sont habilités.
+        api_only_hint: "Un flux marqué « par l'API » est reçu par le logiciel de votre structure : ses télédossiers ne s'affichent pas au portail."
         caption: Agents de la structure
         fields:
           agent: Agent

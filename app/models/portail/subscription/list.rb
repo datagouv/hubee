@@ -23,6 +23,10 @@ module Portail
       # l'état : un abonnement inactif ou par l'API rend cohérente une habilitation sur son flux.
       def data_stream_codes = subscriptions.map(&:data_stream_code).uniq
 
+      # Les flux abonnés, mais seulement par l'API : une habilitation sur l'un d'eux n'ouvre aucun télédossier
+      # au portail. Un abonnement au portail ou sans canal encore choisi au même flux suffit à l'en sortir.
+      def api_only_data_stream_codes = data_stream_codes - grantable_data_stream_codes
+
       # Les flux sur lesquels l'ajout d'un agent peut l'habiliter, chacun une fois : tout abonnement sauf par
       # l'API, dont le portail n'affiche pas les dossiers, quel que soit son état. Inactif, suspendu, refusé,
       # programmé ou sans canal encore choisi, il se prend à l'avance : l'habilitation ne donne rien avant

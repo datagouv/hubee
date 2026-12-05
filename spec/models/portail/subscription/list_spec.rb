@@ -73,6 +73,24 @@ RSpec.describe Portail::Subscription::List do
     end
   end
 
+  describe "#api_only_data_stream_codes" do
+    # Abonnés, mais seulement par l'API : une habilitation sur ces flux n'ouvre aucun télédossier au portail.
+    # Un abonnement au portail ou sans canal encore choisi au même flux suffit à ne pas le compter.
+    it "projects the distinct data streams subscribed through the API only" do
+      list = build(:portail_subscription_list, subscriptions: [
+        build(:portail_subscription, data_stream_code: "CERTDC"),
+        build(:portail_subscription, id: "sub-2", data_stream_code: "DEMO_API", access_mode: "api"),
+        build(:portail_subscription, id: "sub-3", data_stream_code: "DEMO_API", access_mode: "api", read_package: false),
+        build(:portail_subscription, id: "sub-4", data_stream_code: "MIXTE", access_mode: "api"),
+        build(:portail_subscription, id: "sub-5", data_stream_code: "MIXTE"),
+        build(:portail_subscription, id: "sub-6", data_stream_code: "BASCULE", access_mode: "api"),
+        build(:portail_subscription, id: "sub-7", data_stream_code: "BASCULE", access_mode: nil, read_package: false)
+      ])
+
+      expect(list.api_only_data_stream_codes).to eq(["DEMO_API"])
+    end
+  end
+
   describe "#grantable_subscriptions" do
     # Ce que l'ajout d'un agent propose : un abonnement hors API par flux, dans l'ordre de lecture. D'un flux en
     # doublon, celui en vigueur s'il y en a un, sinon celui au portail, dont le canal est déjà choisi.

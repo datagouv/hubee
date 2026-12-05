@@ -2,6 +2,7 @@
 
 <h1><%= t(".heading") %></h1>
 <p class="fr-text--lead"><%= t(".lead") %></p>
+<p class="fr-text--sm"><%= t(".api_only_hint") %></p>
 
 <%# Un lien : la page d'ajout n'a aucun effet de bord, elle dit elle-même où en est l'administrateur.
     Sans préchargement : Turbo le ferait au survol, et la page lit l'amont. %>
@@ -38,7 +39,8 @@
                 <td><%= membership_phone_number(membership) %></td>
                 <td><%= membership_mobile_phone_number(membership) %></td>
                 <td><%= membership_role(membership) %></td>
-                <td><%= membership_data_streams(membership, names: @data_stream_names, subscribed_codes: @subscribed_data_stream_codes) %></td>
+                <td><%= membership_data_streams(membership, names: @data_stream_names, subscribed_codes: @subscribed_data_stream_codes,
+                      api_only_codes: @api_only_data_stream_codes) %></td>
                 <td><%= membership_last_signed_in_at(membership) %></td>
               </tr>
             <% end %>
