@@ -7,7 +7,7 @@ module API
         class Update
           # Une écriture sans sa trace n'a pas lieu : tout se fait dans une seule transaction.
           #
-          # L'agent puis ses rattachements sont verrouillés, dans l'ordre de tout écrivain (cf. Hubee::Shared::RegisterAgent),
+          # L'agent puis ses rattachements sont verrouillés, dans l'ordre de tout écrivain (cf. Membership),
           # et la demande est rejugée sur l'état verrouillé : un autre appel a pu retirer, modifier ou ajouter un
           # rattachement depuis la validation. Les codes de flux déjà détenus alors ne sont pas revérifiés : ils
           # l'ont été à leur attribution.
@@ -72,20 +72,29 @@ module API
               trace_membership(agent, membership, "membership.deleted", **access)
             end
 
+            # Les codes ajoutés avant le rôle, les retirés après : l'enregistrement du rôle valide qu'un membre a
+            # une habilitation (Membership#member_habilitated), et un administrateur local sans habilitation
+            # devenu membre n'en aurait encore aucune.
             def modify(agent, update)
               changes = update.changes
               return if changes.empty?
 
               membership = update.membership
+              codes_before, codes_after = changes.fetch(:data_stream_codes, [[], []])
+              add_data_stream_codes(membership, codes_after - codes_before)
               membership.update!(update.final_state.except(:data_stream_codes))
-              replace_data_stream_codes(membership, changes[:data_stream_codes]) if changes.key?(:data_stream_codes)
+              remove_data_stream_codes(membership, codes_before - codes_after)
               trace_membership(agent, membership, "membership.updated",
                 before: changes.transform_values(&:first), after: changes.transform_values(&:last))
             end
 
-            def replace_data_stream_codes(membership, (before, after))
-              membership.data_stream_accesses.where(data_stream_code: before - after).delete_all
-              (after - before).each { membership.data_stream_accesses.create!(data_stream_code: it) }
+            # Créés par l'association : la validation du rôle lit aussitôt les codes ajoutés.
+            def add_data_stream_codes(membership, codes)
+              codes.each { membership.data_stream_accesses.create!(data_stream_code: it) }
+            end
+
+            def remove_data_stream_codes(membership, codes)
+              membership.data_stream_accesses.where(data_stream_code: codes).delete_all if codes.any?
             end
 
             # Pas de filet sur les index uniques : sous le verrou de l'agent, que tout écrivain prend en premier,

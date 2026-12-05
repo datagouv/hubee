@@ -10,9 +10,7 @@ module AgentUpdateHelpers
 
   def attach_agent(agent, siret:, insee_code:, role: "member", codes: ["CERTDC"])
     link = OrganizationLink.find_or_create_by!(siret:, insee_code:)
-    membership = create(:membership, agent:, organization_link: link, role:)
-    codes.each { membership.data_stream_accesses.create!(data_stream_code: it) }
-    membership
+    create(:membership, agent:, organization_link: link, role:, data_stream_codes: codes)
   end
 
   def agent_update_form(agent, payload)

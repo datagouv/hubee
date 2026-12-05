@@ -464,13 +464,6 @@ RSpec.describe "Portail::Deliveries::States", type: :request do
         expect_a_not_found_page
       end
 
-      it "refuses a member without any habilitation" do
-        sign_in_member(data_stream_codes: [])
-        serve
-
-        expect_a_not_found_page
-      end
-
       it "lets a local administrator without habilitation move a delivery" do
         sign_in_local_administrator
         serve
@@ -559,13 +552,6 @@ RSpec.describe "Portail::Deliveries::States", type: :request do
       it "refuses a delivery of a data stream the organisation receives through the API" do
         sign_in_member
         expect_organisation_subscriptions("CERTDC" => "api")
-        serve
-
-        expect_a_not_found_page
-      end
-
-      it "refuses a member without any habilitation" do
-        sign_in_member(data_stream_codes: [])
         serve
 
         expect_a_not_found_page

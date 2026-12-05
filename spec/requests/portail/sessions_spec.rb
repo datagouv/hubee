@@ -7,6 +7,7 @@ RSpec.describe "Portail::Sessions", type: :request do
     context "when the agent is known to the portal" do
       it "opens a session and lands on the agent's deliveries" do
         agent = create(:agent, provider_sub: "sub-known")
+        use_hub_api_fake_client
 
         sign_in_via_proconnect(agent: agent)
 
@@ -354,6 +355,7 @@ RSpec.describe "Portail::Sessions", type: :request do
   describe "a page whose CSRF token has expired" do
     it "reloads the home page instead of failing" do
       agent = create(:agent, provider_sub: "sub-known")
+      use_hub_api_fake_client
       sign_in_via_proconnect(agent:)
       ActionController::Base.allow_forgery_protection = true
 
@@ -400,6 +402,7 @@ RSpec.describe "Portail::Sessions", type: :request do
     # donc sortir de Turbo, comme celui de connexion.
     it "renders a logout form that bypasses Turbo" do
       agent = create(:agent, provider_sub: "sub-known")
+      use_hub_api_fake_client
       sign_in_via_proconnect(agent:)
 
       get root_path
@@ -639,7 +642,6 @@ RSpec.describe "Portail::Sessions", type: :request do
   describe "second factor" do
     memberships = {
       "an entitled member" => {role: "member", data_stream_codes: ["CERTDC"]},
-      "a member without entitlement" => {role: "member", data_stream_codes: []},
       "an entitled local administrator" => {role: "local_administrator", data_stream_codes: ["CERTDC"]},
       "a local administrator without entitlement" => {role: "local_administrator", data_stream_codes: []}
     }
@@ -648,8 +650,7 @@ RSpec.describe "Portail::Sessions", type: :request do
       create(:agent).tap do |agent|
         link = OrganizationLink.find_or_create_by!(siret: ProConnectTestHelper::TEST_SIRET,
           insee_code: ProConnectTestHelper::TEST_INSEE_CODE)
-        membership = create(:membership, agent:, organization_link: link, role:)
-        data_stream_codes.each { create(:data_stream_access, membership:, data_stream_code: it) }
+        create(:membership, agent:, organization_link: link, role:, data_stream_codes:)
       end
     end
 

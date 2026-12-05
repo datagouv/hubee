@@ -28,6 +28,37 @@ RSpec.describe Membership, type: :model do
     let(:agent) { create(:agent) }
     let(:link) { create(:organization_link, siret: "99999999900001", insee_code: "001") }
 
+    # Le verrou fait attendre tout autre rattachement simultané du même agent jusqu'à la fin de la
+    # transaction : la règle, qu'aucun index ne tient, le voit alors (course réelle : create_concurrency_spec).
+    it "locks a known agent before judging a new membership" do
+      known = Agent.find(agent.id)
+      membership = build(:membership, agent: known, organization_link: link)
+      expect(known).to receive(:lock!).ordered.and_call_original
+      expect(membership).to receive(:one_membership_per_siret).ordered.and_call_original
+
+      expect(membership.save).to be(true)
+    end
+
+    it "does not lock a new agent, nor the agent of a saved membership" do
+      newcomer = build(:agent)
+      saved = create(:membership, agent: agent, organization_link: link)
+      expect(newcomer).not_to receive(:lock!)
+      expect(saved.agent).not_to receive(:lock!)
+
+      expect(build(:membership, agent: newcomer).save).to be(true)
+      expect(saved.update(job_title: "Juriste")).to be(true)
+    end
+
+    # Une suppression simultanée : l'enregistrement échoue, rien n'est écrit.
+    it "fails on a known agent deleted before its lock, writing nothing" do
+      known = Agent.find(agent.id)
+      Agent.where(id: known.id).delete_all
+
+      expect { build(:membership, agent: known, organization_link: link).save }
+        .to raise_error(ActiveRecord::RecordNotFound)
+      expect(Membership.count).to eq(0)
+    end
+
     # ProConnect n'atteste que le SIRET : deux rattachements le partageant seraient
     # indépartageables à la connexion.
     it "refuses a second membership whose link shares the SIRET of an existing one" do
@@ -41,16 +72,15 @@ RSpec.describe Membership, type: :model do
         .to eq(["désigne un SIRET auquel l'agent est déjà rattaché"])
     end
 
-    it "refuses moving a membership onto the SIRET of another one" do
+    # Même organisation : c'est la règle d'unicité qui le dit, une fois — pas un second motif.
+    it "reports an agent already attached to the organisation once, under its own rule" do
       create(:membership, agent: agent, organization_link: link)
-      twin_link = create(:organization_link, siret: "99999999900001", insee_code: "002")
-      other = create(:membership, agent: agent)
 
-      other.organization_link = twin_link
+      again = build(:membership, agent: agent, organization_link: link, data_stream_codes: ["CERTDC"])
 
-      expect(other).not_to be_valid
-      expect(other.errors[:organization_link])
-        .to eq(["désigne un SIRET auquel l'agent est déjà rattaché"])
+      expect(again).not_to be_valid
+      expect(again.errors.details).to eq(agent_id: [{error: :taken, value: agent.id}])
+      expect(again.errors.full_messages).to eq(["Agent est déjà rattaché à cette organisation"])
     end
 
     it "does not count a membership against itself" do
@@ -65,7 +95,7 @@ RSpec.describe Membership, type: :model do
       create(:membership, agent: agent, organization_link: link)
 
       twin_link = create(:organization_link, siret: "99999999900001", insee_code: "002")
-      neighbour = build(:membership, agent: create(:agent), organization_link: twin_link)
+      neighbour = build(:membership, agent: create(:agent), organization_link: twin_link, data_stream_codes: ["CERTDC"])
 
       expect(neighbour).to be_valid
     end
@@ -73,7 +103,7 @@ RSpec.describe Membership, type: :model do
     it "accepts one agent attached to two distinct SIRET" do
       create(:membership, agent: agent, organization_link: link)
 
-      elsewhere = build(:membership, agent: agent,
+      elsewhere = build(:membership, agent: agent, data_stream_codes: ["CERTDC"],
         organization_link: create(:organization_link, siret: "99999999900002"))
 
       expect(elsewhere).to be_valid
@@ -109,8 +139,8 @@ RSpec.describe Membership, type: :model do
     end
 
     it "accepts having no phone number at all" do
-      expect(build(:membership, phone_number: nil)).to be_valid
-      expect(build(:membership, phone_number: "")).to be_valid
+      expect(build(:membership, phone_number: nil, data_stream_codes: ["CERTDC"])).to be_valid
+      expect(build(:membership, phone_number: "", data_stream_codes: ["CERTDC"])).to be_valid
     end
   end
 
@@ -133,8 +163,8 @@ RSpec.describe Membership, type: :model do
       }
 
       inputs.each do |name, row|
-        landline = build(:membership, phone_number: row[:input])
-        mobile = build(:membership, mobile_phone_number: row[:input])
+        landline = build(:membership, phone_number: row[:input], data_stream_codes: ["CERTDC"])
+        mobile = build(:membership, mobile_phone_number: row[:input], data_stream_codes: ["CERTDC"])
 
         expect(mobile.valid?).to eq(!row[:invalid]), "mobile diverges on #{name}"
         expect(landline.valid?).to eq(!row[:invalid]), "landline diverges on #{name}"
@@ -143,8 +173,8 @@ RSpec.describe Membership, type: :model do
     end
 
     it "accepts having no mobile phone number at all" do
-      expect(build(:membership, mobile_phone_number: nil)).to be_valid
-      expect(build(:membership, mobile_phone_number: "")).to be_valid
+      expect(build(:membership, mobile_phone_number: nil, data_stream_codes: ["CERTDC"])).to be_valid
+      expect(build(:membership, mobile_phone_number: "", data_stream_codes: ["CERTDC"])).to be_valid
     end
   end
 
@@ -157,8 +187,8 @@ RSpec.describe Membership, type: :model do
 
   describe "job_title" do
     it "bounds the job title" do
-      expect(build(:membership, job_title: "a" * 255)).to be_valid
-      expect(build(:membership, job_title: "a" * 256)).not_to be_valid
+      expect(build(:membership, job_title: "a" * 255, data_stream_codes: ["CERTDC"])).to be_valid
+      expect(build(:membership, job_title: "a" * 256, data_stream_codes: ["CERTDC"])).not_to be_valid
     end
   end
 
@@ -177,15 +207,157 @@ RSpec.describe Membership, type: :model do
 
   describe "#data_stream_codes" do
     it "lists the codes of the habilitated data streams" do
-      membership = create(:membership)
-      create(:data_stream_access, membership: membership, data_stream_code: "CERTDC")
-      create(:data_stream_access, membership: membership, data_stream_code: "AEC")
+      membership = create(:membership, data_stream_codes: ["CERTDC", "AEC"])
 
-      expect(membership.data_stream_codes).to contain_exactly("CERTDC", "AEC")
+      expect(membership.reload.data_stream_codes).to contain_exactly("CERTDC", "AEC")
     end
 
-    it "is empty without habilitation" do
-      expect(create(:membership).data_stream_codes).to eq([])
+    it "is empty for a local administrator without habilitation" do
+      expect(create(:membership, :local_administrator).data_stream_codes).to eq([])
+    end
+  end
+
+  describe "#email=" do
+    it "attaches the known agent of the address, whatever its case and surrounding spaces" do
+      known = create(:agent, email: "alice.martin@ville.fr")
+
+      membership = build(:membership, agent: nil, email: "  Alice.Martin@Ville.fr ")
+
+      expect(membership.agent).to eq(known)
+    end
+
+    it "builds a new agent of an unknown address, normalised" do
+      membership = build(:membership, agent: nil, email: " Alice.Martin@Ville.fr")
+
+      expect(membership.agent).to have_attributes(new_record?: true, email: "alice.martin@ville.fr", first_name: nil)
+    end
+  end
+
+  # Un rattachement enregistré ne change ni de personne ni d'organisation : on en retire un, on en crée un
+  # autre.
+  describe "agent and organisation of a saved membership" do
+    it "refuses to change the agent, by address or by record, leaving it untouched" do
+      membership = create(:membership)
+      agent = membership.agent
+
+      expect { membership.email = "alice.martin@ville.fr" }.to raise_error(ActiveRecord::ReadonlyAttributeError, /agent_id/)
+      expect { membership.agent = create(:agent) }.to raise_error(ActiveRecord::ReadonlyAttributeError, /agent_id/)
+
+      expect(membership.reload.agent).to eq(agent)
+    end
+
+    it "refuses to move it to another organisation, leaving it untouched" do
+      membership = create(:membership)
+      organization_link = membership.organization_link
+
+      expect { membership.organization_link = create(:organization_link) }
+        .to raise_error(ActiveRecord::ReadonlyAttributeError, /organization_link_id/)
+
+      expect(membership.reload.organization_link).to eq(organization_link)
+    end
+  end
+
+  describe "#email" do
+    it "reads the address of the agent" do
+      expect(build(:membership, agent: build(:agent, email: "alice.martin@ville.fr")).email).to eq("alice.martin@ville.fr")
+    end
+
+    it "is nil without an agent" do
+      expect(build(:membership, agent: nil).email).to be_nil
+    end
+  end
+
+  # Un agent est unique par son adresse : deux ajouts simultanés de la même nouvelle adresse rattachent le
+  # même agent (course réelle sur deux connexions : create_concurrency_spec).
+  describe "#save_with_agent!" do
+    let(:link) { create(:organization_link) }
+
+    def addition(email: "alice.martin@ville.fr") = link.memberships.build(email:, data_stream_codes: ["CERTDC"])
+
+    it "saves a new agent with the membership, telling it was created" do
+      membership = addition
+
+      expect(membership.save_with_agent!).to be(true)
+
+      expect(membership).to have_attributes(persisted?: true, organization_link: link)
+      expect(membership.agent).to have_attributes(persisted?: true, email: "alice.martin@ville.fr")
+    end
+
+    it "attaches a known agent, unchanged" do
+      known = create(:agent, email: "alice.martin@ville.fr", first_name: "Alicia")
+      membership = addition
+
+      expect(membership.save_with_agent!).to be(false)
+
+      expect(membership.agent).to have_attributes(id: known.id, first_name: "Alicia")
+    end
+
+    # Le premier ajout n'a pas commité : l'index unique arrête l'INSERT, dans un point de sauvegarde qui garde
+    # la transaction englobante utilisable (celle du test en est une).
+    it "attaches the agent created meanwhile, that the unique index reveals" do
+      membership = addition
+      newcomer = membership.agent
+      concurrent = Agent.create!(email: "alice.martin@ville.fr", first_name: "Alicia")
+      expect(newcomer).to receive(:save!).once.and_wrap_original { |original| original.call(validate: false) }
+
+      expect(membership.save_with_agent!).to be(false)
+
+      expect(membership.agent).to have_attributes(id: concurrent.id, first_name: "Alicia")
+      expect([Agent.count, Membership.count]).to eq([1, 1])
+    end
+
+    # Le premier ajout a commité avant la validation du second : c'est elle qui le voit.
+    it "attaches the agent created meanwhile, that the address validation finds taken" do
+      membership = addition
+      concurrent = create(:agent, email: "alice.martin@ville.fr")
+
+      expect(membership.save_with_agent!).to be(false)
+
+      expect(membership.agent).to eq(concurrent)
+      expect([Agent.count, Membership.count]).to eq([1, 1])
+    end
+
+    it "raises as save! would on any other invalidity, writing nothing" do
+      expect { addition(email: "alice").save_with_agent! }.to raise_error(ActiveRecord::RecordInvalid, /Email/)
+      expect { link.memberships.build(email: "alice.martin@ville.fr").save_with_agent! }
+        .to raise_error(ActiveRecord::RecordInvalid, /Habilitations/)
+
+      expect([Agent.count, Membership.count]).to eq([0, 0])
+    end
+  end
+
+  describe "habilitation of a member" do
+    it "refuses to create a member without habilitation" do
+      membership = build(:membership, role: "member", data_stream_codes: [])
+
+      expect(membership).not_to be_valid
+      expect(membership.errors.details).to eq(data_stream_codes: [{error: :required_for_member}])
+      expect(membership.errors.full_messages).to eq(["Habilitations doit compter au moins un flux pour un membre"])
+    end
+
+    it "creates a member habilitated on a data stream" do
+      expect(build(:membership, role: "member", data_stream_codes: ["CERTDC"])).to be_valid
+    end
+
+    # Il voit tous les flux.
+    it "creates a local administrator without habilitation" do
+      expect(build(:membership, :local_administrator, data_stream_codes: [])).to be_valid
+    end
+
+    # Aucun chemin n'y mène : un membre dont la base a perdu les habilitations ne s'enregistre plus.
+    it "refuses a saved member left without habilitation" do
+      membership = create(:membership, data_stream_codes: ["CERTDC"])
+      DataStreamAccess.where(membership:).delete_all
+
+      expect(membership.reload).not_to be_valid
+      expect(membership.errors.details).to eq(data_stream_codes: [{error: :required_for_member}])
+    end
+
+    it "lets a local administrator be made member once habilitated" do
+      membership = create(:membership, :local_administrator)
+      membership.data_stream_accesses.create!(data_stream_code: "CERTDC")
+
+      expect(membership.update(role: "member")).to be(true)
     end
   end
 

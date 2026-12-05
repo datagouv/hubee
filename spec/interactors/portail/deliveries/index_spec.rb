@@ -6,8 +6,7 @@ RSpec.describe Portail::Deliveries::Index do
   # Le cas standard : un membre habilité. Ses flux sont connus en base ; les abonnements ne
   # servent qu'à les nommer.
   it "hands back the list of the membership, the data streams it may filter on and their names" do
-    membership = create(:membership)
-    create(:data_stream_access, membership: membership, data_stream_code: "CERTDC")
+    membership = create(:membership, data_stream_codes: ["CERTDC"])
     list = build(:portail_delivery_list, deliveries: [build(:portail_delivery_summary)])
     expect(Portail::HubAPI::Deliveries).to receive(:list).and_return(list)
     expect(Portail::HubAPI::Subscriptions).to receive(:list).and_return(build(:portail_subscription_list,
@@ -22,12 +21,13 @@ RSpec.describe Portail::Deliveries::Index do
     expect(result.data_stream_names).to eq({"CERTDC" => "Certificat de décès électronique"})
   end
 
-  # Le refus de l'organizer entier : la première étape le rend, rien ne part en amont.
-  it "refuses a member without habilitation before reading anything upstream" do
-    expect(Portail::HubAPI::Subscriptions).not_to receive(:list)
+  # Le refus de l'organizer entier : la première étape le rend, aucun télédossier n'est demandé.
+  it "refuses a member habilitated only on a data stream received through the API before listing anything" do
+    expect(Portail::HubAPI::Subscriptions).to receive(:list).and_return(build(:portail_subscription_list,
+      subscriptions: [build(:portail_subscription, data_stream_code: "DEMO_API", access_mode: "api")]))
     expect(Portail::HubAPI::Deliveries).not_to receive(:list)
 
-    result = described_class.call(membership: create(:membership),
+    result = described_class.call(membership: create(:membership, data_stream_codes: ["DEMO_API"]),
       criteria: Portail::Delivery::Criteria.from_params({}), page: 1)
 
     expect(result).to be_failure

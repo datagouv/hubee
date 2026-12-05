@@ -114,7 +114,6 @@ Fonctionnalité: Les télédossiers de l'organisation
     Exemples:
       | rattachement                                         |
       | membre habilité sur le seul flux "AEC"               |
-      | membre sans habilitation                             |
       | administrateur local habilité sur le seul flux "AEC" |
 
   # Le système client de la structure traite un flux reçu par l'API : ses télédossiers ne s'ouvrent
@@ -132,7 +131,6 @@ Fonctionnalité: Les télédossiers de l'organisation
     Exemples:
       | rattachement                                              |
       | membre habilité sur le seul flux "DEMO_API"               |
-      | membre sans habilitation                                  |
       | administrateur local sans habilitation                    |
       | administrateur local habilité sur le seul flux "DEMO_API" |
 

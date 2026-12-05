@@ -13,9 +13,7 @@ RSpec.describe Portail::SubscriptionPolicy do
   def show?(subscription) = described_class.new(membership, subscription).show?
 
   context "for a member habilitated on CERTDC" do
-    let(:membership) { create(:membership) }
-
-    before { create(:data_stream_access, membership: membership, data_stream_code: "CERTDC") }
+    let(:membership) { create(:membership, data_stream_codes: ["CERTDC"]) }
 
     describe "#index?" do
       it "refuses the list" do
@@ -38,34 +36,8 @@ RSpec.describe Portail::SubscriptionPolicy do
     end
   end
 
-  context "for a member without habilitation" do
-    let(:membership) { create(:membership) }
-
-    describe "#index?" do
-      it "refuses the list" do
-        expect(index?).to be(false)
-      end
-    end
-
-    describe "#show?" do
-      it "refuses a subscription of its own organisation" do
-        expect(show?(build(:portail_subscription, membership: membership))).to be(false)
-      end
-    end
-
-    describe "Scope#resolve" do
-      it "keeps nothing" do
-        subscription = build(:portail_subscription, membership: membership)
-
-        expect(scope(subscription)).to be_empty
-      end
-    end
-  end
-
   context "for a local administrator habilitated on CERTDC" do
-    let(:membership) { create(:membership, :local_administrator) }
-
-    before { create(:data_stream_access, membership: membership, data_stream_code: "CERTDC") }
+    let(:membership) { create(:membership, :local_administrator, data_stream_codes: ["CERTDC"]) }
 
     describe "#index?" do
       it "accepts the list" do
@@ -125,17 +97,7 @@ RSpec.describe Portail::SubscriptionPolicy do
     def api_subscription(**) = build(:portail_subscription, membership: membership, access_mode: "api", **)
 
     context "for a member habilitated on CERTDC" do
-      let(:membership) { create(:membership) }
-
-      before { create(:data_stream_access, membership: membership, data_stream_code: "CERTDC") }
-
-      it "refuses the credentials of an API subscription of its own organisation" do
-        expect(consult_credentials?(api_subscription)).to be(false)
-      end
-    end
-
-    context "for a member without habilitation" do
-      let(:membership) { create(:membership) }
+      let(:membership) { create(:membership, data_stream_codes: ["CERTDC"]) }
 
       it "refuses the credentials of an API subscription of its own organisation" do
         expect(consult_credentials?(api_subscription)).to be(false)
@@ -143,9 +105,7 @@ RSpec.describe Portail::SubscriptionPolicy do
     end
 
     context "for a local administrator habilitated on CERTDC" do
-      let(:membership) { create(:membership, :local_administrator) }
-
-      before { create(:data_stream_access, membership: membership, data_stream_code: "CERTDC") }
+      let(:membership) { create(:membership, :local_administrator, data_stream_codes: ["CERTDC"]) }
 
       it "allows the credentials of an API subscription of its own organisation" do
         expect(consult_credentials?(api_subscription)).to be(true)

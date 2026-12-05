@@ -78,11 +78,13 @@ module ProConnectTestHelper
       id_token: "reauthenticated-id-token", acr: "eidas1-mfa", amr: ["mfa"])
   end
 
-  # Garantit le rattachement correspondant au SIRET simulé : un spec qui veut un refus
-  # construit sa situation lui-même.
+  def proconnect_organization_link(siret = TEST_SIRET) = OrganizationLink.find_or_create_by!(siret:, insee_code: TEST_INSEE_CODE)
+
+  # Garantit le rattachement correspondant au SIRET simulé : un spec qui veut un refus, un rôle ou des
+  # habilitations construit sa situation lui-même (cf. sign_in_member).
   def sign_in_via_proconnect(agent:, amr: ["mfa"], acr: "eidas1-mfa", siret: TEST_SIRET, idp_id: nil)
-    link = OrganizationLink.find_or_create_by!(siret: siret, insee_code: TEST_INSEE_CODE)
-    Membership.find_or_create_by!(agent: agent, organization_link: link)
+    link = proconnect_organization_link(siret)
+    Membership.find_by(agent:, organization_link: link) || create(:membership, agent:, organization_link: link)
     mock_proconnect(sub: agent.provider_sub, email: agent.email, amr:, acr:, siret:, idp_id:)
     proconnect_callback
   end

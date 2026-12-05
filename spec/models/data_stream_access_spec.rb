@@ -34,8 +34,7 @@ RSpec.describe DataStreamAccess, type: :model do
     end
 
     it "tells two codes apart when only their case differs" do
-      membership = create(:membership)
-      create(:data_stream_access, membership:, data_stream_code: "CERTDC")
+      membership = create(:membership, data_stream_codes: ["CERTDC"])
 
       expect(build(:data_stream_access, membership:, data_stream_code: "certdc")).to be_valid
       expect(build(:data_stream_access, membership:, data_stream_code: "CERTDC")).not_to be_valid

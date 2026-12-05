@@ -5,9 +5,7 @@ require "rails_helper"
 RSpec.describe "GET /api/internal/v1/agents/:id", type: :request do
   # Le décor par défaut est le cas standard : un membre habilité sur un flux.
   def attach(agent, role: "member", siret: "21750056000016", insee_code: "75056", codes: ["CERTDC"], **attributes)
-    membership = create(:membership, agent:, role:, organization_link: create(:organization_link, siret:, insee_code:), **attributes)
-    codes.each { create(:data_stream_access, membership:, data_stream_code: it) }
-    membership
+    create(:membership, agent:, role:, organization_link: create(:organization_link, siret:, insee_code:), data_stream_codes: codes, **attributes)
   end
 
   let(:admin_portal) { create(:oauth_application, :admin_portal) }

@@ -440,12 +440,6 @@ RSpec.describe "Portail::Deliveries::Archives", type: :request do
         ))
       end
 
-      it "refuses a member without any habilitation" do
-        sign_in_member(data_stream_codes: [])
-
-        expect_a_not_found_page(serve_delivery_with_added_pieces)
-      end
-
       it "serves any delivery of their organisation to a local administrator without habilitation" do
         sign_in_local_administrator
         serve_delivery_with_added_pieces

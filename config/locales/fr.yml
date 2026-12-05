@@ -25,6 +25,9 @@ fr:
         phone_number: Téléphone
         mobile_phone_number: Téléphone mobile
         organization_link: Organisation
+        agent_id: Agent
+        email: Adresse électronique
+        data_stream_codes: Habilitations
       membership/roles:
         member: Agent
         local_administrator: Administrateur local
@@ -38,8 +41,13 @@ fr:
               invalid: doit comporter 14 chiffres
         membership:
           attributes:
+            agent_id:
+              taken: est déjà rattaché à cette organisation
             organization_link:
               siret_already_attached: désigne un SIRET auquel l'agent est déjà rattaché
+            data_stream_codes:
+              required_for_member: doit compter au moins un flux pour un membre
+              not_subscribed: "contient un flux auquel l'organisation n'est pas abonnée : « %{code} »"
 
   activemodel:
     errors:

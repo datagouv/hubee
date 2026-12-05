@@ -9,6 +9,11 @@ class Membership < ApplicationRecord
   # Pas de `dependent:` — la cascade est portée par la base.
   has_many :data_stream_accesses
 
+  # === Attributs ===
+  # Un rattachement ne change ni de personne ni d'organisation : on en retire un, on en crée un autre.
+  attr_readonly :agent_id, :organization_link_id
+  delegate :email, to: :agent, allow_nil: true
+
   # === Enums ===
   # `validate: true` fait d'une valeur inconnue une erreur de validation là où Rails
   # lèverait une ArgumentError dès l'affectation.
@@ -25,12 +30,41 @@ class Membership < ApplicationRecord
   validates :phone_number, :mobile_phone_number, format: {with: PhoneNumber::E164_FORMAT}, allow_nil: true
   validates :job_title, length: {maximum: 255}
 
-  # L'invariant traverse une jointure, aucun index ne peut le tenir : validation seule. Tout écrivain
-  # verrouille donc la ligne de l'agent avant de le rattacher (cf. Hubee::Shared::RegisterAgent), sans quoi
-  # deux rattachements simultanés ne se verraient pas.
+  # L'invariant traverse une jointure, aucun index ne peut le tenir : validation seule, sous le verrou de
+  # l'agent (voir les callbacks), sans quoi deux rattachements simultanés ne se verraient pas.
   validate :one_membership_per_siret
 
+  # Un membre a toujours au moins une habilitation : aucun chemin de la V2 n'en laisse un sans. Un
+  # administrateur local sans habilitation voit tous les flux.
+  validate :member_habilitated
+
+  # === Callbacks ===
+  # Les validations tournent dans la transaction de l'enregistrement : le verrou fait attendre tout autre
+  # rattachement du même agent jusqu'à sa fin, et `one_membership_per_siret` le voit alors. Appelé hors
+  # transaction (une validation seule), il est relâché aussitôt, sans effet.
+  before_validation :lock_agent, on: :create, if: -> { agent&.persisted? }
+
   # === Méthodes d'instance ===
+  # L'adresse désigne l'agent : connu, il est rattaché tel quel ; inconnu, il naît de l'adresse seule.
+  # `normalizes` d'Agent s'applique aussi à la recherche : casse et espaces n'en créent pas un second.
+  # Sur un rattachement enregistré, `attr_readonly` refuse le changement de personne.
+  def email=(email)
+    self.agent = Agent.find_or_initialize_by(email:)
+  end
+
+  # Un agent est unique par son adresse, même quand deux ajouts simultanés font naître la même : le
+  # second rattache l'agent du premier, relu par l'adresse. L'index le révèle si le premier n'a pas
+  # commité, la validation sinon ; le point de sauvegarde garde utilisable la transaction englobante.
+  # Lève comme `save!` sur toute autre invalidité. Rend vrai si l'agent est né de cet enregistrement : les
+  # traces de l'appelant le disent (le verrou de l'agent, relu, n'en garde pas la marque).
+  def save_with_agent!
+    transaction do
+      agent_created = agent&.new_record? ? save_new_agent : false
+      save!
+      agent_created
+    end
+  end
+
   # Les codes des flux habilités. `map` et non `pluck` : lit l'association si elle est
   # préchargée.
   def data_stream_codes = data_stream_accesses.map(&:data_stream_code)
@@ -50,14 +84,31 @@ class Membership < ApplicationRecord
 
   private
 
+  def lock_agent = agent.lock!
+
+  def member_habilitated
+    errors.add(:data_stream_codes, :required_for_member) if member? && data_stream_codes.empty?
+  end
+
+  def save_new_agent
+    transaction(requires_new: true) { agent.save! }
+    true
+  rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid => e
+    raise if e.is_a?(ActiveRecord::RecordInvalid) && !e.record.errors.of_kind?(:email, :taken)
+
+    self.agent = Agent.find_by!(email: agent.email)
+    false
+  end
+
   # ProConnect n'atteste que le SIRET : deux rattachements le partageant seraient
-  # indépartageables à la connexion.
+  # indépartageables à la connexion. La même organisation relève de l'unicité : un seul motif.
   def one_membership_per_siret
     return if agent_id.blank? || organization_link.nil?
 
     clash = self.class.joins(:organization_link)
       .where(agent_id:, organization_links: {siret: organization_link.siret})
       .where.not(id: id)
+      .where.not(organization_link_id: organization_link.id)
     errors.add(:organization_link, :siret_already_attached) if clash.exists?
   end
 end

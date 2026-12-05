@@ -43,11 +43,12 @@ RSpec.describe Portail::Deliveries::Index::FetchList do
   end
 
   # Un périmètre vide ne part jamais en aval, quelle que soit l'étape qui appelle : celle-ci le
-  # vérifie elle-même, pour rester réutilisable seule.
+  # vérifie elle-même, pour rester réutilisable seule. Un membre enregistré a toujours une
+  # habilitation (Membership#member_habilitated) : la défense s'éprouve sur un rattachement construit.
   it "fails without calling the upstream when the membership has no access" do
     expect(Portail::HubAPI::Deliveries).not_to receive(:list)
 
-    result = described_class.call(membership: create(:membership), criteria: criteria,
+    result = described_class.call(membership: build(:membership, data_stream_codes: []), criteria: criteria,
       requested_data_streams: [], page: 1)
 
     expect(result).to be_failure

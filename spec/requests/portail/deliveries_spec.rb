@@ -300,8 +300,10 @@ RSpec.describe "Portail::Deliveries", type: :request do
       expect(Capybara.string(response.body)).to have_text("L'état, le filtre ou la page demandés n'existent pas")
     end
 
+    # Un membre habilité seulement sur un flux que l'organisation reçoit par l'API.
     it "explains the lack of habilitation instead of showing a mute empty table" do
-      sign_in_member(data_stream_codes: [])
+      sign_in_member(data_stream_codes: ["DEMO_API"])
+      expect_organisation_subscriptions("DEMO_API" => "api")
       # Un périmètre vide ne part jamais en aval : il y vaudrait « aucun filtre ».
       expect(Portail::HubAPI::Deliveries).not_to receive(:list)
 
@@ -417,7 +419,7 @@ RSpec.describe "Portail::Deliveries", type: :request do
       # l'organisation. Aucune combinaison ne se déduit d'une autre.
       {
         "a member habilitated on both data streams" => {role: :member, codes: ["CERTDC", "DEMO_API"], listed: true},
-        "a member without any habilitation" => {role: :member, codes: [], listed: false},
+        "a member habilitated on the API data stream alone" => {role: :member, codes: ["DEMO_API"], listed: false},
         "a local administrator without habilitation" => {role: :local_administrator, codes: [], listed: true},
         "a local administrator habilitated on both data streams" => {role: :local_administrator, codes: ["CERTDC", "DEMO_API"], listed: true}
       }.each do |agent, setup|
@@ -427,8 +429,8 @@ RSpec.describe "Portail::Deliveries", type: :request do
           else
             sign_in_local_administrator(data_stream_codes: setup[:codes])
           end
+          expect_organisation_subscriptions("CERTDC" => "portal", "DEMO_API" => "api")
           if setup[:listed]
-            expect_organisation_subscriptions("CERTDC" => "portal", "DEMO_API" => "api")
             expect(Portail::HubAPI::Deliveries).to receive(:list)
               # Le reste du hash est éprouvé dans le spec de l'étape FetchList.
               .with(hash_including(data_stream_codes: ["CERTDC"]))
@@ -1660,7 +1662,6 @@ RSpec.describe "Portail::Deliveries", type: :request do
       {
         "a habilitated member" => {role: :member, codes: ["CERTDC"], offered: true},
         "a member outside their habilitations" => {role: :member, codes: ["AEC"], offered: false},
-        "a member without any habilitation" => {role: :member, codes: [], offered: false},
         "a local administrator without habilitation" => {role: :local_administrator, codes: [], offered: true},
         "a local administrator habilitated on the data stream" => {role: :local_administrator, codes: ["CERTDC"], offered: true},
         "a local administrator outside their habilitations" => {role: :local_administrator, codes: ["AEC"], offered: false}
@@ -1786,7 +1787,6 @@ RSpec.describe "Portail::Deliveries", type: :request do
       {
         "a habilitated member" => {role: :member, codes: ["CERTDC"], offered: true},
         "a member outside their habilitations" => {role: :member, codes: ["AEC"], offered: false},
-        "a member without any habilitation" => {role: :member, codes: [], offered: false},
         "a local administrator without habilitation" => {role: :local_administrator, codes: [], offered: true},
         "a local administrator habilitated on the data stream" => {role: :local_administrator, codes: ["CERTDC"], offered: true},
         "a local administrator outside their habilitations" => {role: :local_administrator, codes: ["AEC"], offered: false}
@@ -1892,7 +1892,6 @@ RSpec.describe "Portail::Deliveries", type: :request do
       {
         "a habilitated member" => {role: :member, codes: ["CERTDC"], explained: true},
         "a member outside their habilitations" => {role: :member, codes: ["AEC"], explained: false},
-        "a member without any habilitation" => {role: :member, codes: [], explained: false},
         "a local administrator habilitated on the data stream" => {role: :local_administrator, codes: ["CERTDC"], explained: true},
         "a local administrator without habilitation" => {role: :local_administrator, codes: [], explained: true},
         "a local administrator outside their habilitations" => {role: :local_administrator, codes: ["AEC"], explained: false}
@@ -1971,23 +1970,13 @@ RSpec.describe "Portail::Deliveries", type: :request do
         ))
       end
 
-      it "refuses a member without any habilitation" do
-        sign_in_member(data_stream_codes: [])
-        expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(delivery_on("CERTDC"))
-
-        expect_a_not_found_page
-      end
-
       # Le trou du lien direct : la liste ne propose pas ce flux, mais un identifiant connu ouvrait
       # son télédossier. Le système client de l'organisation le traite, pas le portail : refusé à
       # tous, comme un télédossier hors habilitation. Aucune combinaison ne se déduit d'une autre.
-      # `reads_subscriptions` : les abonnements ne sont lus que si les autres règles laissent passer,
-      # le membre sans habilitation est refusé avant.
       {
-        "a member habilitated on the data stream" => {role: :member, codes: ["CERTDC"], reads_subscriptions: true},
-        "a member without any habilitation" => {role: :member, codes: [], reads_subscriptions: false},
-        "a local administrator without habilitation" => {role: :local_administrator, codes: [], reads_subscriptions: true},
-        "a local administrator habilitated on the data stream" => {role: :local_administrator, codes: ["CERTDC"], reads_subscriptions: true}
+        "a member habilitated on the data stream" => {role: :member, codes: ["CERTDC"]},
+        "a local administrator without habilitation" => {role: :local_administrator, codes: []},
+        "a local administrator habilitated on the data stream" => {role: :local_administrator, codes: ["CERTDC"]}
       }.each do |agent_label, setup|
         it "refuses #{agent_label} a delivery of a data stream the organisation receives through the API, logged as out of perimeter" do
           agent = if setup[:role] == :member
@@ -1995,7 +1984,7 @@ RSpec.describe "Portail::Deliveries", type: :request do
           else
             sign_in_local_administrator(data_stream_codes: setup[:codes])
           end
-          expect_organisation_subscriptions("CERTDC" => "api") if setup[:reads_subscriptions]
+          expect_organisation_subscriptions("CERTDC" => "api")
           expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(delivery_on("CERTDC"))
 
           events = capture_semantic_logger_events { expect_a_not_found_page }
@@ -2110,13 +2099,6 @@ RSpec.describe "Portail::Deliveries", type: :request do
 
       it "shows neither the delivery nor the link to a member habilitated on another data stream" do
         sign_in_member(data_stream_codes: ["AEC"])
-        expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(delivery_with_event_piece_on("CERTDC"))
-
-        expect_no_page_nor_link
-      end
-
-      it "shows neither the delivery nor the link to a member without habilitation" do
-        sign_in_member(data_stream_codes: [])
         expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(delivery_with_event_piece_on("CERTDC"))
 
         expect_no_page_nor_link

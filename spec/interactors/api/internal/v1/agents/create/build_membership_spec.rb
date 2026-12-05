@@ -22,7 +22,7 @@ RSpec.describe API::Internal::V1::Agents::Create::BuildMembership do
         new_record?: true, email: "alice.martin@ville.fr", first_name: "Alice", last_name: "Martin", civility: "ms"
       )
       expect(result.membership.organization_link)
-        .to have_attributes(new_record?: true, siret: "21750056000016", insee_code: "75056")
+        .to have_attributes(persisted?: true, siret: "21750056000016", insee_code: "75056")
       expect([result.send_invitation, result.source_info]).to eq([true, source_info])
     end
 
@@ -39,6 +39,20 @@ RSpec.describe API::Internal::V1::Agents::Create::BuildMembership do
       expect(result.membership.agent).not_to be_changed
       expect(result.membership.organization_link).to eq(link)
       expect([result.send_invitation, result.source_info]).to eq([false, nil])
+    end
+
+    # Deux premiers agents d'une organisation enregistrés ensemble créent chacun le lien : le premier a
+    # commité depuis la recherche du second, dont la validation voit le lien. Le cas de l'index (lien non
+    # encore commité) se joue sur deux connexions, dans create_concurrency_spec.
+    it "reads the link committed meanwhile by a concurrent registration, that the validation finds taken" do
+      link = create(:organization_link, siret: "21750056000016", insee_code: "75056")
+      taken = OrganizationLink.new(siret: "21750056000016", insee_code: "75056").tap(&:validate)
+      expect(OrganizationLink).to receive(:find_or_create_by!).and_raise(ActiveRecord::RecordInvalid.new(taken))
+
+      result = described_class.call(form: build(:api_internal_v1_agent_create_form))
+
+      expect(result.membership.organization_link).to eq(link)
+      expect(OrganizationLink.count).to eq(1)
     end
   end
 end

@@ -10,9 +10,9 @@ Stack : Rails 8.1 · Ruby 4.0 · PostgreSQL 18 · Solid Queue · Active Storage 
 
 Un agent est rattaché à une organisation (*membership*) avec un rôle — **membre** ou **administrateur local** — et des **habilitations par flux** (*data stream codes*) portées par le rattachement.
 
-**Le cas standard est l'agent membre habilité sur un flux**, puis l'administrateur local habilité. Les autres combinaisons (membre sans habilitation, administrateur sans habilitation) sont des cas secondaires. Conséquence directe pour les specs et les exemples : le décor par défaut est le membre habilité — jamais l'administrateur local, qui masquerait le filtrage par habilitation.
+**Le cas standard est l'agent membre habilité sur un flux**, puis l'administrateur local habilité. Un membre a toujours au moins une habilitation ; l'administrateur local sans habilitation est le cas secondaire. Conséquence directe pour les specs et les exemples : le décor par défaut est le membre habilité — jamais l'administrateur local, qui masquerait le filtrage par habilitation.
 
-Toute fonctionnalité de lecture des télédossiers se teste sur la **matrice complète rôle × habilitation**, sur la liste **et** sur le détail — aucune combinaison ne se déduit d'une autre.
+Toute fonctionnalité de lecture des télédossiers se teste sur la **matrice rôle × habilitation**, chaque combinaison atteignable posée, sur la liste **et** sur le détail — aucune combinaison ne se déduit d'une autre.
 
 ## Gel de l'API V2 — reprise partielle (août 2026)
 

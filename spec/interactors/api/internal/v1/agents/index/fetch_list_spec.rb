@@ -6,8 +6,7 @@ RSpec.describe API::Internal::V1::Agents::Index::FetchList do
   describe ".call" do
     def attach(email, siret:)
       membership = create(:membership, agent: create(:agent, email:),
-        organization_link: OrganizationLink.find_or_create_by!(siret:, insee_code: "75056"))
-      create(:data_stream_access, membership:, data_stream_code: "CERTDC")
+        organization_link: OrganizationLink.find_or_create_by!(siret:, insee_code: "75056"), data_stream_codes: ["CERTDC"])
       membership.agent
     end
 
