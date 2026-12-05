@@ -79,8 +79,9 @@ Alors("la page porte le socle DSFR complet") do
   expect(page).to have_content("HubEE")
   expect(page).to have_content("Plateforme d'échange sécurisé de fichiers entre administrations")
 
-  # Navigation principale
-  expect(page).to have_link("Télédossiers", href: "/teledossiers")
+  # Navigation principale : présente, sans les télédossiers, qui demandent une connexion
+  expect(page).to have_css("nav.fr-nav[role='navigation']")
+  expect(page).to have_no_link("Télédossiers")
 
   # Landmark main + contenu de la page d'accueil
   expect(page).to have_css("main#content[role='main']")
