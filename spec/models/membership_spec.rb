@@ -54,6 +54,17 @@ RSpec.describe Membership, type: :model do
       expect(saved.update(job_title: "Juriste")).to be(true)
     end
 
+    # `previously_new_record?` survit au commit : l'objet qui a créé l'agent dans une transaction antérieure,
+    # réutilisé pour le rattacher, désigne un agent que les autres voient. Le verrou est dû.
+    it "locks an agent created by an earlier transaction, through the very object that created it" do
+      created = Agent.create!(email: "alice.martin@ville.fr")
+      membership = build(:membership, agent: created, organization_link: link)
+      expect(created).to receive(:lock!).ordered.and_call_original
+      expect(membership).to receive(:one_membership_per_siret).ordered.and_call_original
+
+      expect(membership.save).to be(true)
+    end
+
     # Une suppression simultanée : l'enregistrement échoue, rien n'est écrit.
     it "fails on a known agent deleted before its lock, writing nothing" do
       known = Agent.find(agent.id)
@@ -279,6 +290,13 @@ RSpec.describe Membership, type: :model do
 
     def addition(email: "alice.martin@ville.fr") = link.memberships.build(email:, data_stream_codes: ["CERTDC"])
 
+    # L'agent relu après la collision est né d'une autre transaction : il est verrouillé comme tout agent connu.
+    def expect_reread_agent_locked
+      allow(Agent).to receive(:find_by!).and_wrap_original do |original, *args, **options|
+        original.call(*args, **options).tap { |found| expect(found).to receive(:lock!).and_call_original }
+      end
+    end
+
     it "saves a new agent with the membership, that tells it was born" do
       membership = addition
 
@@ -304,6 +322,7 @@ RSpec.describe Membership, type: :model do
       newcomer = membership.agent
       concurrent = Agent.create!(email: "alice.martin@ville.fr", first_name: "Alicia")
       expect(newcomer).to receive(:save!).once.and_wrap_original { |original| original.call(validate: false) }
+      expect_reread_agent_locked
 
       expect(membership.save_with_agent!).to be(true)
 
@@ -315,6 +334,7 @@ RSpec.describe Membership, type: :model do
     it "attaches the agent created meanwhile, that the address validation finds taken" do
       membership = addition
       concurrent = create(:agent, email: "alice.martin@ville.fr")
+      expect_reread_agent_locked
 
       expect(membership.save_with_agent!).to be(true)
 
