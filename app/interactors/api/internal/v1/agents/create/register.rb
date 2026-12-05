@@ -7,13 +7,7 @@ module API
         class Create
           # Une écriture sans sa trace n'a pas lieu : tout se fait dans une seule transaction, le lien
           # d'organisation compris. Les vérifications ont précédé : seuls les refus nés d'un appel simultané
-          # sont rendus, toute autre invalidité lève.
-          #
-          # Pas d'étape partagée avec le portail : les invariants (verrou de l'agent, un rattachement par SIRET,
-          # agent unique par adresse même sous concurrence, membre habilité) vivent dans Membership. Ce qui reste
-          # diffère d'une plateforme à l'autre : l'origine et les champs des traces (`send_invitation` demandé
-          # par l'appelant, `source_info`), et le vocabulaire de l'échec (des `refusals` de l'API, des erreurs
-          # sur le formulaire au portail).
+          # sont rendus, toute autre invalidité lève. Les invariants vivent dans Membership.
           class Register
             include Interactor
             include TraceOrigin
