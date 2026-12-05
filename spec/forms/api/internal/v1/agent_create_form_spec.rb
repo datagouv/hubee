@@ -256,6 +256,24 @@ RSpec.describe API::Internal::V1::AgentCreateForm do
     end
   end
 
+  describe "#registration" do
+    it "exposes its registration" do
+      registered = form(
+        {civility: "ms"},
+        {job_title: "Officier d'état civil", phone_number: "+33123456789", mobile_phone_number: "+33612345678"}
+      ).registration
+
+      expect(registered).to eq(
+        Hubee::AgentRegistration.new(
+          email: "alice.martin@ville.fr", first_name: "Alice", last_name: "Martin", civility: "ms",
+          siret: "21750056000016", insee_code: "75056", role: "member", data_stream_codes: ["CERTDC"],
+          job_title: "Officier d'état civil", phone_number: "+33123456789", mobile_phone_number: "+33612345678",
+          send_invitation: false, source_info: nil
+        )
+      )
+    end
+  end
+
   # La forme du payload, enveloppe `agent` en moins.
   describe "#error_details" do
     it "nests the reasons on the membership under it, in French" do

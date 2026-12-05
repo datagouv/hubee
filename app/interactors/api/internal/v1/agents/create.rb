@@ -7,10 +7,10 @@ module API
         class Create
           include Interactor::Organizer
 
-          # Les vérifications accumulent leurs motifs sans s'interrompre. Seule Register
+          # Les vérifications accumulent leurs motifs sans s'interrompre. Seule RegisterAgent
           # écrit, après les appels réseau : la transaction ne reste jamais ouverte pendant l'un d'eux.
           organize ValidatePayload, CheckMemberships, Shared::CheckOrganizations, Shared::CheckDataStreams, EnsureNoRefusal,
-            Register, EnqueueInvitation
+            ResolveOrigin, Hubee::Shared::RegisterAgent, EnqueueInvitation
         end
       end
     end
