@@ -405,7 +405,7 @@ RSpec.describe "Portail::Reauthentications", type: :request do
       reauthenticate(from: sensitive_probe_path)
 
       expect(response).to redirect_to("/agents/nouveau")
-      expect(flash[:notice]).to eq("Connexion confirmée. Vous pouvez ajouter un agent pendant 30 minutes.")
+      expect(flash[:notice]).to eq("Connexion confirmée. Vous pouvez ajouter un agent pendant 15 minutes.")
       expect(granted_session).to have_attributes(id: session[:provider_session_id],
         reauthenticated_for: sensitive_purpose, reauthenticated_at: Time.current, acr: "eidas0-mfa", amr: ["mfa"])
       expect(AccessDecision.last).to have_attributes(outcome: "granted", kind: "reauthentication", acr: "eidas0-mfa")

@@ -60,19 +60,19 @@ RSpec.describe Portail::BaseController, type: :controller do
   end
 
   # La preuve est datée plutôt que l'horloge avancée : au-delà de 30 minutes, la session elle-même
-  # expirerait par inactivité.
+  # expirerait par inactivité. La preuve d'une action sensible vaut 15 minutes.
   it "lets a sensitive action through after a recent reauthentication" do
     prove("credentials:42")
-    provider_session.update_column(:reauthenticated_at, 29.minutes.ago)
+    provider_session.update_column(:reauthenticated_at, 14.minutes.ago)
 
     get :index, params: {id: "7"}
 
     expect(response).to have_http_status(:ok)
   end
 
-  it "departs for a reauthentication when a sensitive action has no proof of less than 30 minutes" do
+  it "departs for a reauthentication when a sensitive action has no proof of less than 15 minutes" do
     prove("credentials:42")
-    provider_session.update_column(:reauthenticated_at, 31.minutes.ago)
+    provider_session.update_column(:reauthenticated_at, 16.minutes.ago)
     expect_logout
 
     get :index, params: {id: "7"}
@@ -82,7 +82,7 @@ RSpec.describe Portail::BaseController, type: :controller do
 
   it "departs for a reauthentication when the proof expires within the margin" do
     prove("credentials:42")
-    provider_session.update_column(:reauthenticated_at, 26.minutes.ago)
+    provider_session.update_column(:reauthenticated_at, 11.minutes.ago)
     expect_logout
 
     patch :update, params: {id: "7"}
@@ -92,7 +92,7 @@ RSpec.describe Portail::BaseController, type: :controller do
 
   it "lets the action through with a proof outside the margin" do
     prove("credentials:42")
-    provider_session.update_column(:reauthenticated_at, 25.minutes.ago)
+    provider_session.update_column(:reauthenticated_at, 10.minutes.ago)
 
     patch :update, params: {id: "7"}
 
@@ -163,12 +163,12 @@ RSpec.describe Portail::BaseController, type: :controller do
   # La page ne propose le formulaire que s'il reste le temps de le remplir ; l'échéance est la vraie.
   it "tells a page that a sensitive action is locked when its proof expires within the margin" do
     prove("credentials:42")
-    provider_session.update_column(:reauthenticated_at, 25.minutes.ago)
+    provider_session.update_column(:reauthenticated_at, 10.minutes.ago)
 
     get :new, params: {id: "7"}
     expect(response.body).to eq("true #{5.minutes.from_now}")
 
-    provider_session.update_column(:reauthenticated_at, 26.minutes.ago)
+    provider_session.update_column(:reauthenticated_at, 11.minutes.ago)
     get :new, params: {id: "7"}
     expect(response.body).to eq("false ")
   end

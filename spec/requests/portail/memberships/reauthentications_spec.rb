@@ -55,7 +55,7 @@ RSpec.describe "Portail::Memberships::Reauthentications", type: :request do
 
   it "departs for a reauthentication when the proof expires within 5 minutes" do
     sign_in_local_administrator(data_stream_codes: ["CERTDC"])
-    grant_proof(age: 26.minutes)
+    grant_proof(age: 11.minutes)
     expect_reauthentication_logout
 
     post "/agents/nouveau/reauthentification"
@@ -67,7 +67,7 @@ RSpec.describe "Portail::Memberships::Reauthentications", type: :request do
 
   it "goes back to the form with a proof outside the margin" do
     sign_in_local_administrator(data_stream_codes: ["CERTDC"])
-    grant_proof(age: 10.minutes)
+    grant_proof(age: 5.minutes)
     expect(Portail::ProConnect::Client).not_to receive(:reauthentication_logout_url)
 
     post "/agents/nouveau/reauthentification"

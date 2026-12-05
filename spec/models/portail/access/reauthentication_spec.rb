@@ -70,7 +70,7 @@ RSpec.describe Portail::Access::Reauthentication do
     # Débloquée selon la marge ; l'échéance montrée reste celle de la preuve, jamais avancée de la marge.
     it "unlocks with the real deadline of the proof, and locks within the margin" do
       prove
-      travel 20.minutes
+      travel 5.minutes
 
       expect(described_class.status(provider_session, action: :agent_addition, subject_id: "x", margin: 5.minutes))
         .to have_attributes(unlocked?: true, unlocked_until: 10.minutes.from_now)
@@ -94,11 +94,11 @@ RSpec.describe Portail::Access::Reauthentication do
   end
 
   # Une réauthentification prouve la fraîcheur, quelle que soit l'action qui l'a demandée.
-  it "satisfies the sensitive level within 30 minutes, consumed or not" do
+  it "satisfies the sensitive level within 15 minutes, consumed or not" do
     prove
     described_class.consume!(provider_session, purpose:)
 
-    travel 29.minutes
+    travel 14.minutes
     expect(described_class.satisfied?(provider_session, level: :sensitive, purpose: "other:1")).to be(true)
 
     travel 2.minutes
@@ -108,7 +108,7 @@ RSpec.describe Portail::Access::Reauthentication do
   # La marge : la preuve doit valoir encore au moins ce temps-là.
   it "refuses a sensitive proof that expires within the margin" do
     prove
-    travel 25.minutes
+    travel 10.minutes
 
     expect(described_class.satisfied?(provider_session, level: :sensitive, purpose: "other:1", margin: 5.minutes))
       .to be(true)
@@ -120,7 +120,7 @@ RSpec.describe Portail::Access::Reauthentication do
   end
 
   # Une identité vérifiée vaut a fortiori second facteur : la preuve faite pour les identifiants
-  # débloque l'ajout d'un agent pendant 30 minutes, même consommée.
+  # débloque l'ajout d'un agent pendant 15 minutes, même consommée.
   it "unlocks a sensitive action with a proof made for credentials" do
     prove(purpose: described_class.purpose(:credentials, "42"))
     described_class.consume!(provider_session, purpose: described_class.purpose(:credentials, "42"))
