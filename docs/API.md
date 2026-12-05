@@ -129,7 +129,7 @@ donne deux appels.
 | `membership.role` | oui | `member` ou `local_administrator`, jamais déduit d'une valeur par défaut |
 | `membership.job_title` | non | 255 caractères au plus |
 | `membership.phone_number`, `membership.mobile_phone_number` | non | format E.164 (`+33123456789`) ; un numéro national français est mis en forme, tout autre numéro mal formé est refusé |
-| `membership.data_stream_codes` | oui | une liste de chaînes, toujours fournie : une liste absente, `null`, un élément `null` ou toute autre forme sont refusés. Au moins un code pour un `member` ; une liste vide (`[]`) donne à un `local_administrator` l'accès à tous les flux de son organisation (hub-api l'envoie ainsi pour l'administrateur local déclaré à l'abonnement). Un code compte de 1 à 100 caractères, accents compris, sans aucun espacement (espace insécable comprise), une fois retirés les espaces en bord (`" CERTDC"` vaut `CERTDC`) ; il est un identifiant opaque : les doublons exacts sont retirés, la casse n'est jamais changée (`CERTDC` et `certdc` sont deux codes). 100 codes distincts au plus (51 codes en production au 26/10/2026). Chaque code doit être connu de hub-api sous ce code exact (une reconnaissance vaut une heure) : un seul code inconnu refuse tout l'appel, et chaque code inconnu est cité dans son motif. Un code mal formé est refusé avant toute vérification : tant qu'il en reste un, hub-api n'est interrogé sur aucun code, et les codes inconnus ne sont cités qu'une fois les codes mal formés corrigés. Les codes sont vérifiés même quand le référentiel des organisations ne répond pas, dans l'ordre transmis, jusqu'à la première panne de hub-api : les suivants ne sont examinés qu'au prochain appel |
+| `membership.data_stream_codes` | oui | une liste de chaînes, toujours fournie : une liste absente, `null`, un élément `null` ou toute autre forme sont refusés. Au moins un code pour un `member` ; une liste vide (`[]`) donne à un `local_administrator` l'accès à tous les flux de son organisation (hub-api l'envoie ainsi pour l'administrateur local déclaré à l'abonnement). Un code compte de 1 à 100 caractères, accents compris, sans aucun espacement (espace insécable comprise), une fois retirés les espaces en bord (`" CERTDC"` vaut `CERTDC`) ; il est un identifiant opaque : les doublons exacts sont retirés, la casse n'est jamais changée (`CERTDC` et `certdc` sont deux codes). 100 codes distincts au plus (51 codes en production au 26/10/2026). Chaque code doit être, sous ce code exact, celui d'un abonnement de l'organisation : les abonnements sont lus auprès de hub-api, sans cache, une fois par appel. Un code auquel l'organisation n'est pas abonnée, inconnu du référentiel des flux compris, refuse tout l'appel, et chacun est cité dans son motif. Un code mal formé est refusé avant toute vérification : tant qu'il en reste un, les abonnements ne sont pas lus, et les codes non abonnés ne sont cités qu'une fois les codes mal formés corrigés. Les abonnements ne sont lus ni pour une organisation refusée ou mal formée (son motif suffit), ni quand le référentiel des organisations ne répond pas (réponse 503) |
 | `source_info` | non | au premier niveau, à côté de l'enveloppe `agent` (il décrit l'appel, pas l'agent) ; placé dans `agent`, il est ignoré. Un objet aux seules clés facultatives `import` (`true` ou `false` JSON), `job_id` et `report_id` (entier JSON, sans borne, ou `null`) ; `{}` est admis. Toute autre forme (`null`, une chaîne, une clé inconnue, un `import` qui n'est pas un booléen, un id qui n'est pas un entier, même `3.0`…) est refusée (422). Lu dans le corps JSON seul, comme `send_invitation`. Seulement tracé : la réponse ne change pas |
 
 L'invitation part en différé, après l'enregistrement, et seulement quand l'appel crée l'agent et demande
@@ -194,8 +194,8 @@ des contrôles »).
 | 409 | agent déjà rattaché à ce SIRET sous un autre code guichet (un seul rattachement par SIRET) | motif sur `membership.insee_code` |
 | 422 | champ manquant ou invalide | motif sur chaque champ concerné |
 | 422 | organisation inconnue du référentiel V1 | motif sur `membership.siret` |
-| 422 | code de flux inconnu de hub-api | un motif par code inconnu sur `membership.data_stream_codes`, qui le cite |
-| 503 | référentiel V1 (hub-api) injoignable ou incohérent, pour l'organisation comme pour un code de flux : réessayable, sans en-tête `Retry-After` | `{"error": "service_unavailable", "message": "…"}` |
+| 422 | code de flux auquel l'organisation n'est pas abonnée, inconnu du référentiel des flux compris | un motif par code sur `membership.data_stream_codes`, qui le cite : « contient un code de flux auquel l'organisation n'est pas abonnée : « AEC » » |
+| 503 | référentiel V1 (hub-api) injoignable ou incohérent, pour l'organisation ou ses abonnements : réessayable, sans en-tête `Retry-After` | `{"error": "service_unavailable", "message": "…"}` |
 | 500 | agent existant dont l'adresse change, ou qui est supprimé, au même instant : rien n'est écrit, rejouable (l'agent est alors créé) | `{"error": "internal_server_error", "message": "…"}` |
 
 Chaque écriture laisse sa trace (`agent.created` si l'agent est créé, `membership.created`) : le
@@ -367,8 +367,11 @@ appel) ne passe donc par aucun état intermédiaire. `PUT` n'existe pas (404).
   rattachement disparaissent avec lui ;
 - **sans `id`** : création. `siret`, `insee_code`, `role` et `data_stream_codes` sont obligatoires,
   comme à l'enregistrement ; l'organisation est vérifiée au référentiel V1 ;
-- `data_stream_codes` remplace la liste entière. Seuls les codes ajoutés sont vérifiés auprès de hub-api,
-  100 codes distincts au plus sur toute la liste, chaque code n'étant demandé qu'une fois ;
+- `data_stream_codes` remplace la liste entière, 100 codes distincts au plus à ajouter sur toute la liste.
+  Les codes ajoutés doivent être parmi les abonnements de l'organisation du rattachement (lus auprès de
+  hub-api, sans cache, une fois par organisation) : sinon, motif
+  sur `data_stream_codes` de l'élément, qui cite chaque code. Un code déjà détenu n'est jamais revérifié :
+  une habilitation dont l'abonnement a pris fin ne bloque pas la modification du rattachement ;
 - `"all_data_streams": true` est exigé quand un rattachement devient « administrateur local avec
   `[]` », c'est-à-dire accès à tous les flux, sans l'être déjà ; il est refusé sur tout autre état final ;
 - les valeurs sont lues telles quelles : une valeur du mauvais type (`"role": 1`, `"_destroy": "true"`)
@@ -419,8 +422,8 @@ celui cité le plus bas, la ligne à corriger.
 | 403 | client sans le droit `internal:agents:update`, dont hub-api | `{"error": "forbidden", "message": "…"}` |
 | 404 | agent inconnu | `{"error": "not_found", "message": "…"}` |
 | 409 | adresse déjà portée par un autre agent | motif sur `email` |
-| 422 | champ manquant ou invalide, règle de l'agent enfreinte, organisation inconnue du référentiel V1, code de flux inconnu de hub-api | motifs imbriqués, ci-dessus |
-| 503 | référentiel V1 (hub-api) injoignable, seulement sans aucun autre motif | `{"error": "service_unavailable", "message": "…"}` |
+| 422 | champ manquant ou invalide, règle de l'agent enfreinte, organisation inconnue du référentiel V1, code de flux ajouté auquel l'organisation n'est pas abonnée | motifs imbriqués, ci-dessus |
+| 503 | référentiel V1 (hub-api) injoignable, pour une organisation ou ses abonnements, seulement sans aucun autre motif | `{"error": "service_unavailable", "message": "…"}` |
 
 Un refus n'écrit rien. Pas de contrôle de version (`ETag`) : une modification ne touche que ce
 qu'elle cite, et deux modifications simultanées du même champ laissent la dernière, les traces

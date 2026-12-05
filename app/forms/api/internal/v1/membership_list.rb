@@ -29,6 +29,8 @@ module API
           @entries = readable? ? read_entries : []
         end
 
+        # Tous les rattachements à créer (des MembershipCreation), qu'écrit Update::Write ; `new_memberships` n'en
+        # garde que ceux à vérifier.
         def creations = entries.grep(MembershipCreation)
 
         def updates = entries.grep(MembershipUpdate)
@@ -43,11 +45,16 @@ module API
           !rejected?
         end
 
-        # Les entrées que vérifient les étapes partagées avec l'enregistrement : les organisations des
-        # créations, les codes de tout élément qui en apporte. Au-delà de la borne, aucun code n'est demandé.
-        def organization_entries = creations.select { it.valid_on?(:siret, :insee_code) }
+        # Les rattachements à créer (des MembershipCreation) dont l'organisation est bien désignée :
+        # CheckOrganizations la vérifie.
+        def new_memberships = creations.select { it.valid_on?(:siret, :insee_code) }
 
-        def data_stream_entries = errors.of_kind?(:base, :too_many_data_stream_codes) ? [] : codes_carriers
+        # Les rattachements demandés, créés ou modifiés (des DesiredMembership), dont la liste de codes est bien
+        # formée : CheckSubscriptions confronte leurs codes ajoutés aux abonnements. Au-delà de la borne de codes,
+        # aucun n'est vérifié.
+        def requested_memberships
+          errors.of_kind?(:base, :too_many_data_stream_codes) ? [] : requested_memberships_with_well_formed_codes
+        end
 
         # Un élément est désigné par sa position, seul repère d'un rattachement à créer ; seuls ceux en erreur
         # figurent. Les motifs de la liste entière vont sous `base`.
@@ -99,8 +106,10 @@ module API
           (element["_destroy"] == true) ? MembershipRemoval.new(by_id[id]) : MembershipUpdate.new(by_id[id], element)
         end
 
-        # Les éléments qui apportent des codes bien formés : leurs codes ajoutés se vérifient.
-        def codes_carriers = entries.grep(DesiredMembership).select { it.valid_on?(:data_stream_codes) }
+        # Les retraits et les éléments rejetés ne demandent aucun rattachement : ils n'ont pas de codes.
+        def requested_memberships_with_well_formed_codes
+          entries.grep(DesiredMembership).select { it.valid_on?(:data_stream_codes) }
+        end
 
         def well_formed
           if !@raw.is_a?(Array)
@@ -147,9 +156,10 @@ module API
           row[:entry].errors.add(:siret, same_organization ? :organization_already_attached : :siret_already_attached)
         end
 
-        # Chaque code distinct à vérifier coûte une question à hub-api, chaque élément n'étant borné que seul.
+        # Chaque élément n'est borné que seul : la borne vaut aussi pour les codes distincts à vérifier sur toute
+        # la liste, et arrête un appel abusif, même interne.
         def bound_data_stream_codes
-          codes = codes_carriers.flat_map(&:data_stream_codes_to_verify)
+          codes = requested_memberships_with_well_formed_codes.flat_map(&:data_stream_codes_to_verify)
           return if codes.uniq.size <= MembershipRulesValidator::MAX_DATA_STREAM_CODES
 
           errors.add(:base, :too_many_data_stream_codes, count: MembershipRulesValidator::MAX_DATA_STREAM_CODES)

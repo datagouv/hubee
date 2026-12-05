@@ -41,7 +41,7 @@ RSpec.describe API::Internal::V1::Agents::Create do
       # Les deux appels se retrouvent après avoir constaté l'organisation inconnue de la V2, puis
       # chacun garde sa transaction ouverte sur ses traces : l'autre cherche le lien sans le voir.
       barrier = Concurrent::CyclicBarrier.new(2)
-      stub_hub_api_v2_data_stream(code: "CERTDC")
+      stub_subscribed_data_streams("CERTDC")
       expect(Hubee::HubAPI::Organizations).to receive(:find).twice do
         raise "barrier timed out" unless barrier.wait(5)
         Hubee::Organization.new(name: "Mairie de Paris")
@@ -73,7 +73,7 @@ RSpec.describe API::Internal::V1::Agents::Create do
       # l'agent fait attendre le second jusqu'à la fin de la transaction du premier : la validation
       # d'unicité voit alors le rattachement.
       barrier = Concurrent::CyclicBarrier.new(2)
-      stub_hub_api_v2_data_stream(code: "CERTDC")
+      stub_subscribed_data_streams("CERTDC")
       expect(Hubee::HubAPI::Organizations).to receive(:find).twice do
         raise "barrier timed out" unless barrier.wait(5)
         Hubee::Organization.new(name: "Mairie de Paris")
@@ -103,7 +103,7 @@ RSpec.describe API::Internal::V1::Agents::Create do
     it "makes an attachment written outside this code wait for the lock" do
       agent = create(:agent, email: "alice.martin@ville.fr")
       organization_link = create(:organization_link, siret: "21750056000016", insee_code: "75056")
-      stub_hub_api_v2_data_stream(code: "CERTDC")
+      stub_subscribed_data_streams("CERTDC")
       expect(Hubee::HubAPI::Organizations).to receive(:find).and_return(Hubee::Organization.new(name: "Mairie de Paris"))
       outside = nil
       on_membership_save do |original|
@@ -130,7 +130,7 @@ RSpec.describe API::Internal::V1::Agents::Create do
         original.call(**attributes, &block).tap { expect(it).to receive(:lock!).and_return(it) }
       end
       barrier = Concurrent::CyclicBarrier.new(2)
-      stub_hub_api_v2_data_stream(code: "CERTDC")
+      stub_subscribed_data_streams("CERTDC")
       expect(Hubee::HubAPI::Organizations).to receive(:find).twice do
         raise "barrier timed out" unless barrier.wait(5)
         Hubee::Organization.new(name: "Mairie de Paris")
@@ -168,7 +168,8 @@ RSpec.describe API::Internal::V1::Agents::Create do
     # rendre inutilisable la transaction du second.
     it "registers the same new agent twice at the same time in two organisations, under a single agent" do
       barrier = Concurrent::CyclicBarrier.new(2)
-      stub_hub_api_v2_data_stream(code: "CERTDC")
+      stub_subscribed_data_streams("CERTDC")
+      stub_subscribed_data_streams("CERTDC", siret: "13002526500013")
       expect(Hubee::HubAPI::Organizations).to receive(:find).twice do
         raise "barrier timed out" unless barrier.wait(5)
         Hubee::Organization.new(name: "Mairie de Paris")
@@ -207,7 +208,8 @@ RSpec.describe API::Internal::V1::Agents::Create do
       # Les deux appels se retrouvent après leurs vérifications, et le premier garde sa transaction
       # ouverte sur sa trace : sans verrou, la validation du second ne verrait pas le rattachement.
       barrier = Concurrent::CyclicBarrier.new(2)
-      stub_hub_api_v2_data_stream(code: "CERTDC")
+      stub_subscribed_data_streams("CERTDC")
+      stub_subscribed_data_streams("CERTDC", insee_code: "75101")
       expect(Hubee::HubAPI::Organizations).to receive(:find).twice do
         raise "barrier timed out" unless barrier.wait(5)
         Hubee::Organization.new(name: "Mairie de Paris")

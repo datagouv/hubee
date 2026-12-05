@@ -29,7 +29,7 @@ module API
         end
 
         # Seuls les codes que l'appel ajoute : ceux déjà détenus ont été vérifiés à leur attribution, et un
-        # code disparu du référentiel ne doit pas bloquer la correction d'un autre champ.
+        # abonnement qui a pris fin ne doit pas bloquer la correction d'un autre champ.
         def data_stream_codes_to_verify = data_stream_codes - membership.data_stream_codes
 
         private

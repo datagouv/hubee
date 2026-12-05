@@ -43,7 +43,7 @@ RSpec.describe "PATCH /api/internal/v1/agents/:id", type: :request do
   it "changes the role and the habilitations of a membership" do
     agent = habilitated_agent
     membership = agent.memberships.sole
-    stub_hub_api_v2_data_stream(code: "DECES")
+    stub_subscribed_data_streams("DECES")
 
     modify(agent.id, {agent: {memberships: [{id: membership.id, role: "local_administrator", data_stream_codes: ["CERTDC", "DECES"]}]}})
 
@@ -56,7 +56,7 @@ RSpec.describe "PATCH /api/internal/v1/agents/:id", type: :request do
   it "adds a membership, checking its organisation and its codes" do
     agent = habilitated_agent
     stub_hub_api_organization_found(siret: "21130055300016", type: "SI", branch_code: "13055")
-    stub_hub_api_v2_data_stream(code: "DECES")
+    stub_subscribed_data_streams("DECES", siret: "21130055300016", insee_code: "13055")
 
     modify(agent.id, {agent: {memberships: [creation(codes: ["DECES"])]}})
 
@@ -81,7 +81,7 @@ RSpec.describe "PATCH /api/internal/v1/agents/:id", type: :request do
   it "moves the agent to another organisation of the same SIRET in one call" do
     agent = habilitated_agent
     stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75101")
-    stub_hub_api_v2_data_stream(code: "CERTDC")
+    stub_subscribed_data_streams("CERTDC", siret: "21750056000016", insee_code: "75101")
 
     modify(agent.id, {agent: {memberships: [
       {id: agent.memberships.sole.id, _destroy: true}, creation(siret: "21750056000016", insee_code: "75101")
@@ -119,7 +119,6 @@ RSpec.describe "PATCH /api/internal/v1/agents/:id", type: :request do
   it "refuses a membership on a SIRET already attached, with its reason, and writes nothing" do
     agent = habilitated_agent
     stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75101")
-    stub_hub_api_v2_data_stream(code: "CERTDC")
 
     expect {
       modify(agent.id, {agent: {civility: "ms", memberships: [creation(siret: "21750056000016", insee_code: "75101")]}})
@@ -166,28 +165,76 @@ RSpec.describe "PATCH /api/internal/v1/agents/:id", type: :request do
     expect(json).to eq("email" => ["est déjà celle d'un autre agent"])
   end
 
-  it "answers 422 indexed by position for an unknown organisation and an unknown code" do
+  # Une organisation inconnue n'est abonnée à rien : ses codes ne reçoivent pas de second motif.
+  it "answers 422 indexed by position for an unknown organisation and a code unknown to the referential" do
     agent = habilitated_agent
     stub_hub_api_organization_not_found(siret: "21130055300016")
-    stub_hub_api_v2_data_stream_not_found(code: "INCONNU")
+    stub_subscribed_data_streams("CERTDC")
 
     modify(agent.id, {agent: {memberships: [
-      {id: agent.memberships.sole.id, job_title: "DGS"}, creation(codes: ["INCONNU"])
+      {id: agent.memberships.sole.id, job_title: "DGS", data_stream_codes: ["CERTDC", "INCONNU"]}, creation
     ]}})
 
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json).to eq("memberships" => {"1" => {
-      "siret" => ["ne désigne, avec ce code INSEE, aucune organisation du référentiel"],
-      "data_stream_codes" => ["contient un code de flux inconnu du référentiel : « INCONNU »"]
-    }})
+    expect(json).to eq("memberships" => {
+      "0" => {"data_stream_codes" => ["contient un code de flux auquel l'organisation n'est pas abonnée : « INCONNU »"]},
+      "1" => {"siret" => ["ne désigne, avec ce code INSEE, aucune organisation du référentiel"]}
+    })
   end
 
   it "answers 503 when the V1 referential is unavailable" do
     agent = habilitated_agent
     stub_hub_api_organization_error(siret: "21130055300016")
-    stub_hub_api_v2_data_stream(code: "CERTDC")
 
     expect { modify(agent.id, {agent: {memberships: [creation]}}) }.not_to change { written }
+
+    expect(response).to have_http_status(:service_unavailable)
+    expect(json).to eq(
+      "error" => "service_unavailable", "message" => "Le référentiel V1 ne répond pas. Réessayez dans quelques instants."
+    )
+  end
+
+  # Une habilitation ne s'accorde que sur un flux auquel l'organisation est abonnée.
+  it "refuses to grant a data stream the organisation is not subscribed to" do
+    agent = habilitated_agent
+    stub_hub_api_organization_found(siret: "21130055300016", type: "SI", branch_code: "13055")
+    stub_subscribed_data_streams("CERTDC")
+    stub_subscribed_data_streams("DECES", siret: "21130055300016", insee_code: "13055")
+
+    expect {
+      modify(agent.id, {agent: {memberships: [
+        {id: agent.memberships.sole.id, data_stream_codes: ["CERTDC", "DECES"]}, creation(codes: ["DECES", "AEC"])
+      ]}})
+    }.not_to change { written }
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(json).to eq("memberships" => {
+      "0" => {"data_stream_codes" => ["contient un code de flux auquel l'organisation n'est pas abonnée : « DECES »"]},
+      "1" => {"data_stream_codes" => ["contient un code de flux auquel l'organisation n'est pas abonnée : « AEC »"]}
+    })
+  end
+
+  # Seuls les codes ajoutés se vérifient : l'abonnement disparu ne bloque pas la modification du rattachement.
+  it "keeps a held habilitation whose subscription has ended" do
+    agent = habilitated_agent
+    membership = agent.memberships.sole
+    stub_subscribed_data_streams("DECES")
+
+    modify(agent.id, {agent: {memberships: [{id: membership.id, job_title: "DGS", data_stream_codes: ["CERTDC", "DECES"]}]}})
+
+    expect(response).to have_http_status(:ok)
+    expect(json["memberships"]).to contain_exactly(
+      include("id" => membership.id, "job_title" => "DGS", "data_stream_codes" => contain_exactly("CERTDC", "DECES"))
+    )
+  end
+
+  it "answers 503 when the subscriptions cannot be read" do
+    agent = habilitated_agent
+    stub_hub_api_v2_subscriptions_error(siret: "21750056000016")
+
+    expect {
+      modify(agent.id, {agent: {memberships: [{id: agent.memberships.sole.id, data_stream_codes: ["CERTDC", "DECES"]}]}})
+    }.not_to change { written }
 
     expect(response).to have_http_status(:service_unavailable)
     expect(json).to eq(

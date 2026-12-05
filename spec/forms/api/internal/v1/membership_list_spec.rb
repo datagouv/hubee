@@ -37,7 +37,7 @@ RSpec.describe API::Internal::V1::MembershipList do
         .to eq(base: [{error: :too_many, count: 10}])
     end
 
-    # Chaque code distinct coûte une question à hub-api : chaque élément n'est borné que seul.
+    # Chaque élément n'est borné que seul : la borne vaut aussi pour les codes distincts à vérifier sur toute la liste.
     it "refuses, under base, more distinct codes to verify than the bound, and verifies none" do
       agent = habilitated_agent
       codes = Array.new(101) { "CODE#{it}" }
@@ -48,7 +48,7 @@ RSpec.describe API::Internal::V1::MembershipList do
       ])
 
       expect(submitted.errors.details).to eq(base: [{error: :too_many_data_stream_codes, count: 100}])
-      expect(submitted.data_stream_entries).to eq([])
+      expect(submitted.requested_memberships).to eq([])
     end
 
     it "counts once a code cited twice, and never a code already held" do
@@ -204,7 +204,7 @@ RSpec.describe API::Internal::V1::MembershipList do
     end
   end
 
-  describe "#organization_entries" do
+  describe "#new_memberships" do
     it "gives the creations whose organisation is well designated" do
       agent = habilitated_agent
 
@@ -212,11 +212,11 @@ RSpec.describe API::Internal::V1::MembershipList do
         {"id" => agent.memberships.sole.id, "job_title" => "DGS"}, creation, creation(siret: "123")
       ])
 
-      expect(submitted.organization_entries).to eq([submitted.entries.second])
+      expect(submitted.new_memberships).to eq([submitted.entries.second])
     end
   end
 
-  describe "#data_stream_entries" do
+  describe "#requested_memberships" do
     it "gives the elements whose codes are well formed" do
       agent = habilitated_agent
 
@@ -225,7 +225,7 @@ RSpec.describe API::Internal::V1::MembershipList do
         creation.merge("data_stream_codes" => ["AVEC ESPACE"])
       ])
 
-      expect(submitted.data_stream_entries).to eq([submitted.entries.first])
+      expect(submitted.requested_memberships).to eq([submitted.entries.first])
     end
   end
 end

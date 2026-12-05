@@ -67,11 +67,11 @@ module API
           super
         end
 
-        # Les entrées que vérifient les étapes partagées avec la modification : le form lui-même, seul
-        # rattachement demandé, quand ce qu'elles examinent est valide.
-        def organization_entries = valid_on?(:siret, :insee_code) ? [self] : []
+        # Le form est le seul rattachement demandé, et il est à créer : il se donne lui-même aux étapes partagées
+        # avec la modification, quand ce qu'elles examinent est bien formé.
+        def new_memberships = valid_on?(:siret, :insee_code) ? [self] : []
 
-        def data_stream_entries = valid_on?(:data_stream_codes) ? [self] : []
+        def requested_memberships = valid_on?(:data_stream_codes) ? [self] : []
 
         def data_stream_codes_to_verify = data_stream_codes
 
