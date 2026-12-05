@@ -27,3 +27,25 @@ Fonctionnalité: Les agents de la structure
     Alors il ne voit pas les agents dans le menu
     Quand il ouvre directement l'adresse des agents
     Alors il obtient une page introuvable
+
+  # L'ajout est une action sensible : l'administrateur confirme d'abord sa connexion avec ProConnect,
+  # qui le ramène sur le formulaire, débloqué pour un temps.
+  Scénario: L'administrateur local ajoute un collègue
+    Étant donné il est administrateur local habilité sur le seul flux "CERTDC"
+    Et il s'est connecté
+    Quand il ouvre les agents depuis le menu
+    Et il clique sur le lien "Ajouter un agent"
+    Et il clique sur "S'identifier avec ProConnect"
+    Alors il lit "Vous pouvez ajouter un agent jusqu'à"
+    Quand il saisit "alice.martin@example.gouv.fr" dans "Adresse électronique"
+    Et il saisit "Juriste" dans "Fonction"
+    Et il coche "Certificat de décès électronique"
+    Et il clique sur "Ajouter l'agent"
+    Alors il lit "alice.martin@example.gouv.fr a été ajouté à l'organisation."
+    Et la liste des agents porte l'adresse "alice.martin@example.gouv.fr"
+
+  Scénario: Le membre ne peut pas ajouter d'agent
+    Étant donné il est membre habilité sur le seul flux "CERTDC"
+    Et il s'est connecté
+    Quand il ouvre directement l'adresse d'ajout d'un agent
+    Alors il obtient une page introuvable

@@ -42,6 +42,13 @@ RSpec.describe Portail::MembershipsHelper, type: :helper do
     end
   end
 
+  describe "#membership_mobile_phone_number" do
+    it "shows the mobile phone number, or a dash" do
+      expect(helper.membership_mobile_phone_number(build(:membership, mobile_phone_number: "+33612345678"))).to eq("+33612345678")
+      expect(helper.membership_mobile_phone_number(build(:membership, mobile_phone_number: nil))).to eq("—")
+    end
+  end
+
   describe "#membership_role" do
     it "names each role in a badge" do
       expect(Capybara.string(helper.membership_role(build(:membership, :local_administrator))))

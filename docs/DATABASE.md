@@ -425,7 +425,9 @@ Event.expired.delete_all  # created_at <= il y a 1 an : la borne est incluse
 
 - **l'origine** : pour l'API, le client (`api_client`, `api_client_uid`), la requête (`request_id`) et,
   quand le client la déclare (en-tête `X-Actor-Id`), la personne (`declared_actor`) ; pour le portail,
-  la requête seule, l'acteur étant l'agent désigné ;
+  la requête (`request_id`) et, quand l'acteur n'est pas l'agent désigné (un administrateur local qui
+  ajoute un agent), l'acteur : `actor_agent_id` et `actor_email`, pour qu'il reste lisible après sa
+  suppression ;
 - **la désignation** de l'objet, lisible après sa suppression : `email`, et `siret` + `insee_code` pour
   un rattachement ;
 - **le contenu**, selon l'action : l'état à plat pour une création ou un retrait, `before` et `after`
@@ -441,7 +443,8 @@ Event.expired.delete_all  # created_at <= il y a 1 an : la borne est incluse
 | `membership.deleted` | `role`, `data_stream_codes` retirés |
 | `subscription_credentials.consulted` | `agent_id`, `subscription_id`, `data_stream_code` |
 
-Une création ou un retrait ne porte aucune donnée personnelle au-delà de l'adresse : ni nom, ni
+Une création ou un retrait ne porte aucune donnée personnelle au-delà de l'adresse — celle de l'agent
+désigné et, pour un ajout par le portail, celle de l'administrateur local qui l'a fait : ni nom, ni
 téléphone, ni fonction. Seule une modification les porte, quand elle les change.
 
 **Évolution.** Une trace est immuable : elle n'est jamais réécrite, même pour suivre un changement de

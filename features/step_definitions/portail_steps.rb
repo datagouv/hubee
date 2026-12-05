@@ -762,8 +762,25 @@ Alors("les agents listés sont :") do |table|
   expect(page).to have_css("h1", text: "Les agents de ma structure")
   signed_in_at = I18n.l(Membership.find_by!(agent: @agent).last_signed_in_at, format: :long)
   expected = table.rows.map { |row| row.map { |cell| (cell == "à sa connexion") ? signed_in_at : cell } }
-  rows = page.all("table tbody tr").map { |row| row.all("td").map { |cell| cell.text.squish }.values_at(0, 4, 5, 6) }
+  rows = page.all("table tbody tr").map { |row| row.all("td").map { |cell| cell.text.squish }.values_at(0, 5, 6, 7) }
   expect(rows).to eq(expected)
+end
+
+Quand("il ouvre directement l'adresse d'ajout d'un agent") do
+  visit "/agents/nouveau"
+end
+
+Quand("il saisit {string} dans {string}") do |value, label|
+  fill_in label, with: value
+end
+
+Quand("il coche {string}") do |label|
+  check label
+end
+
+Alors("la liste des agents porte l'adresse {string}") do |email|
+  expect(page).to have_css("h1", text: "Les agents de ma structure")
+  expect(page).to have_css("table tbody td", text: email)
 end
 
 Quand("il clique sur le lien {string}") do |label|
