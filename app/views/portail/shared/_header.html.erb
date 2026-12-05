@@ -42,6 +42,11 @@
                       class: "fr-btn fr-btn--icon-left fr-icon-question-line",
                       target: "_blank", rel: "noopener", title: t(".help_title") %>
               </li>
+              <%# Pour tous aussi. Un mailto nu : ni sujet ni corps prérempli, rien de personnel à l'insu de l'agent. %>
+              <li>
+                <%= mail_to support_email, t(".contact"),
+                      class: "fr-btn fr-btn--icon-left fr-icon-mail-line" %>
+              </li>
               <% if agent_signed_in? %>
                 <li>
                   <%# Déconnexion : redirection cross-origin vers ProConnect (SLO), que Turbo
