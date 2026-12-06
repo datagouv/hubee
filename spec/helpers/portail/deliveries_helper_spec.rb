@@ -145,7 +145,8 @@ RSpec.describe Portail::DeliveriesHelper, type: :helper do
       expect(page).to have_link("Télécharger",
         href: "/teledossiers/94b1b09d-b47f-4480-9b48-93b8b36108f2/pieces/a1111111-1111-1111-1111-111111111111")
       expect(page).to have_link(exact_text: "Télécharger, recue.pdf")
-      expect(page).to have_css("a.fr-link.fr-link--download[data-turbo='false']")
+      # Sans détail, l'icône n'a plus à réserver sa ligne : réalignée comme celle de l'archive.
+      expect(page).to have_css("a.fr-link.fr-link--download.delivery-download-link[data-turbo='false']")
       expect(page).to have_css("a span.fr-sr-only", exact_text: ", recue.pdf")
       expect(page).to have_no_css(".fr-link__detail")
       expect(page).to have_no_css("a[aria-label]")
@@ -237,7 +238,7 @@ RSpec.describe Portail::DeliveriesHelper, type: :helper do
 
       expect(page).to have_link(exact_text: "Télécharger les 2 pièces reçues (ZIP)",
         href: "/teledossiers/94b1b09d-b47f-4480-9b48-93b8b36108f2/archive")
-      expect(page).to have_css("a.fr-link.fr-link--download.delivery-archive-link[data-turbo='false'] > span",
+      expect(page).to have_css("a.fr-link.fr-link--download.delivery-download-link.delivery-archive-link[data-turbo='false'] > span",
         exact_text: "Télécharger les 2 pièces reçues")
       expect(page).to have_no_css("a .fr-link__detail")
       expect(page).to have_no_css("a .fr-sr-only")
@@ -336,7 +337,7 @@ RSpec.describe Portail::DeliveriesHelper, type: :helper do
       expect(page).to have_text("Une fois le téléchargement fait, actualisez la page.")
       expect(page).to have_link(exact_text: "Télécharger l'archive de la pièce reçue (ZIP)",
         href: "/teledossiers/94b1b09d-b47f-4480-9b48-93b8b36108f2/archive")
-      expect(page).to have_css("a.fr-link.fr-link--download.delivery-archive-link[data-turbo='false'] > span",
+      expect(page).to have_css("a.fr-link.fr-link--download.delivery-download-link.delivery-archive-link[data-turbo='false'] > span",
         exact_text: "Télécharger l'archive de la pièce reçue")
       expect(page).to have_no_css("a[aria-describedby]")
       expect(page).to have_no_css("a[download]")

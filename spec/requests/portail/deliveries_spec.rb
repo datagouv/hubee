@@ -1035,6 +1035,32 @@ RSpec.describe "Portail::Deliveries", type: :request do
       expect(page).to have_no_link(href: %r{/pieces/a2222222})
     end
 
+    # Mêmes largeurs pour chaque inventaire : les tableaux du dépôt et des pièces ajoutées se
+    # suivent, leurs colonnes s'alignent d'un tableau à l'autre.
+    it "gives every inventory the same columns" do
+      sign_in_member
+      expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(
+        build(:portail_delivery,
+          attachments: [build(:portail_attachment, filename: "recue.pdf")],
+          events: [build(:portail_event, event_type: "attachment.created",
+            attachments: [build(:portail_attachment, id: "a2222222-2222-2222-2222-222222222222", filename: "ajoutee.pdf")])])
+      )
+
+      get "/teledossiers/#{delivery_id}"
+
+      expect(response).to have_http_status(:success)
+
+      tables = Capybara.string(response.body).all(".fr-table.delivery-attachments table")
+      expect(tables.size).to eq(2)
+      tables.each do |table|
+        expect(table.all("colgroup col").map { |col| col[:class] }).to eq(%w[
+          delivery-attachments__filename delivery-attachments__kind delivery-attachments__size delivery-attachments__access
+        ])
+      end
+      # Un nom de fichier long passe à la ligne plutôt que d'élargir sa colonne.
+      expect(tables.first).to have_css("tbody td:first-child.fr-cell--multiline", text: "recue.pdf")
+    end
+
     # Le total compte les pièces du dépôt et les pièces ajoutées ; celle qui manque se lit dans
     # les tableaux.
     it "offers the archive of the received pieces, deposited and added, out of all of them" do

@@ -117,7 +117,7 @@ module Portail
       return delivery_attachment_state(attachment) unless attachment.state_received?
 
       link_to teledossier_piece_path(delivery.id, attachment.id),
-        class: "fr-link fr-link--download",
+        class: "fr-link fr-link--download delivery-download-link",
         # Surtout pas `download` : il enregistrerait la réponse quelle qu'elle soit, page d'erreur
         # comprise. `turbo: false` : Turbo ne sait pas suivre une réponse qui n'est pas du HTML.
         data: {turbo: false} do

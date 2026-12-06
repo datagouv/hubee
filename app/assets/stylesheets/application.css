@@ -132,22 +132,47 @@
   }
 }
 
+/* delivery-attachments : les inventaires de pièces d'un télédossier (portail/deliveries/_attachments).
+   Largeurs fixes : le dépôt et chaque lot de pièces ajoutées sont des tableaux distincts, qui se
+   suivent ; calés chacun sur son contenu, leurs colonnes ne s'aligneraient pas. Le nom du fichier
+   prend le reste et passe à la ligne. Même largeur minimale que la liste, pour le mobile. */
+.delivery-attachments table {
+  min-width: 40rem;
+  table-layout: fixed;
+  width: 100%;
+}
+
+.delivery-attachments .delivery-attachments__kind {
+  width: 14rem;
+}
+
+.delivery-attachments .delivery-attachments__size {
+  width: 7rem;
+}
+
+.delivery-attachments .delivery-attachments__access {
+  width: 10rem;
+}
+
+/* delivery-download-link : un lien de téléchargement sans `fr-link__detail`, celui de l'archive
+   (portail/deliveries/_archive_link) comme celui d'une pièce (DeliveriesHelper). Le DSFR réserve
+   sous l'icône la ligne du détail : le lien remonterait en haut de sa cellule, sa ligne de tableau
+   grandirait. L'icône reprend l'alignement d'une icône de lien. */
+.delivery-download-link::after {
+  margin-bottom: 0;
+  vertical-align: calc((0.75em - var(--icon-size)) * 0.5);
+}
+
 /* delivery-archive-link : le lien de l'archive (portail/deliveries/_archive_link), rendu par
-   _archive_access et _retrieval_callout.
-   Sans `fr-link__detail`, l'icône n'a plus à réserver sa ligne : elle reprend l'alignement d'une
-   icône de lien, et l'aide éventuelle vient juste sous le lien. Seul le `span` du libellé se
-   coupe : le format qui le suit reste sur la ligne de l'icône, qui ne part jamais seule. */
+   _archive_access et _retrieval_callout. L'aide éventuelle vient juste sous le lien. Seul le
+   `span` du libellé se coupe : le format qui le suit reste sur la ligne de l'icône, qui ne part
+   jamais seule. */
 .delivery-archive-link {
   white-space: nowrap;
 }
 
 .delivery-archive-link > span {
   white-space: normal;
-}
-
-.delivery-archive-link::after {
-  margin-bottom: 0;
-  vertical-align: calc((0.75em - var(--icon-size)) * 0.5);
 }
 
 /* membership-data-streams-column : l'en-tête de la colonne des flux (portail/memberships/index).
