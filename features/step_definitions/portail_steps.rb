@@ -355,7 +355,7 @@ Alors("il voit l'inventaire des pièces et l'historique") do
   expect(page).to have_css("h2", text: "Pièces du télédossier")
   expect(page).to have_text("certificat.pdf")
   expect(page).to have_css("h2", text: "Historique")
-  expect(page).to have_text("George DUBOIS a modifié le statut : Nouveau → Reçu")
+  expect(page).to have_text("George DUBOIS a passé le télédossier de Nouveau à Reçu")
 end
 
 Alors("la liste est celle de l'état {string}") do |label|
@@ -390,11 +390,10 @@ Alors("il obtient en pièce jointe le fichier {string} qu'il a joint") do |filen
   expect(page.body.b).to eq(Rails.root.join("spec/fixtures/files", filename).binread)
 end
 
-# La trace porte le nom de la pièce, tel que déclaré : c'est lui que la lecture V1 apparie.
+# La trace porte le nom de la pièce, tel que déclaré : c'est lui que la lecture V1 apparie, et
+# lui que la phrase de l'historique cite.
 Alors("l'historique porte le téléchargement de {string} par {string}") do |filename, author|
-  expect(page).to have_css("li.delivery-timeline__entry", text: "#{author} a téléchargé une pièce") { |entry|
-    entry.has_css?("p", exact_text: filename)
-  }
+  expect(page).to have_css("li.delivery-timeline__entry", text: "#{author} a téléchargé « #{filename} »")
 end
 
 # Le plafond d'événements est un relevé de l'amont, pas un contrat : le fake sait le poser, les
@@ -494,7 +493,7 @@ end
 
 # L'auteur est publié : l'émetteur du dossier le lit. Le nom exact, donc, pas la seule phrase.
 Alors("l'historique porte le changement signé {string}") do |author|
-  expect(page).to have_text("#{author} a modifié le statut")
+  expect(page).to have_text("#{author} a passé le télédossier")
 end
 
 # Fermer appartient à l'émetteur : jamais proposé. Le formulaire doit exister pour que

@@ -76,6 +76,11 @@ module Portail
         class: ["fr-badge", STATE_BADGES[delivery.state]].compact)
     end
 
+    # Le même badge, dans une phrase : petit, et en ligne.
+    def delivery_state_inline_badge(state)
+      tag.span(delivery_state_label(state), class: ["fr-badge", "fr-badge--sm", STATE_BADGES[state]].compact)
+    end
+
     def delivery_transmitted_at(delivery) = delivery_time(delivery.transmitted_at)
 
     def delivery_updated_at(delivery) = delivery_time(delivery.updated_at)
