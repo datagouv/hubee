@@ -613,6 +613,29 @@ RSpec.describe "Portail::Deliveries", type: :request do
         expect(page).to have_no_css("#delivery-filters .fr-grid-row #delivery-period")
       end
 
+      # Des colonnes à largeur fixe : passer d'un état à l'autre ne fait plus sauter le tableau, et
+      # les dates courtes le font tenir à côté du menu, sans défilement horizontal.
+      it "renders the list with fixed columns and short dates" do
+        sign_in_member
+        expect(Portail::HubAPI::Deliveries).to receive(:list).and_return(upstream_list(deliveries: [
+          build(:portail_delivery_summary, transmitted_at: Time.zone.local(2026, 8, 20, 14, 30),
+            updated_at: Time.zone.local(2026, 9, 1, 9, 5))
+        ]))
+
+        get "/teledossiers"
+
+        expect(response).to have_http_status(:success)
+
+        table = Capybara.string(response.body).find(".fr-table.delivery-list table")
+        expect(table.all("colgroup col").map { |col| col[:class] })
+          .to eq(%w[delivery-list__number delivery-list__data-stream delivery-list__date delivery-list__date])
+        # Seul le nom du flux passe à la ligne : un numéro coupé à ses tirets se lirait mal.
+        expect(table).to have_css("tbody td:nth-child(2).fr-cell--multiline")
+        expect(table).to have_css("tbody td.fr-cell--multiline", count: 1)
+        expect(table).to have_css("tbody td", exact_text: "20/08/2026 14h30")
+        expect(table).to have_css("tbody td", exact_text: "01/09/2026 09h05")
+      end
+
       # Un tri est un lien d'en-tête : le tri courant est annoncé, un clic l'inverse, un clic sur
       # l'autre colonne part des plus récentes. Les filtres voyagent avec.
       it "sorts by the column headers, carrying the filters along" do

@@ -49,6 +49,17 @@ RSpec.describe Portail::DeliveriesHelper, type: :helper do
     end
   end
 
+  describe "#delivery_list_time" do
+    # Format court : la liste tient sans défilement, à côté du menu des états.
+    it "writes the day and the time in short" do
+      expect(helper.delivery_list_time(Time.zone.local(2026, 8, 20, 14, 30))).to eq("20/08/2026 14h30")
+    end
+
+    it "falls back to a dash when the upstream leaves the date empty" do
+      expect(helper.delivery_list_time(nil)).to eq("—")
+    end
+  end
+
   describe "#delivery_applicant" do
     it "renders the applicant full name when the upstream serves one" do
       expect(helper.delivery_applicant(build(:portail_delivery))).to eq("George DUBOIS")

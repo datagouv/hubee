@@ -25,14 +25,21 @@
         <%= t(".total", count: @page.pagination.total) %>
       </p>
 
-      <%# Emboîtement DSFR qui porte le défilement horizontal. Pas de colonne « État » :
-          l'amont ne sert qu'un état à la fois. Les dates se trient par leur en-tête. %>
-      <div class="fr-table fr-table--bordered">
+      <%# Emboîtement DSFR qui porte le défilement horizontal, sur mobile seulement : les colonnes
+          ont une largeur fixe (application.css). Pas de colonne « État » : l'amont ne sert qu'un
+          état à la fois. Les dates se trient par leur en-tête. %>
+      <div class="fr-table fr-table--bordered delivery-list">
         <div class="fr-table__wrapper">
           <div class="fr-table__container">
             <div class="fr-table__content">
               <table>
                 <caption><%= t(".caption", state: delivery_state_label(@criteria.state)) %></caption>
+                <colgroup>
+                  <col class="delivery-list__number">
+                  <col class="delivery-list__data-stream">
+                  <col class="delivery-list__date">
+                  <col class="delivery-list__date">
+                </colgroup>
                 <thead>
                   <tr>
                     <th scope="col"><%= t("portail.deliveries.fields.number") %></th>
@@ -45,9 +52,9 @@
                   <% @deliveries.each do |delivery| %>
                     <tr>
                       <td><%= link_to delivery.number, teledossier_path(delivery.id) %></td>
-                      <td><%= data_stream_name(delivery.data_stream_code, @data_stream_names[delivery.data_stream_code]) %></td>
-                      <td><%= delivery_transmitted_at(delivery) %></td>
-                      <td><%= delivery_updated_at(delivery) %></td>
+                      <td class="fr-cell--multiline"><%= data_stream_name(delivery.data_stream_code, @data_stream_names[delivery.data_stream_code]) %></td>
+                      <td><%= delivery_list_time(delivery.transmitted_at) %></td>
+                      <td><%= delivery_list_time(delivery.updated_at) %></td>
                     </tr>
                   <% end %>
                 </tbody>

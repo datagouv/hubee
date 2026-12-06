@@ -7,6 +7,7 @@ fr:
   time:
     formats:
       timeline: "%A %d/%m - %H:%M"
+      list: "%d/%m/%Y %Hh%M"
       month: "%B %Y"
       hour: "%H h %M"
 
