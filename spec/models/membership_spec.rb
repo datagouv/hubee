@@ -33,21 +33,28 @@ RSpec.describe Membership, type: :model do
     it "locks a known agent before judging a new membership" do
       known = Agent.find(agent.id)
       membership = build(:membership, agent: known, organization_link: link)
-      expect(known).to receive(:lock!).ordered.and_call_original
+      expect(Agent).to receive(:lock).ordered.and_call_original
       expect(membership).to receive(:one_membership_per_siret).ordered.and_call_original
 
       expect(membership.save).to be(true)
     end
 
-    # Un agent né dans la transaction n'est visible d'aucune autre : rien à attendre. Relu par le verrou,
-    # il perdrait `previously_new_record?`, par quoi l'appelant sait qu'il est né.
+    # Sous agent.save, l'agent verrouillé porte les changements de la demande : le relire les effacerait.
+    it "keeps the in-memory changes of the agent it locks" do
+      known = Agent.find(agent.id)
+      known.email = "nouvelle.adresse@ville.fr"
+
+      build(:membership, agent: known, organization_link: link).validate
+
+      expect(known.email).to eq("nouvelle.adresse@ville.fr")
+    end
+
+    # Un agent né dans la transaction n'est visible d'aucune autre : rien à attendre.
     it "does not lock a new agent, saved with the membership or just before it, nor the agent of a saved membership" do
       newcomer = build(:agent)
       just_saved = build(:membership, email: "nouvel.agent@ville.fr")
       saved = create(:membership, agent: agent, organization_link: link)
-      expect(newcomer).not_to receive(:lock!)
-      expect(just_saved.agent).not_to receive(:lock!)
-      expect(saved.agent).not_to receive(:lock!)
+      expect(Agent).not_to receive(:lock)
 
       expect(build(:membership, agent: newcomer).save).to be(true)
       expect(just_saved.save_with_agent!).to be(true)
@@ -59,7 +66,7 @@ RSpec.describe Membership, type: :model do
     it "locks an agent created by an earlier transaction, through the very object that created it" do
       created = Agent.create!(email: "alice.martin@ville.fr")
       membership = build(:membership, agent: created, organization_link: link)
-      expect(created).to receive(:lock!).ordered.and_call_original
+      expect(Agent).to receive(:lock).ordered.and_call_original
       expect(membership).to receive(:one_membership_per_siret).ordered.and_call_original
 
       expect(membership.save).to be(true)
@@ -123,6 +130,68 @@ RSpec.describe Membership, type: :model do
         organization_link: create(:organization_link, siret: "99999999900002"))
 
       expect(elsewhere).to be_valid
+    end
+
+    # Changer d'organisation sous le même SIRET : le retrait et la création s'écrivent ensemble, par l'agent.
+    it "lets a membership take the SIRET of one removed in the same write" do
+      twin_link = create(:organization_link, siret: "99999999900001", insee_code: "002")
+      leaving = create(:membership, agent: agent, organization_link: twin_link)
+      agent.reload.memberships.find { it.id == leaving.id }.mark_for_destruction
+
+      arriving = agent.memberships.build(organization_link: link, data_stream_codes: ["CERTDC"])
+
+      expect(arriving).to be_valid
+    end
+
+    # La même organisation relève de l'unicité, même derrière une création sœur sur le même SIRET.
+    it "reports an organisation already attached once, after a new sibling of the same SIRET" do
+      create(:membership, agent: agent, organization_link: link)
+      twin_link = create(:organization_link, siret: "99999999900001", insee_code: "002")
+      agent.reload.memberships.load
+      agent.memberships.build(organization_link: twin_link, data_stream_codes: ["CERTDC"])
+      again = agent.memberships.build(organization_link: link, data_stream_codes: ["CERTDC"])
+
+      expect(again).not_to be_valid
+      expect(again.errors.details).to eq(agent_id: [{error: :taken, value: agent.id}])
+    end
+
+    # La base ne voit pas encore deux créations d'une même écriture : le motif va sur la seconde.
+    it "refuses the second of two new memberships of the same SIRET" do
+      twin_link = create(:organization_link, siret: "99999999900001", insee_code: "002")
+      first = agent.memberships.build(organization_link: link, data_stream_codes: ["CERTDC"])
+      second = agent.memberships.build(organization_link: twin_link, data_stream_codes: ["CERTDC"])
+      duplicate = agent.memberships.build(organization_link: link, data_stream_codes: ["CERTDC"])
+
+      expect(first).to be_valid
+      expect(second).not_to be_valid
+      expect(second.errors.details).to eq(organization_link: [{error: :siret_already_attached}])
+      expect(duplicate).not_to be_valid
+      expect(duplicate.errors.details).to eq(agent_id: [{error: :taken, value: agent.id}])
+    end
+
+    # Deux créations d'une organisation encore sans lien portent chacune le sien, non enregistré : c'est la
+    # même organisation, donc un doublon, pas un autre code INSEE.
+    it "reports the same new organisation twice as a duplicate, not as another INSEE code" do
+      agent.memberships.build(organization_link: OrganizationLink.new(siret: "21130055300016", insee_code: "13055"), data_stream_codes: ["CERTDC"])
+      duplicate = agent.memberships.build(organization_link: OrganizationLink.new(siret: "21130055300016", insee_code: "13055"),
+        data_stream_codes: ["CERTDC"])
+
+      expect(duplicate).not_to be_valid
+      expect(duplicate.errors.details).to eq(agent_id: [{error: :taken, value: agent.id}])
+    end
+
+    # Des rattachements antérieurs à la règle partagent un SIRET : l'organisation d'un rattachement enregistré
+    # ne change pas, seule une création les confronte.
+    it "does not judge an inherited shared SIRET on a saved membership" do
+      membership = create(:membership, agent: agent, organization_link: link)
+      twin_link = create(:organization_link, siret: "99999999900001", insee_code: "002")
+      described_class.insert({agent_id: agent.id, organization_link_id: twin_link.id, role: "local_administrator"})
+
+      membership.job_title = "Cheffe de bureau"
+
+      expect(membership).to be_valid
+      expect(agent.memberships.build(organization_link: create(:organization_link, siret: "99999999900001", insee_code: "003"),
+        data_stream_codes: ["CERTDC"])).not_to be_valid
     end
   end
 
@@ -285,6 +354,16 @@ RSpec.describe Membership, type: :model do
 
   # Un agent est unique par son adresse : deux ajouts simultanés de la même nouvelle adresse rattachent le
   # même agent (course réelle sur deux connexions : create_concurrency_spec).
+  describe "#event_subject" do
+    # L'adresse et l'organisation désignent l'objet d'une trace, même après la suppression de l'agent.
+    it "describes the object of a trace by the address and the organisation" do
+      membership = build(:membership, agent: build(:agent, email: "alice.martin@ville.fr"),
+        organization_link: build(:organization_link, siret: "21750056000016", insee_code: "75056"))
+
+      expect(membership.event_subject).to eq(email: "alice.martin@ville.fr", siret: "21750056000016", insee_code: "75056")
+    end
+  end
+
   describe "#save_with_agent!" do
     let(:link) { create(:organization_link) }
 
@@ -292,9 +371,7 @@ RSpec.describe Membership, type: :model do
 
     # L'agent relu après la collision est né d'une autre transaction : il est verrouillé comme tout agent connu.
     def expect_reread_agent_locked
-      allow(Agent).to receive(:find_by!).and_wrap_original do |original, *args, **options|
-        original.call(*args, **options).tap { |found| expect(found).to receive(:lock!).and_call_original }
-      end
+      expect(Agent).to receive(:lock).once.and_call_original
     end
 
     it "saves a new agent with the membership, that tells it was born" do
@@ -391,7 +468,7 @@ RSpec.describe Membership, type: :model do
     it "builds the accesses of the given codes, in order and once each" do
       membership = build(:membership)
 
-      membership.data_stream_codes = ["CERTDC", "AEC", "", nil, "CERTDC", " AEC "]
+      membership.data_stream_codes = ["CERTDC", "AEC", "", "CERTDC", " AEC "]
 
       expect(membership.data_stream_accesses.map(&:data_stream_code)).to eq(["CERTDC", "AEC"])
       expect(membership.data_stream_accesses).to all(be_new_record)
@@ -405,22 +482,97 @@ RSpec.describe Membership, type: :model do
       expect(membership.reload.data_stream_codes).to contain_exactly("CERTDC", "AEC")
     end
 
-    # Rails détacherait aussitôt les anciennes habilitations, ce que la clé non nulle refuse.
-    it "refuses to replace the accesses of a saved membership, leaving them untouched" do
+    # Comme les `*_ids=` de Rails, mais par différence : les accès conservés restent les mêmes lignes.
+    it "replaces the accesses of a saved membership by difference" do
+      membership = create(:membership, data_stream_codes: ["CERTDC", "DECES"])
+      kept = membership.data_stream_accesses.find_by!(data_stream_code: "DECES")
+
+      membership.data_stream_codes = ["DECES", "AEC"]
+      membership.save!
+
+      expect(membership.reload.data_stream_codes).to contain_exactly("DECES", "AEC")
+      expect(membership.data_stream_accesses).to include(kept)
+    end
+
+    # Un administrateur local sans habilitation devenu membre n'est jamais, même un instant, un membre
+    # sans habilitation : rôle et codes se valident ensemble.
+    it "judges role and codes together on a saved membership" do
+      membership = create(:membership, :local_administrator)
+
+      membership.assign_attributes(role: "member", data_stream_codes: ["AEC"])
+
+      expect(membership.save).to be(true)
+      expect(membership.reload).to have_attributes(role: "member", data_stream_codes: ["AEC"])
+    end
+
+    it "judges the final codes, not those in database" do
       membership = create(:membership, data_stream_codes: ["CERTDC"])
 
-      expect { membership.data_stream_codes = ["AEC"] }
-        .to raise_error(ArgumentError, "les habilitations d'un rattachement enregistré ne se remplacent pas ici")
+      membership.data_stream_codes = []
 
+      expect(membership).not_to be_valid
+      expect(membership.errors.details[:data_stream_codes]).to eq([{error: :required_for_member}])
       expect(membership.reload.data_stream_codes).to eq(["CERTDC"])
     end
 
-    it "does not save a new membership with an invalid code" do
+    # La case cachée d'un groupe de cases à cocher poste une chaîne vide.
+    it "ignores the blank code a form posts" do
+      membership = build(:membership, data_stream_codes: ["", "AEC"])
+
+      expect(membership.data_stream_codes).to eq(["AEC"])
+    end
+
+    # `null` deviendrait `[]` : tous les flux pour un administrateur local.
+    it "refuses what is not a list of strings, leaving the accesses untouched" do
+      membership = create(:membership, data_stream_codes: ["CERTDC"])
+
+      [nil, "AEC", [nil], [1], {"code" => "AEC"}].each do |value|
+        membership.data_stream_codes = value
+
+        expect(membership).not_to be_valid
+        expect(membership.errors.details[:data_stream_codes]).to eq([{error: :not_a_list}])
+        expect(membership.data_stream_codes).to eq(["CERTDC"])
+      end
+    end
+
+    it "forgets a refused value once given a list" do
+      membership = build(:membership, data_stream_codes: nil)
+
+      membership.data_stream_codes = ["AEC"]
+
+      expect(membership).to be_valid
+    end
+
+    it "refuses more than 100 codes" do
+      membership = build(:membership, data_stream_codes: Array.new(101) { "CODE#{it}" })
+
+      expect(membership).not_to be_valid
+      expect(membership.errors.details[:data_stream_codes]).to eq([{error: :too_many, count: 100}])
+      expect(membership.errors.full_messages).to eq(["Habilitations ne peut pas compter plus de 100 codes distincts"])
+    end
+
+    it "names each malformed code and does not save it" do
       membership = build(:membership, data_stream_codes: ["CERTDC", "pas un code"])
 
       expect { membership.save }.not_to change { [Membership.count, DataStreamAccess.count] }
 
-      expect(membership.errors.details[:data_stream_accesses]).to eq([{error: :invalid}])
+      expect(membership.errors.details[:data_stream_codes]).to eq([{error: :invalid_code, code: "pas un code"}])
+      expect(membership.errors.messages[:data_stream_codes]).to eq(["contient un code invalide : « pas un code »"])
+    end
+  end
+
+  describe "#persisted_data_stream_codes" do
+    it "reads the codes in database, whatever the codes given since" do
+      membership = create(:membership, data_stream_codes: ["CERTDC"])
+
+      membership.data_stream_codes = ["AEC"]
+
+      expect(membership.persisted_data_stream_codes).to eq(["CERTDC"])
+      expect(membership.data_stream_codes).to eq(["AEC"])
+    end
+
+    it "is empty for a new membership" do
+      expect(build(:membership, data_stream_codes: ["AEC"]).persisted_data_stream_codes).to eq([])
     end
   end
 end

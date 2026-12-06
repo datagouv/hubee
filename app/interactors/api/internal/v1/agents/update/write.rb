@@ -7,20 +7,26 @@ module API
         class Update
           # Une écriture sans sa trace n'a pas lieu : tout se fait dans une seule transaction.
           #
-          # L'agent puis ses rattachements sont verrouillés, dans l'ordre de tout écrivain (cf. Membership),
-          # et la demande est rejugée sur l'état verrouillé : un autre appel a pu retirer, modifier ou ajouter un
-          # rattachement depuis la validation. Les codes de flux déjà détenus alors ne sont pas revérifiés : ils
-          # l'ont été à leur attribution.
+          # L'agent est verrouillé, comme par tout écrivain de ses rattachements (cf. Membership), et la demande
+          # est rejugée sur l'état verrouillé : un autre appel a pu retirer, modifier ou ajouter un rattachement
+          # depuis la validation. `agent.save!` écrit le tout, retraits d'abord : un changement d'organisation
+          # sous le même SIRET libère le SIRET avant de le reprendre.
           class Write
             include Interactor
             include TraceOrigin
 
+            # Les champs d'un rattachement que trace une modification, ses codes de flux en plus.
+            TRACED_MEMBERSHIP_FIELDS = %w[role job_title phone_number mobile_phone_number].freeze
+
             def call
               ActiveRecord::Base.transaction do
                 form = locked_form
-                context.fail!(form:) unless form.valid?
-
-                apply(form)
+                refuse(form) unless form.valid?
+                refuse_codes_added_meanwhile(form)
+                link_new_organizations(form.agent)
+                traces = pending_traces(form.agent)
+                save(form)
+                traces.each(&:call)
               end
               context.agent = Agent.includes(memberships: %i[organization_link data_stream_accesses]).find(context.form.agent.id)
             end
@@ -28,98 +34,95 @@ module API
             private
 
             def locked_form
-              agent = Agent.lock.find(context.form.agent.id)
-              memberships = agent.memberships.includes(:organization_link, :data_stream_accesses).order(:id).lock.to_a
-              AgentUpdateForm.new(agent:, memberships:, payload: context.form.payload)
+              agent = Agent.lock.includes(memberships: %i[organization_link data_stream_accesses]).find(context.form.agent.id)
+              AgentUpdateForm.new(agent:, payload: context.form.payload)
             end
 
-            # Les retraits avant les créations : un changement d'organisation sous le même SIRET libère
-            # le SIRET avant de le reprendre.
-            def apply(form)
-              update_identity(form)
-              form.removals.each { remove(form.agent, it) }
-              form.updates.each { modify(form.agent, it) }
-              form.creations.each { create_membership(form.agent, it) }
+            def refuse(form)
+              context.fail!(form:, refusals: form.email_taken? ? [:email_taken] : [])
             end
 
-            def update_identity(form)
-              changes = form.identity_changes
+            # Les codes ajoutés ont été confrontés aux abonnements avant le verrou. Un code alors détenu, retiré
+            # depuis par un autre appel, est devenu un ajout que personne n'a vérifié : la demande est à rejouer.
+            def refuse_codes_added_meanwhile(form)
+              verified = context.form.codes_to_verify
+              refusals = form.codes_to_verify.filter_map do |position, codes|
+                next if (codes - verified.fetch(position, [])).empty?
+
+                [:changed_meanwhile, {on: form.requested_membership_at(position)}]
+              end
+              context.fail!(form:, refusals:) if refusals.any?
+            end
+
+            # Une organisation sans lien n'en a qu'un, même rattachée à deux agents en même temps.
+            def link_new_organizations(agent)
+              agent.memberships.select { it.new_record? && it.organization_link.new_record? }.each do |membership|
+                link = membership.organization_link
+                membership.organization_link = OrganizationLinks.find_or_create!(siret: link.siret, insee_code: link.insee_code)
+              end
+            end
+
+            # L'état d'avant se lit avant l'écriture, les traces s'écrivent après : l'identité, puis les retraits,
+            # les modifications et les créations.
+            def pending_traces(agent)
+              memberships = agent.memberships.target
+              [
+                identity_trace(agent),
+                *memberships.select(&:marked_for_destruction?).map { removal_trace(it) },
+                *memberships.select { it.persisted? && !it.marked_for_destruction? }.map { modification_trace(it) },
+                *memberships.select(&:new_record?).map { creation_trace(it) }
+              ].compact
+            end
+
+            def identity_trace(agent)
+              changes = agent.changes_to_save.slice("email", "civility")
               return if changes.empty?
 
-              write_identity(form)
-              trace(form.agent, "agent.updated", email: form.agent.email,
-                before: changes.transform_values(&:first), after: changes.transform_values(&:last))
-            end
-
-            # Un appel simultané a pris l'adresse depuis CheckEmailAvailability : la validation d'unicité
-            # d'Agent la voit le plus souvent, l'index unique sinon.
-            def write_identity(form)
-              form.agent.update!(email: form.email, civility: form.civility)
-            rescue ActiveRecord::RecordNotUnique
-              context.fail!(refusals: [:email_taken])
-            rescue ActiveRecord::RecordInvalid => e
-              raise unless e.record.errors.of_kind?(:email, :taken)
-
-              context.fail!(refusals: [:email_taken])
+              -> { trace(agent, "agent.updated", email: agent.email, **before_after(changes)) }
             end
 
             # Les habilitations et les sessions ouvertes sur ce rattachement suivent, par la base. La trace dit
-            # l'accès retiré, lu avant la suppression.
-            def remove(agent, removal)
-              membership = removal.membership
-              access = {role: membership.role, data_stream_codes: membership.data_stream_codes.sort}
-              membership.destroy!
-              trace_membership(agent, membership, "membership.deleted", **access)
+            # l'accès retiré, lu avant la suppression. Elle désigne le rattachement relu avant l'écriture : celui
+            # de l'agent reste marqué pour destruction (`becomes` en garde la marque), et la validation de la
+            # trace le tiendrait pour absent.
+            def removal_trace(membership)
+              access = {role: membership.attribute_in_database(:role), data_stream_codes: membership.persisted_data_stream_codes.sort}
+              removed = Membership.find(membership.id)
+              -> { trace_membership(removed, "membership.deleted", **access) }
             end
 
-            # Les codes ajoutés avant le rôle, les retirés après : l'enregistrement du rôle valide qu'un membre a
-            # une habilitation (Membership#member_habilitated), et un administrateur local sans habilitation
-            # devenu membre n'en aurait encore aucune.
-            def modify(agent, update)
-              changes = update.changes
+            def modification_trace(membership)
+              changes = membership.changes_to_save.slice(*TRACED_MEMBERSHIP_FIELDS)
+              codes = [membership.persisted_data_stream_codes.sort, membership.data_stream_codes.sort]
+              changes["data_stream_codes"] = codes unless codes.first == codes.last
               return if changes.empty?
 
-              membership = update.membership
-              codes_before, codes_after = changes.fetch(:data_stream_codes, [[], []])
-              add_data_stream_codes(membership, codes_after - codes_before)
-              membership.update!(update.final_state.except(:data_stream_codes))
-              remove_data_stream_codes(membership, codes_before - codes_after)
-              trace_membership(agent, membership, "membership.updated",
-                before: changes.transform_values(&:first), after: changes.transform_values(&:last))
+              -> { trace_membership(membership, "membership.updated", **before_after(changes)) }
             end
 
-            # Créés par l'association : la validation du rôle lit aussitôt les codes ajoutés.
-            def add_data_stream_codes(membership, codes)
-              codes.each { membership.data_stream_accesses.create!(data_stream_code: it) }
+            # La trace de l'enregistrement : les codes dans l'ordre de la demande, ni fonction ni téléphone.
+            def creation_trace(membership)
+              -> { trace_membership(membership, "membership.created", role: membership.role, data_stream_codes: membership.data_stream_codes) }
             end
 
-            def remove_data_stream_codes(membership, codes)
-              membership.data_stream_accesses.where(data_stream_code: codes).delete_all if codes.any?
-            end
+            def before_after(changes) = {before: changes.transform_values(&:first), after: changes.transform_values(&:last)}
 
-            # Pas de filet sur les index uniques : sous le verrou de l'agent, que tout écrivain prend en premier,
-            # le rejugement a vu tout rattachement présent. Une collision trahirait un invariant cassé : elle
-            # remonte en 500 plutôt que d'être masquée en refus.
-            def create_membership(agent, creation)
-              state = creation.final_state
-              organization_link = find_or_create_organization_link(creation)
-              membership = Membership.create!(agent:, organization_link:, **state)
-              # La trace de l'enregistrement : les codes dans l'ordre de la demande, ni fonction ni téléphone.
-              trace_membership(agent, membership, "membership.created", role: state[:role], data_stream_codes: creation.data_stream_codes)
-            end
+            # Sous le verrou de l'agent, le rejugement a vu tout rattachement présent : une collision sur
+            # l'index des rattachements trahirait un invariant cassé, et remonte en 500. Seule l'adresse peut
+            # être prise par un appel simultané non encore commité, que l'index seul voit.
+            def save(form)
+              form.agent.save!
+            rescue ActiveRecord::RecordNotUnique => e
+              raise unless e.message.include?("index_agents_on_email")
 
-            # Deux premiers agents d'une organisation rattachés en parallèle créent le même lien.
-            def find_or_create_organization_link(creation)
-              OrganizationLink.insert({siret: creation.siret, insee_code: creation.insee_code}, unique_by: %i[siret insee_code])
-              OrganizationLink.find_by!(siret: creation.siret, insee_code: creation.insee_code)
+              context.fail!(form:, refusals: [:email_taken])
             end
 
             # L'adresse et l'organisation désignent l'objet, même après la suppression de l'agent. La suite
             # dépend de l'action (cf. docs/DATABASE.md) : l'état à plat pour une création ou un retrait,
             # l'avant et l'après des seuls champs changés pour une modification.
-            def trace_membership(agent, membership, event_type, **content)
-              link = membership.organization_link
-              trace(membership, event_type, email: agent.email, siret: link.siret, insee_code: link.insee_code, **content)
+            def trace_membership(membership, event_type, **content)
+              trace(membership, event_type, **membership.event_subject, **content)
             end
 
             def trace(eventable, event_type, **fields)

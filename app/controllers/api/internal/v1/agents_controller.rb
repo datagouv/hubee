@@ -10,6 +10,7 @@ module API
           already_attached: {attribute: :email, status: :conflict},
           siret_already_attached: {attribute: :insee_code, status: :conflict},
           email_taken: {attribute: :email, status: :conflict},
+          changed_meanwhile: {attribute: :data_stream_codes, status: :conflict},
           unknown_organization: {attribute: :siret, status: :unprocessable_content},
           not_subscribed: {attribute: :data_stream_codes, status: :unprocessable_content}
         }.freeze
@@ -57,9 +58,9 @@ module API
         end
 
         # Une mise à jour partielle : seul ce que la demande cite change. Lue dans le JSON brut, comme
-        # les codes de flux de l'enregistrement : le form refuse ce qui n'a pas le bon type.
+        # les codes de flux de l'enregistrement : le form affecte la demande à l'agent et rend ses motifs.
         def update
-          form = AgentUpdateForm.new(agent: @agent, memberships: @agent.memberships.to_a, payload: update_payload)
+          form = AgentUpdateForm.new(agent: @agent, payload: update_payload)
           result = Agents::Update.call(form:, api_client: current_api_client, request_id: request.request_id,
             declared_actor:)
 

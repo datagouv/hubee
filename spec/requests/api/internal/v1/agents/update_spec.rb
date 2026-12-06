@@ -187,6 +187,105 @@ RSpec.describe "PATCH /api/internal/v1/agents/:id", type: :request do
     expect(json).to eq("memberships" => {"0" => {"id" => ["doit être rempli(e)"]}, "1" => {"id" => ["doit être rempli(e)"]}})
   end
 
+  # Un formulaire HTML envoie ses cases à cocher en chaînes.
+  it "accepts \"_destroy\": \"1\" from a form" do
+    agent = habilitated_agent
+    lyon = attach_agent(agent, siret: "21690123100011", insee_code: "69123")
+
+    modify(agent.id, {agent: {memberships: [{id: lyon.id, _destroy: "1"}]}})
+
+    expect(response).to have_http_status(:ok)
+    expect(json["memberships"].map { it["siret"] }).to eq(["21750056000016"])
+    expect(Membership.exists?(lyon.id)).to be(false)
+  end
+
+  it "reads \"job_title\": 12 as \"12\"" do
+    agent = habilitated_agent
+
+    modify(agent.id, {agent: {memberships: [{id: agent.memberships.sole.id, job_title: 12}]}})
+
+    expect(response).to have_http_status(:ok)
+    expect(json["memberships"].sole).to include("job_title" => "12")
+  end
+
+  # Retirer puis recréer la même organisation reviendrait à la modifier : la demande se corrige en une modification.
+  it "refuses to remove and recreate the same organisation in one call" do
+    agent = habilitated_agent
+    stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75056")
+    stub_subscribed_data_streams("CERTDC")
+
+    expect {
+      modify(agent.id, {agent: {memberships: [{id: agent.memberships.sole.id, _destroy: true}, creation(siret: "21750056000016", insee_code: "75056")]}})
+    }.not_to change { written }
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(json).to eq("memberships" => {"1" => {"siret" => ["désigne une organisation à laquelle l'agent est déjà rattaché"]}})
+  end
+
+  # Des rattachements antérieurs à la règle partagent un SIRET : seule une création les confronte.
+  it "does not let an inherited shared SIRET block a request" do
+    agent = habilitated_agent
+    paris = agent.memberships.sole
+    other_branch = OrganizationLink.create!(siret: "21750056000016", insee_code: "75101")
+    Membership.insert({agent_id: agent.id, organization_link_id: other_branch.id, role: "local_administrator"})
+
+    modify(agent.id, {agent: {memberships: [{id: paris.id, job_title: "DGS"}]}})
+
+    expect(response).to have_http_status(:ok)
+    expect(json["memberships"].map { it.slice("insee_code", "job_title") })
+      .to contain_exactly({"insee_code" => "75056", "job_title" => "DGS"}, {"insee_code" => "75101", "job_title" => nil})
+  end
+
+  it "asks to confirm all data streams for a local administrator left without data stream" do
+    agent = habilitated_agent
+
+    expect {
+      modify(agent.id, {agent: {memberships: [{id: agent.memberships.sole.id, role: "local_administrator", data_stream_codes: []}]}})
+    }.not_to change { written }
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(json).to eq("memberships" => {"0" => {"all_data_streams" => [
+      "doit être confirmé pour donner à cet administrateur local l'accès à tous les flux de l'organisation"
+    ]}})
+  end
+
+  # Un formulaire renvoie toute la fiche, lue par GET : rien n'a changé, rien n'est écrit ni tracé.
+  it "answers 200 and traces nothing for the full record sent back unchanged" do
+    agent = habilitated_agent(civility: "ms")
+    record = representation(agent).slice("email", "civility", "first_name", "last_name")
+    record["memberships"] = representation(agent)["memberships"].map {
+      it.slice("id", "siret", "insee_code", "role", "data_stream_codes", "job_title", "phone_number", "mobile_phone_number")
+    }
+
+    expect { modify(agent.id, {agent: record}) }.not_to change { [written, agent.reload.updated_at] }
+
+    expect(response).to have_http_status(:ok)
+    expect(json).to eq(representation(agent))
+  end
+
+  it "refuses a code list that is not one, never answering 200 for a change it ignores" do
+    agent = habilitated_agent
+
+    expect { modify(agent.id, {agent: {memberships: [{id: agent.memberships.sole.id, data_stream_codes: nil}]}}) }
+      .not_to change { written }
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(json).to eq("memberships" => {"0" => {"data_stream_codes" => ["doit être une liste de codes"]}})
+  end
+
+  it "clears a job title given empty, and traces nothing when it was already empty" do
+    agent = habilitated_agent
+    membership = agent.memberships.sole
+    membership.update!(job_title: "DGS")
+
+    modify(agent.id, {agent: {memberships: [{id: membership.id, job_title: ""}]}})
+    expect { modify(agent.id, {agent: {memberships: [{id: membership.id, job_title: ""}]}}) }.not_to change { written }
+
+    expect(response).to have_http_status(:ok)
+    expect(json["memberships"].sole).to include("job_title" => nil)
+    expect(Event.sole.metadata).to include("before" => {"job_title" => "DGS"}, "after" => {"job_title" => nil})
+  end
+
   it "answers 409 for an address carried by another agent" do
     agent = habilitated_agent
     create(:agent, email: "bob.durand@ville.fr")

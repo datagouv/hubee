@@ -37,31 +37,14 @@ module API
 
             def agent = membership.agent
 
-            # L'identité n'est posée que sur un agent nouveau : celle d'un agent connu, rafraîchie par ProConnect
-            # à la connexion, n'est jamais corrigée par l'enregistrement.
+            # Le rattachement que le form a construit et jugé. Une organisation sans lien n'en a qu'un, même
+            # rattachée à deux agents en même temps.
             def build_membership
-              built = Membership.new(
-                email: form.email, organization_link:, role: form.role, data_stream_codes: form.data_stream_codes,
-                job_title: form.job_title, phone_number: form.phone_number, mobile_phone_number: form.mobile_phone_number
-              )
-              built.agent.assign_attributes(first_name: form.first_name, last_name: form.last_name, civility: form.civility) if built.agent.new_record?
+              built = form.membership
+              link = built.organization_link
+              built.organization_link = OrganizationLinks.find_or_create!(siret: link.siret, insee_code: link.insee_code) if link.new_record?
               built
             end
-
-            # Deux premiers agents d'une organisation enregistrés ensemble créent chacun le lien. Si le premier
-            # n'a pas commité, l'index arrête le second : `find_or_create_by!` crée dans un point de sauvegarde
-            # et relit alors la ligne lui-même. S'il a commité depuis la recherche, c'est la validation
-            # d'unicité qui le voit : le lien est relu ici. Pas de `create_or_find_by!` : cette validation
-            # passerait avant l'INSERT et lèverait.
-            def organization_link
-              OrganizationLink.find_or_create_by!(link_identity)
-            rescue ActiveRecord::RecordInvalid => e
-              raise unless e.record.errors.of_kind?(:siret, :taken)
-
-              OrganizationLink.find_by!(link_identity)
-            end
-
-            def link_identity = {siret: form.siret, insee_code: form.insee_code}
 
             # Un appel simultané a rattaché l'agent depuis les vérifications : le verrou du modèle le fait
             # attendre, puis la validation le voit. L'index est le filet si le verrou disparaît un jour.
@@ -81,11 +64,8 @@ module API
             # Ni nom ni téléphone : l'adresse suffit à désigner l'agent, même après sa suppression. Les codes
             # dans l'ordre de la demande, que garde le rattachement construit.
             def metadata
-              organization_link = membership.organization_link
-              trace_origin.merge(
-                email: agent.email, siret: organization_link.siret, insee_code: organization_link.insee_code,
-                role: membership.role, data_stream_codes: membership.data_stream_codes
-              ).merge({source_info: form.source_info}.compact)
+              trace_origin.merge(**membership.event_subject, role: membership.role, data_stream_codes: membership.data_stream_codes)
+                .merge({source_info: form.source_info}.compact)
             end
           end
         end

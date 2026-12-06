@@ -50,12 +50,12 @@ RSpec.describe API::Internal::V1::Agents::Update do
       expect { result = update(form) }.not_to change { [Membership.count, Event.count] }
 
       expect(result).to be_failure
-      expect(result.form.errors.details).to eq(email: [{error: :invalid, value: "alice"}])
-      update_entry, creation_entry = result.form.membership_list.entries
+      expect(result.form.agent.errors.details[:email]).to eq([{error: :invalid, value: "alice"}])
+      update_entry, creation_entry = result.form.requested_membership_at(0), result.form.requested_membership_at(1)
       expect(result.refusals).to eq([
         [:unknown_organization, {on: creation_entry}], [:not_subscribed, {code: "DECES", on: update_entry}]
       ])
-      expect(result.form.membership_list.entries.map { it.errors.to_hash }).to eq([{}, {}])
+      expect([update_entry, creation_entry].map { it.errors.to_hash }).to eq([{}, {}])
     end
 
     it "refuses an address another agent carries" do

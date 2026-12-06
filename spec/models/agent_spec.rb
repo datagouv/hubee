@@ -61,4 +61,58 @@ RSpec.describe Agent, type: :model do
     it { is_expected.to have_many(:memberships) }
     it { is_expected.to have_many(:organization_links).through(:memberships) }
   end
+
+  describe "memberships written through the agent" do
+    it "refuses to remove the last membership" do
+      agent = create(:membership).agent.reload
+      membership = agent.memberships.sole
+
+      agent.memberships_attributes = [{id: membership.id, _destroy: true}]
+
+      expect(agent.save).to be(false)
+      expect(agent.errors.details[:memberships]).to eq([{error: :at_least_one}])
+      expect(agent.errors.messages[:memberships]).to eq(["doit compter au moins un rattachement : pour retirer tout accès, supprimez l'agent"])
+      expect(Membership.exists?(membership.id)).to be(true)
+    end
+
+    it "removes a membership when another remains" do
+      agent = create(:membership).agent
+      leaving = create(:membership, agent:)
+
+      agent.reload.memberships_attributes = [{id: leaving.id, _destroy: true}]
+
+      expect(agent.save).to be(true)
+      expect(agent.reload.memberships.size).to eq(1)
+    end
+
+    # Le retrait passe avant la création : le SIRET est libre quand le nouveau rattachement s'insère.
+    it "moves the agent to another organisation of the same SIRET in one save" do
+      agent = create(:membership).agent.reload
+      membership = agent.memberships.sole
+      other = create(:organization_link, siret: membership.organization_link.siret, insee_code: "999")
+
+      agent.memberships_attributes = [{organization_link: other, data_stream_codes: ["CERTDC"]}, {id: membership.id, _destroy: true}]
+
+      expect(agent.save).to be(true)
+      expect(agent.reload.memberships.map(&:organization_link)).to eq([other])
+    end
+
+    # La position dans la requête, seul repère d'un rattachement à créer.
+    it "indexes a membership error by its position in the attributes" do
+      agent = create(:membership).agent.reload
+      membership = agent.memberships.sole
+
+      agent.memberships_attributes = [{id: membership.id, job_title: "Juriste"}, {organization_link: create(:organization_link), data_stream_codes: []}]
+
+      expect(agent.save).to be(false)
+      expect(agent.errors.details).to eq("memberships[1].data_stream_codes": [{error: :required_for_member}])
+    end
+
+    # L'agent né avec son rattachement contient déjà celui-ci dans son association.
+    it "still saves a new agent with its membership once" do
+      membership = build(:membership, email: "nouvel.agent@ville.fr")
+
+      expect { membership.save_with_agent! }.to change(Membership, :count).by(1).and change(Agent, :count).by(1)
+    end
+  end
 end

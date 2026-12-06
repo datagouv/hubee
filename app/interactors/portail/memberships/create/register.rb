@@ -54,11 +54,7 @@ module Portail
         # L'adresse suffit à désigner l'agent, même après sa suppression ; l'administrateur qui ajoute vient de
         # l'origine.
         def metadata
-          organization_link = membership.organization_link
-          context.origin.merge(
-            email: agent.email, siret: organization_link.siret, insee_code: organization_link.insee_code,
-            role: membership.role, data_stream_codes: membership.data_stream_codes
-          )
+          context.origin.merge(**membership.event_subject, role: membership.role, data_stream_codes: membership.data_stream_codes)
         end
       end
     end

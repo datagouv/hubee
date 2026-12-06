@@ -3,14 +3,20 @@
 module API
   module Internal
     module V1
-      # La demande d'enregistrement d'un agent : identité et un seul rattachement.
+      # La demande d'enregistrement d'un agent : identité et un seul rattachement. Les règles du rattachement
+      # sont celles du modèle : le form construit en mémoire le rattachement à créer et recopie ses motifs. Il
+      # ne porte que ce que le modèle ne juge pas : l'identité (posée sur un agent nouveau seulement, mais
+      # jugée pour tous), l'organisation, un rôle et une liste de codes obligatoires, et les champs propres
+      # à la route (`send_invitation`, `source_info`).
       class AgentCreateForm
         include ActiveModel::Model
         include ActiveModel::Attributes
         include ActiveModel::Attributes::Normalization
-        include FieldValidity
 
         MEMBERSHIP_ATTRIBUTES = %i[siret insee_code role job_title phone_number mobile_phone_number data_stream_codes].freeze
+        # Les motifs du rattachement que le form recopie. Ceux de l'agent et de l'organisation (déjà rattaché,
+        # même SIRET) sont l'affaire de CheckMemberships, en 409.
+        MEMBERSHIP_RULES = %i[role data_stream_codes job_title phone_number mobile_phone_number].freeze
 
         attribute :email, :string
         attribute :first_name, :string
@@ -31,17 +37,19 @@ module API
         normalizes :email, with: ->(email) { Agent.normalize_value_for(:email, email) }
         # Une chaîne vide vaut absence : un appelant peut relayer ainsi un champ non renseigné.
         normalizes :civility, with: ->(civility) { civility.presence }
-        normalizes :phone_number, :mobile_phone_number, with: ->(number) { Membership.normalize_value_for(:phone_number, number) }
-        normalizes :data_stream_codes, with: ->(codes) { MembershipRulesValidator.normalize_data_stream_codes(codes) }
 
         validates :email, presence: true, format: {with: URI::MailTo::EMAIL_REGEXP, allow_blank: true},
           length: {maximum: Agent::EMAIL_MAX_LENGTH}
-        validates :first_name, :last_name, :siret, :insee_code, presence: true
+        # La base donne « member » par défaut : seul ce contrôle empêche un rôle oublié d'en devenir un.
+        validates :first_name, :last_name, :siret, :insee_code, :role, presence: true
+        validates :siret, format: {with: OrganizationLink::SIRET_FORMAT}, allow_blank: true
         validates :civility, inclusion: {in: Agent.civilities.keys}, allow_nil: true
         validate :send_invitation_boolean
         validate :source_info_well_formed
         validate :data_stream_codes_present
-        validates_with MembershipRulesValidator
+        validate :data_stream_codes_without_blank
+        # En dernier : un champ qui a déjà son motif ne reçoit pas celui du modèle.
+        validate :membership_rules
 
         # Le nom que le référentiel donne à l'organisation, posé par sa vérification (Shared::CheckOrganizations).
         attr_accessor :organization_name
@@ -73,9 +81,25 @@ module API
 
         def requested_memberships = valid_on?(:data_stream_codes) ? [self] : []
 
-        def data_stream_codes_to_verify = data_stream_codes
+        def data_stream_codes_to_verify = membership.data_stream_codes
 
         def data_stream_codes_given? = @data_stream_codes_given
+
+        def valid_on?(*attributes) = attributes.none? { errors.include?(it) }
+
+        # Le rattachement à créer, construit une fois, que Create::Register enregistre. L'identité n'est posée
+        # que sur un agent nouveau : celle d'un agent connu, rafraîchie par ProConnect à la connexion, n'est
+        # jamais corrigée par l'enregistrement. L'organisation, vérifiée ensuite au référentiel, n'est pas
+        # encore écrite.
+        def membership
+          @membership ||= Membership.new(
+            email:, organization_link: OrganizationLink.find_or_initialize_by(siret:, insee_code:),
+            role:, job_title:, phone_number:, mobile_phone_number:
+          ).tap do |built|
+            built.data_stream_codes = data_stream_codes if data_stream_codes_given?
+            built.agent.assign_attributes(first_name:, last_name:, civility:) if built.agent.new_record?
+          end
+        end
 
         # Les motifs reprennent l'imbrication du payload, enveloppe `agent` en moins.
         def error_details
@@ -110,6 +134,32 @@ module API
         # Toujours exigée à l'enregistrement : la croire vide donnerait tous les flux à un administrateur local.
         def data_stream_codes_present
           errors.add(:data_stream_codes, :missing) unless data_stream_codes_given?
+        end
+
+        # Le modèle écarte un code vide, case cachée d'un formulaire. Sans confirmation de tous les flux à
+        # l'enregistrement, `[""]` ferait d'un administrateur local un administrateur de tous les flux.
+        def data_stream_codes_without_blank
+          codes = data_stream_codes
+          return unless codes.is_a?(Array) && codes.all?(String)
+
+          codes.select(&:blank?).uniq.each { errors.add(:data_stream_codes, :invalid_code, code: it.strip) }
+        end
+
+        # Recopiés sous les attributs du form, dans ses mots. Un motif du form sur le même champ prime ; un
+        # code vide laisse passer ceux des autres codes, comme quand le form les jugeait tous.
+        def membership_rules
+          judged = MEMBERSHIP_RULES.select { valid_on?(it) }
+          judged_codes = blank_codes_only? ? %i[invalid_code too_many] : []
+          membership.validate
+          membership.errors.each do |error|
+            relayed = judged.include?(error.attribute) || (error.attribute == :data_stream_codes && judged_codes.include?(error.type))
+            errors.add(error.attribute, error.type, **error.options) if relayed
+          end
+        end
+
+        def blank_codes_only?
+          reasons = errors.details[:data_stream_codes]
+          reasons.any? && reasons.all? { it[:error] == :invalid_code }
         end
       end
     end
