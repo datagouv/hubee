@@ -67,6 +67,9 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
     expect(response).to have_http_status(:success)
     expect(response.media_type).to eq("text/html")
     expect(page).to have_css("h1", text: "Identifiants de connexion à l'API")
+    # Le même aspect que le lien de retour du détail de l'abonnement : un lien, pas un bouton.
+    expect(page).to have_css("a.fr-link.fr-icon-arrow-left-line.fr-link--icon-left:not(.fr-btn)",
+      text: "Retour à l'abonnement")
     expect(page).to have_link("Retour à l'abonnement", href: "/abonnements/#{id}")
     expect(response.body).to include("SI-99999999911111-00001-CERTDC").and include(secret_value)
   end
