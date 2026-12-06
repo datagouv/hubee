@@ -381,20 +381,25 @@ appel) ne passe donc par aucun état intermédiaire. `PUT` n'existe pas (404).
   rattachement disparaissent avec lui ;
 - **sans `id`** : création. `siret`, `insee_code`, `role` et `data_stream_codes` sont obligatoires,
   comme à l'enregistrement ; l'organisation est vérifiée au référentiel V1 ;
-- `data_stream_codes` remplace la liste entière, 100 codes distincts au plus à ajouter sur toute la liste.
-  Les codes ajoutés doivent être parmi les abonnements de l'organisation du rattachement (lus auprès de
+- `data_stream_codes` remplace la liste entière du rattachement : 100 codes au plus, chacun au format
+  d'un code de flux. Les codes ajoutés doivent être parmi les abonnements de l'organisation du rattachement (lus auprès de
   hub-api, sans cache, une fois par organisation) : sinon, motif
   sur `data_stream_codes` de l'élément, qui cite chaque code. Un code déjà détenu n'est jamais revérifié :
   une habilitation dont l'abonnement a pris fin ne bloque pas la modification du rattachement ;
 - `"all_data_streams": true` est exigé quand un rattachement devient « administrateur local avec
   `[]` », c'est-à-dire accès à tous les flux, sans l'être déjà ; il est refusé sur tout autre état final ;
-- les valeurs sont lues telles quelles : une valeur du mauvais type (`"role": 1`, `"_destroy": "true"`,
-  `"active": "false"`)
-  est refusée, jamais convertie.
+- `_destroy` admet les seules formes d'un formulaire : `true`, `false`, `"true"`, `"false"`, `"1"`, `"0"`,
+  `1`, `0`. Toute autre valeur est refusée : elle ne vaut ni retrait ni modification ;
+- les autres valeurs suivent les conversions des modèles Rails : `"job_title": 12` s'enregistre `"12"`,
+  un `role` hors de la liste est refusé.
 
 Règles de l'agent, sur l'état final : au moins un rattachement (retirer le dernier est refusé : pour
 retirer tout accès, supprimer l'agent), au plus un rattachement par SIRET, un même `id` cité une
 seule fois, et seulement les `id` des rattachements de cet agent. Au plus 10 éléments par liste.
+
+La règle du SIRET ne juge que les créations : des rattachements antérieurs à la règle qui partagent un
+SIRET ne bloquent pas la modification d'un autre champ. Retirer un rattachement et recréer la même
+organisation dans le même appel est refusé : c'est une modification du rattachement.
 
 Le motif d'un SIRET déjà présent dit quoi corriger : une ligne qui reprend une organisation déjà
 présente est un doublon ; une ligne sur le même SIRET avec un autre code INSEE demande de retirer
@@ -402,10 +407,10 @@ l'autre rattachement (`_destroy`) dans le même appel.
 
 Les motifs qu'un administrateur peut provoquer (organisation, codes, rôle, confirmation de tous les
 flux) sont rédigés pour être affichés tels quels sous le champ du formulaire. Ceux que seul un client
-défaillant provoque (type erroné, `id` inconnu ou en double, liste mal formée) s'adressent au
+défaillant provoque (`_destroy` mal formé, `id` inconnu ou en double, liste mal formée) s'adressent au
 développeur du client.
 
-Une valeur renvoyée à l'identique ne produit ni modification ni trace : admin-portal peut renvoyer
+Une valeur renvoyée à l'identique ne produit ni modification ni trace : un formulaire peut renvoyer
 toute la fiche affichée. Un appel sans effet répond 200, comme les autres.
 
 **200** : la représentation complète de l'agent, comme `GET /agents/:id`.
@@ -437,6 +442,7 @@ celui cité le plus bas, la ligne à corriger.
 | 403 | client sans le droit `internal:agents:update`, dont hub-api | `{"error": "forbidden", "message": "…"}` |
 | 404 | agent inconnu | `{"error": "not_found", "message": "…"}` |
 | 409 | adresse déjà portée par un autre agent | motif sur `email` |
+| 409 | code renvoyé comme détenu, retiré par un autre appel depuis la vérification des abonnements : relire l'agent et renvoyer la demande | motif sur `data_stream_codes` de l'élément |
 | 422 | champ manquant ou invalide, règle de l'agent enfreinte, organisation inconnue du référentiel V1, code de flux ajouté auquel l'organisation n'est pas abonnée | motifs imbriqués, ci-dessus |
 | 503 | référentiel V1 (hub-api) injoignable, pour une organisation ou ses abonnements, seulement sans aucun autre motif | `{"error": "service_unavailable", "message": "…"}` |
 

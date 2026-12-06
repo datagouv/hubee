@@ -6,8 +6,12 @@ class Agent < ApplicationRecord
   EMAIL_MAX_LENGTH = 254
 
   # === Associations ===
-  has_many :memberships, dependent: :destroy
+  # Écrits aussi par l'agent (attributs imbriqués), d'un seul enregistrement : un motif désigne le
+  # rattachement par sa position dans les attributs reçus, seul repère d'un rattachement à créer.
+  has_many :memberships, dependent: :destroy, index_errors: :nested_attributes_order
   has_many :organization_links, through: :memberships
+
+  accepts_nested_attributes_for :memberships, allow_destroy: true
 
   # === Enums ===
   # Liste fermée sans type PostgreSQL derrière (contrairement au rôle du rattachement) :
@@ -29,4 +33,18 @@ class Agent < ApplicationRecord
   # en désignerait un au hasard. Toujours normalisée, donc comparable telle quelle.
   validates :email, presence: true, uniqueness: true,
     format: {with: URI::MailTo::EMAIL_REGEXP, allow_blank: true}, length: {maximum: EMAIL_MAX_LENGTH}
+
+  # Un agent garde au moins un rattachement : pour retirer tout accès, on le supprime. Jugé sur un retrait
+  # seulement, pour qu'un agent sans rattachement hérité ne bloque pas une autre écriture.
+  validate :memberships_kept
+
+  private
+
+  # Sur tous les rattachements, pas seulement ceux que les attributs imbriqués ont chargés : Rails ne lit
+  # que ceux que la demande cite. Le chargement garde les objets en mémoire, et leur marque.
+  def memberships_kept
+    return unless association(:memberships).target.any?(&:marked_for_destruction?)
+
+    errors.add(:memberships, :at_least_one) if memberships.all?(&:marked_for_destruction?)
+  end
 end

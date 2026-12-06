@@ -160,6 +160,24 @@ RSpec.describe API::Internal::V1::Agents::Update::Write do
       expect(result.refusals).to eq([:email_taken])
     end
 
+    # Un code renvoyé comme détenu, retiré par un autre appel depuis la validation, devient un ajout que
+    # personne n'a confronté aux abonnements : la demande est refusée, à rejouer.
+    it "refuses a code that became an addition meanwhile, and writes nothing" do
+      agent = create(:agent, email: "alice.martin@ville.fr")
+      membership = attach_agent(agent, siret: "21750056000016", insee_code: "75056", codes: ["CERTDC", "DECES"])
+      form = agent_update_form(agent.reload, {"memberships" => [
+        {"id" => membership.id, "data_stream_codes" => ["CERTDC", "DECES"], "job_title" => "DGS"}
+      ]}).tap(&:validate)
+      DataStreamAccess.where(membership:, data_stream_code: "DECES").delete_all
+
+      result = nil
+      expect { result = write(form) }.not_to change { written }
+
+      expect(result).to be_failure
+      expect(result.refusals).to eq([[:changed_meanwhile, {on: result.form.requested_membership_at(0)}]])
+      expect(membership.reload.job_title).to be_nil
+    end
+
     # Sous le verrou de l'agent, aucun rattachement ne peut apparaître entre le rejugement et l'écriture :
     # une collision trahirait un invariant cassé, et doit remonter plutôt que passer pour une adresse prise.
     it "lets a membership collision raise, never answering that the address is taken" do
@@ -167,11 +185,25 @@ RSpec.describe API::Internal::V1::Agents::Update::Write do
       form = agent_update_form(agent, {"email" => "a.martin@ville.fr", "memberships" => [
         {"siret" => "21130055300016", "insee_code" => "13055", "role" => "member", "data_stream_codes" => ["CERTDC"]}
       ]})
-      expect(Membership).to receive(:create!).and_raise(ActiveRecord::RecordNotUnique)
+      collision = ActiveRecord::RecordNotUnique.new("index_memberships_on_agent_id_and_organization_link_id")
+      expect_any_instance_of(Agent).to receive(:save!).and_raise(collision)
 
       expect { write(form) }.to raise_error(ActiveRecord::RecordNotUnique)
       expect(Agent.sole.email).to eq("alice.martin@ville.fr")
       expect(Event.count).to eq(0)
+    end
+
+    # Un autre agent a pris l'adresse sans avoir commité : seul l'index le voit.
+    it "refuses an address the unique index finds taken" do
+      agent = habilitated_agent
+      form = agent_update_form(agent, {"email" => "bob.durand@ville.fr"})
+      collision = ActiveRecord::RecordNotUnique.new("duplicate key value violates unique constraint \"index_agents_on_email\"")
+      expect_any_instance_of(Agent).to receive(:save!).and_raise(collision)
+
+      result = write(form)
+
+      expect(result).to be_failure
+      expect(result.refusals).to eq([:email_taken])
     end
   end
 end

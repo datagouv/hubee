@@ -36,6 +36,10 @@ fr:
         data_stream_code: Code du flux
     errors:
       models:
+        agent:
+          attributes:
+            memberships:
+              at_least_one: "doit compter au moins un rattachement : pour retirer tout accès, supprimez l'agent"
         organization_link:
           attributes:
             siret:
@@ -51,6 +55,9 @@ fr:
             data_stream_codes:
               required_for_member: doit compter au moins un flux pour un membre
               not_subscribed: "contient un flux auquel l'organisation n'est pas abonnée par le portail : « %{code} »"
+              not_a_list: doit être une liste de codes
+              too_many: "ne peut pas compter plus de %{count} codes distincts"
+              invalid_code: "contient un code invalide : « %{code} »"
 
   activemodel:
     errors:
@@ -93,63 +100,37 @@ fr:
         api/internal/v1/agent_update_form:
           attributes:
             email:
-              not_a_string: *not_a_string
               email_taken: est déjà celle d'un autre agent
-            civility:
-              not_a_string: *not_a_string
-        # Les motifs de la liste entière, rendus sous `memberships.base`.
-        api/internal/v1/membership_list:
-          attributes:
-            base:
+            # Les motifs de la liste entière, rendus sous `memberships.base`.
+            memberships:
               not_a_list: doit être une liste de rattachements
               too_many: "ne peut pas compter plus de %{count} rattachements"
-              too_many_data_stream_codes: "ne peut pas demander la vérification de plus de %{count} codes de flux distincts"
-              at_least_one: "doit compter au moins un rattachement : pour retirer tout accès, supprimez l'agent"
-              siret_already_attached: "compte deux rattachements sur un même SIRET : retirez l'un d'eux"
-        # Un élément de `memberships` qu'on ne peut pas lire : son seul motif.
-        api/internal/v1/membership_rejection:
+        # Un élément de `memberships`, désigné par sa position.
+        api/internal/v1/requested_membership:
           attributes:
             base:
               not_an_object: doit être un objet
             id:
-              not_a_string: *not_a_string
               unknown: ne désigne aucun rattachement de cet agent
               duplicated: désigne un rattachement déjà cité plus haut dans la liste
             _destroy:
-              inclusion: doit être le booléen JSON true ou false
-        # Une création (membership_creation) et une modification (membership_update) : les motifs se
-        # cherchent aussi sous leur classe parente.
-        api/internal/v1/desired_membership:
-          attributes:
+              inclusion: doit valoir true ou false, ou "1" ou "0" comme dans un formulaire
             siret:
               invalid: *siret_invalid
-              not_a_string: *not_a_string
+              immutable: &immutable "ne se modifie pas : retirez le rattachement et créez-en un autre"
               organization_already_attached: désigne une organisation à laquelle l'agent est déjà rattaché
               siret_already_attached: "désigne un SIRET auquel l'agent est déjà rattaché sous un autre code INSEE : retirez l'autre rattachement pour changer d'organisation"
               unknown_organization: *unknown_organization
             insee_code:
-              not_a_string: *not_a_string
-            role:
-              not_a_string: *not_a_string
-            job_title:
-              not_a_string: *not_a_string
-            phone_number:
-              not_a_string: *not_a_string
-            mobile_phone_number:
-              not_a_string: *not_a_string
-            data_stream_codes: *data_stream_codes_messages
+              immutable: *immutable
+            data_stream_codes:
+              missing: "doit être fournie : une liste de codes, vide pour un administrateur local qui a accès à tous les flux"
+              not_subscribed: "contient un code de flux auquel l'organisation n'est pas abonnée : « %{code} »"
+              changed_meanwhile: "a changé pendant la demande : relisez l'agent et renvoyez la demande"
             all_data_streams:
               inclusion: doit être le booléen JSON true ou false
               required: doit être confirmé pour donner à cet administrateur local l'accès à tous les flux de l'organisation
               inconsistent: ne s'applique qu'à un administrateur local sans flux sélectionné
-        api/internal/v1/membership_update:
-          attributes:
-            active:
-              inclusion: doit être le booléen JSON true ou false
-            siret:
-              immutable: &immutable "ne se modifie pas : retirez le rattachement et créez-en un autre"
-            insee_code:
-              immutable: *immutable
 
   api:
     errors:

@@ -3,90 +3,253 @@
 module API
   module Internal
     module V1
-      # La demande de modification d'un agent : son adresse, sa civilité et ses rattachements, appliqués à
-      # l'état en base. Ce form juge l'identité ; la liste `memberships` (MembershipList) juge les
-      # rattachements, sur l'état final.
+      # La demande de modification d'un agent, lue dans le JSON brut. Les règles d'un agent et de ses
+      # rattachements sont celles des modèles : le form leur affecte la demande (attributs imbriqués) et lit
+      # leurs motifs. Il ne porte que ce que Rails ne sait pas exprimer :
+      # - une liste de dix éléments au plus, chacun un objet ;
+      # - `_destroy` sous les seules formes d'un formulaire : Rails ferait de toute autre valeur un retrait,
+      #   ou une ligne sans effet ;
+      # - un `id` non nul, d'un rattachement de cet agent, cité une fois : Rails lèverait RecordNotFound,
+      #   ou ferait d'un `id` nul une création ;
+      # - l'organisation d'une création, désignée par SIRET et code INSEE, et immuable ensuite ;
+      # - la confirmation de tous les flux.
       #
-      # Lu dans le JSON brut : une clé absente ne change rien, une valeur du mauvais type a son motif.
-      # Le prénom et le nom sont ignorés, ProConnect les réécrit à chaque connexion.
+      # Un élément refusé n'est pas affecté : ses seuls motifs sont rendus. Le prénom et le nom sont ignorés,
+      # ProConnect les réécrit à chaque connexion. Aucun appel réseau : les référentiels sont lus par les
+      # étapes qui suivent, avec ce que donnent new_memberships et requested_memberships.
       class AgentUpdateForm
         include ActiveModel::Validations
-        include FieldValidity
 
-        attr_reader :agent, :payload, :membership_list
+        # Une fiche compte une poignée de rattachements : la borne arrête un appel abusif, même interne.
+        MAX_MEMBERSHIPS = 10
+        DESTROY_VALUES = [true, false, "true", "false", "1", "0", 1, 0].freeze
+        REMOVAL_VALUES = [true, "true", "1", 1].freeze
+        MEMBERSHIP_ATTRIBUTES = %w[role data_stream_codes job_title phone_number mobile_phone_number].freeze
+        # Une chaîne vide les efface : un formulaire envoie ainsi un champ non renseigné.
+        OPTIONAL_ATTRIBUTES = %w[job_title phone_number mobile_phone_number].freeze
+        # Un motif de Rails sur un élément : `memberships[<index des attributs>].<attribut>`.
+        NESTED_ERROR = /\Amemberships\[(\d+)\]\.(.+)\z/
 
-        validates_with StringValidator, attributes: %i[email civility]
-        validate :email_well_formed, :civility_admitted, :memberships_judged
+        attr_reader :agent, :payload
 
-        delegate :creations, :updates, :removals, :new_memberships, :requested_memberships, to: :membership_list
-
-        def initialize(agent:, memberships:, payload:)
+        # `agent` : rattachements, organisations et flux préchargés ; `payload` : l'agent reçu, sous `agent`.
+        def initialize(agent:, payload:)
           @agent = agent
           @payload = payload
-          @membership_list = MembershipList.new(payload, memberships)
+          @elements = []
+          @assigned = []
         end
 
-        def email = given?("email") ? normalized_email : agent.email
+        # Une seule fois : l'affectation à l'agent ne se rejoue pas.
+        def valid?(_context = nil)
+          return !rejected? if @judged
 
-        def civility = given?("civility") ? @payload["civility"].presence : agent.civility
-
-        def email_changed? = identity_changes.key?(:email)
-
-        # Ce que la demande change à l'identité, avant et après.
-        def identity_changes
-          {email: [agent.email, email], civility: [agent.civility, civility]}.reject { |_, (before, after)| before == after }
-        end
-
-        # Le form et sa liste : un motif sur une ligne refuse toute la demande.
-        def rejected? = errors.any? || membership_list.rejected?
-
-        def valid?(context = nil)
-          super
+          @judged = true
+          assign_identity
+          assign_memberships if payload.key?("memberships")
+          agent.validate
+          relay_membership_errors
+          judge_all_data_streams
           !rejected?
         end
 
-        # La valeur reçue, que les messages citent.
-        def read_attribute_for_validation(attribute) = @payload[attribute.to_s]
+        alias_method :validate, :valid?
 
-        # Les motifs reprennent l'imbrication de la requête, enveloppe `agent` en moins.
+        def rejected? = email_taken? || error_details.any?
+
+        # Rendue en 409 par le refus `email_taken`, pas en motif.
+        def email_taken? = agent.errors.of_kind?(:email, :taken)
+
+        # Les rattachements à créer : Shared::CheckOrganizations vérifie leur organisation.
+        def new_memberships = @assigned.select { it.membership.new_record? }
+
+        # Les rattachements créés ou modifiés dont les codes sont bien formés : Shared::CheckSubscriptions
+        # confronte leurs codes ajoutés aux abonnements.
+        def requested_memberships = @assigned.reject(&:removal?).select { it.valid_on?(:data_stream_codes) }
+
+        # Par position, les codes à confronter aux abonnements : Update::Write vérifie, sous verrou, qu'aucun
+        # ne s'y est ajouté depuis.
+        def codes_to_verify = requested_memberships.to_h { [it.position, it.data_stream_codes_to_verify] }
+
+        def requested_membership_at(position) = @elements.find { it.position == position }
+
+        # Les motifs reprennent l'imbrication de la requête, enveloppe `agent` en moins. Un élément est
+        # désigné par sa position dans la requête, seul repère d'un rattachement à créer ; les motifs de la
+        # liste entière vont sous `base`.
         def error_details
-          details = errors.to_hash
-          list = membership_list.error_details
+          details = identity_errors
+          list = list_errors
           list.empty? ? details : details.merge(memberships: list)
         end
 
+        # La valeur reçue, que les messages citent.
+        def read_attribute_for_validation(attribute) = payload[attribute.to_s]
+
         private
 
-        def given?(key) = @payload.key?(key)
-
-        def normalized_email
-          value = @payload["email"]
-          value.is_a?(String) ? Agent.normalize_value_for(:email, value) : value
+        def assign_identity
+          agent.email = payload["email"] if payload.key?("email")
+          # Une chaîne vide vaut absence : un appelant peut relayer ainsi un champ non renseigné.
+          agent.civility = payload["civility"].presence if payload.key?("civility")
         end
 
-        # Après StringValidator : une valeur qui n'est pas une chaîne a déjà son motif.
-        def email_well_formed
-          return unless given?("email") && valid_on?(:email)
+        # Les éléments affectés, dans l'ordre des attributs : l'index d'un motif de Rails désigne l'un d'eux.
+        def assign_memberships
+          list = payload["memberships"]
+          return errors.add(:memberships, :not_a_list) unless list.is_a?(Array)
+          return errors.add(:memberships, :too_many, count: MAX_MEMBERSHIPS) if list.size > MAX_MEMBERSHIPS
 
-          value = email
-          if value.blank?
-            errors.add(:email, :blank)
-          elsif value.length > Agent::EMAIL_MAX_LENGTH
-            errors.add(:email, :too_long, count: Agent::EMAIL_MAX_LENGTH)
-          elsif !value.match?(URI::MailTo::EMAIL_REGEXP)
-            errors.add(:email, :invalid, value:)
+          by_id = agent.memberships.index_by(&:id)
+          cited = Set.new
+          attributes = list.each_with_index.filter_map { |element, position| read_element(element, position, by_id, cited) }
+          agent.memberships_attributes = attributes
+          bind_created_memberships
+        end
+
+        def read_element(element, position, by_id, cited)
+          requested = RequestedMembership.new(position:, element:)
+          @elements << requested
+          return refuse(requested, :base, :not_an_object) unless element.is_a?(Hash)
+
+          destroy = element["_destroy"]
+          return refuse(requested, :_destroy, :inclusion, value: destroy) if element.key?("_destroy") && !DESTROY_VALUES.include?(destroy)
+
+          removal = REMOVAL_VALUES.include?(destroy)
+          attributes = element.key?("id") ? read_designation(requested, by_id, cited, removal) : read_creation(requested, removal)
+          @assigned << requested if attributes
+          attributes
+        end
+
+        # Un `id` n'est cherché que parmi les rattachements de cet agent, jamais en base : celui d'un autre
+        # agent est inconnu, sans rien révéler de lui. Le doublon va sur la seconde citation, la ligne à
+        # corriger. L'organisation, admise si elle est celle du rattachement (un formulaire renvoie tout), ne
+        # se modifie pas : ignorée, une demande d'en changer passerait pour faite.
+        def read_designation(requested, by_id, cited, removal)
+          element = requested.element
+          id = element["id"]
+          return refuse(requested, :id, :blank) if id.nil?
+          return refuse(requested, :id, :unknown) unless id.is_a?(String) && by_id.key?(id)
+          return refuse(requested, :id, :duplicated) unless cited.add?(id)
+
+          membership = by_id[id]
+          link = membership.organization_link
+          requested.errors.add(:siret, :immutable) if element.key?("siret") && element["siret"] != link.siret
+          requested.errors.add(:insee_code, :immutable) if element.key?("insee_code") && element["insee_code"] != link.insee_code
+          return if requested.errors.any?
+
+          requested.membership = membership
+          removal ? {"id" => id, "_destroy" => true} : {"id" => id, **membership_attributes(element)}
+        end
+
+        # Comme à l'enregistrement, une création porte son organisation, son rôle et ses codes : un rôle
+        # absent vaudrait `member` par défaut de la base, une liste absente tous les flux pour un
+        # administrateur local. L'organisation, vérifiée ensuite au référentiel, n'est pas encore écrite.
+        def read_creation(requested, removal)
+          return refuse(requested, :id, :blank) if removal
+
+          element = requested.element
+          siret = element["siret"]
+          if !siret.is_a?(String) || siret.blank?
+            requested.errors.add(:siret, :blank)
+          elsif !siret.match?(OrganizationLink::SIRET_FORMAT)
+            requested.errors.add(:siret, :invalid, value: siret)
+          end
+          insee_code = element["insee_code"]
+          requested.errors.add(:insee_code, :blank) unless insee_code.is_a?(String) && insee_code.present?
+          requested.errors.add(:role, :blank) if element["role"].blank?
+          requested.errors.add(:data_stream_codes, :missing) unless element.key?("data_stream_codes")
+          return if requested.errors.any?
+
+          {"organization_link" => OrganizationLink.find_or_initialize_by(siret:, insee_code:), **membership_attributes(element)}
+        end
+
+        def membership_attributes(element)
+          element.slice(*MEMBERSHIP_ATTRIBUTES).to_h { |name, value| [name, (OPTIONAL_ATTRIBUTES.include?(name) && value == "") ? nil : value] }
+        end
+
+        # Rails construit les créations dans l'ordre des attributs, à la suite des rattachements chargés.
+        def bind_created_memberships
+          created = agent.memberships.target.select(&:new_record?)
+          @assigned.select { it.membership.nil? }.zip(created).each { |requested, membership| requested.membership = membership }
+        end
+
+        def refuse(requested, attribute, type, **options)
+          requested.errors.add(attribute, type, **options)
+          nil
+        end
+
+        # Chaque motif d'un rattachement va à son élément, sous le nom que lui donne le contrat. Ceux des
+        # habilitations elles-mêmes doublent ceux du rattachement sur `data_stream_codes` : écartés.
+        def relay_membership_errors
+          agent.errors.each do |error|
+            match = error.attribute.to_s.match(NESTED_ERROR)
+            next unless match
+
+            requested = @assigned.fetch(match[1].to_i)
+            relay(requested, match[2], error)
           end
         end
 
-        def civility_admitted
-          return unless given?("civility") && valid_on?(:civility)
-
-          value = @payload["civility"]
-          errors.add(:civility, :inclusion, value:) if value.present? && !Agent.civilities.key?(value)
+        # L'organisation désigne le rattachement par son SIRET : les deux motifs du modèle s'y rangent, dans
+        # les mots du contrat (doublon, ou même SIRET sous un autre code INSEE).
+        def relay(requested, attribute, error)
+          case attribute
+          when /\Adata_stream_accesses/ then nil
+          when "agent_id" then requested.errors.add(:siret, :organization_already_attached)
+          when "organization_link" then requested.errors.add(:siret, :siret_already_attached)
+          else requested.errors.import(error.inner_error, attribute: attribute.to_sym)
+          end
         end
 
-        # Comme Rails pour une association : la liste porte ses motifs, rendus sous `memberships`.
-        def memberships_judged = membership_list.validate
+        # Donner accès à tous les flux se demande explicitement : décocher le dernier flux d'un administrateur
+        # local restreint, ou n'en cocher aucun à l'ajout d'une organisation, lui ouvrirait tout. Un
+        # administrateur local qui a déjà accès à tous les flux n'a pas à le confirmer de nouveau.
+        def judge_all_data_streams
+          @assigned.reject(&:removal?).each do |requested|
+            next unless requested.valid_on?(:role, :data_stream_codes)
+
+            judge_all_data_streams_of(requested)
+          end
+        end
+
+        def judge_all_data_streams_of(requested)
+          membership = requested.membership
+          element = requested.element
+          value = element["all_data_streams"]
+          unrestricted = membership.local_administrator? && membership.data_stream_codes.empty?
+
+          if element.key?("all_data_streams") && ![true, false].include?(value)
+            requested.errors.add(:all_data_streams, :inclusion, value:)
+          elsif unrestricted && !already_unrestricted?(membership) && value != true
+            requested.errors.add(:all_data_streams, :required)
+          elsif value == true && !unrestricted
+            requested.errors.add(:all_data_streams, :inconsistent)
+          end
+        end
+
+        def already_unrestricted?(membership)
+          membership.persisted? && membership.attribute_in_database(:role) == "local_administrator" &&
+            membership.persisted_data_stream_codes.empty?
+        end
+
+        # Ceux de l'agent, adresse prise exceptée, et ceux posés sur le form (le refus `email_taken`).
+        def identity_errors
+          details = errors.to_hash.except(:memberships)
+          agent.errors.each do |error|
+            attribute = error.attribute.to_s
+            next if attribute.start_with?("memberships") || (attribute == "email" && error.type == :taken)
+
+            (details[error.attribute] ||= []) << error.message
+          end
+          details
+        end
+
+        def list_errors
+          base = errors[:memberships] + agent.errors[:memberships]
+          list = base.empty? ? {} : {base:}
+          @elements.each { list[it.position.to_s] = it.errors.to_hash if it.errors.any? }
+          list
+        end
       end
     end
   end

@@ -122,12 +122,15 @@ RSpec.describe API::Internal::V1::Agents::Create do
       expect(Hubee::HubAPI::Organizations).to receive(:find).and_return(Hubee::Organization.new(name: "Mairie de Paris"))
       outside = nil
       # Entre le verrou, pris avant les validations, et l'INSERT du rattachement : seul le verrou peut
-      # retenir l'insertion. Elle ne peut l'obtenir : l'attendre, c'est attendre son abandon.
+      # retenir l'insertion. Elle ne peut l'obtenir : l'attendre, c'est attendre son abandon. La validation du
+      # form, hors transaction, ne retient rien : l'insertion se tente à celle de l'enregistrement.
       expect(Membership).to receive(:new).and_wrap_original do |original, **attributes|
         original.call(**attributes).tap do |membership|
-          expect(membership).to receive(:one_membership_per_siret).and_wrap_original do |validation|
-            outside = insert_membership_elsewhere(agent, organization_link)
-            outside.join
+          expect(membership).to receive(:one_membership_per_siret).twice.and_wrap_original do |validation|
+            if Membership.connection.transaction_open?
+              outside = insert_membership_elsewhere(agent, organization_link)
+              outside.join
+            end
             validation.call
           end
         end
@@ -146,9 +149,9 @@ RSpec.describe API::Internal::V1::Agents::Create do
     it "still refuses as already attached through the unique index once the lock is gone" do
       agent = create(:agent, email: "alice.martin@ville.fr")
       create(:organization_link, siret: "21750056000016", insee_code: "75056")
-      expect(Agent).to receive(:find_or_initialize_by).twice.and_wrap_original do |original, **attributes, &block|
-        original.call(**attributes, &block).tap { expect(it).to receive(:lock!).and_return(it) }
-      end
+      # Le verrou ôté : la relecture de l'agent se fait sans FOR UPDATE. Deux par appel : à la validation du
+      # form, hors transaction, puis à l'enregistrement.
+      expect(Agent).to receive(:lock).exactly(4).times.and_return(Agent.all)
       barrier = Concurrent::CyclicBarrier.new(2)
       stub_subscribed_data_streams("CERTDC")
       expect(Hubee::HubAPI::Organizations).to receive(:find).twice do

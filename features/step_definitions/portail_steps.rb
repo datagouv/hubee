@@ -109,18 +109,10 @@ end
   create(:data_stream_access, membership: Membership.find_by!(agent: @agent), data_stream_code: code)
 end
 
-# Le rattachement remplacé en entier : les habilitations posées par le contexte sont retirées. Les
-# nouvelles d'abord, le rôle ensuite, les anciennes en dernier : un membre n'est jamais, même un
-# instant, sans habilitation (Membership#member_habilitated).
+# Le rattachement remplacé en entier : les habilitations posées par le contexte sont retirées. Rôle et
+# habilitations se valident ensemble (Membership#data_stream_codes=).
 def e2e_membership_as(role, data_stream_codes)
-  membership = Membership.find_by!(agent: @agent)
-  kept_accesses, former_accesses = membership.data_stream_accesses.partition do |access|
-    data_stream_codes.include?(access.data_stream_code)
-  end
-  added_codes = data_stream_codes - kept_accesses.map(&:data_stream_code)
-  added_codes.each { |code| create(:data_stream_access, membership:, data_stream_code: code) }
-  membership.reload.update!(role:)
-  former_accesses.each(&:destroy!)
+  Membership.find_by!(agent: @agent).update!(role:, data_stream_codes:)
 end
 
 # Sans habilitation, le rôle seul décide : l'administrateur local lit tout.

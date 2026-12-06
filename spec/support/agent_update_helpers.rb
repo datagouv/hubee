@@ -13,8 +13,13 @@ module AgentUpdateHelpers
     create(:membership, agent:, organization_link: link, role:, data_stream_codes: codes)
   end
 
+  # L'agent comme le contrôleur le charge, rattachements préchargés : sur l'objet même, que la spec examine.
+  # Des rattachements déjà lus par la spec restent ceux qu'elle examine.
   def agent_update_form(agent, payload)
-    API::Internal::V1::AgentUpdateForm.new(agent:, memberships: agent.memberships.to_a, payload:)
+    unless agent.association(:memberships).loaded?
+      ActiveRecord::Associations::Preloader.new(records: [agent], associations: {memberships: %i[organization_link data_stream_accesses]}).call
+    end
+    API::Internal::V1::AgentUpdateForm.new(agent:, payload:)
   end
 end
 

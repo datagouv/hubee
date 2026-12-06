@@ -116,14 +116,13 @@ RSpec.describe API::Internal::V1::Agents::Create::Register do
     end
 
     # Deux premiers agents d'une organisation enregistrés ensemble créent chacun le lien : le premier a
-    # commité depuis la recherche du second, dont la validation voit le lien. Le cas de l'index (lien non
-    # encore commité) se joue sur deux connexions, dans create_concurrency_spec.
-    it "reads the link committed meanwhile by a concurrent registration, that the validation finds taken" do
+    # commité depuis la validation du form du second, qui n'avait pas trouvé de lien. Les relectures
+    # elles-mêmes sont jugées dans organization_links_spec et create_concurrency_spec.
+    it "writes the link committed meanwhile by a concurrent registration in place of the one its form built" do
+      form = self.form.tap(&:validate)
       link = create(:organization_link, siret: "21750056000016", insee_code: "75056")
-      taken = OrganizationLink.new(siret: "21750056000016", insee_code: "75056").tap(&:validate)
-      expect(OrganizationLink).to receive(:find_or_create_by!).and_raise(ActiveRecord::RecordInvalid.new(taken))
 
-      result = register
+      result = register(form)
 
       expect(result.membership.organization_link).to eq(link)
       expect(OrganizationLink.count).to eq(1)

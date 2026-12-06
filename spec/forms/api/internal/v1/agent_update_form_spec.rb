@@ -2,122 +2,298 @@
 
 require "rails_helper"
 
+# Ce que le form porte en propre : la lecture du JSON, ce que Rails ne sait pas exprimer, la confirmation
+# de tous les flux et l'imbrication des motifs. Les règles des modèles sont jugées dans leurs specs.
 RSpec.describe API::Internal::V1::AgentUpdateForm do
-  # Le décor (habilitated_agent, attach_agent) vient de spec/support/agent_update_helpers.rb.
+  # Le décor (habilitated_agent, attach_agent) vient de spec/support/agent_update_helpers.rb : un membre
+  # habilité sur CERTDC, à Paris.
   def form(agent, payload) = agent_update_form(agent, payload)
 
-  def validated(agent, payload) = form(agent, payload).tap(&:validate)
-
-  def creation(siret: "21130055300016", insee_code: "13055")
-    {"siret" => siret, "insee_code" => insee_code, "role" => "member", "data_stream_codes" => ["CERTDC"]}
+  def creation(siret: "21130055300016", insee_code: "13055", role: "member", codes: ["CERTDC"])
+    {"siret" => siret, "insee_code" => insee_code, "role" => role, "data_stream_codes" => codes}
   end
 
   describe "#valid?" do
     it "accepts a call that changes nothing" do
-      expect(form(habilitated_agent, {})).to be_valid
-    end
-
-    it "accepts a new address and a civility, ignoring first and last names" do
       agent = habilitated_agent
 
-      expect(form(agent, {"email" => "a.martin@ville.fr", "civility" => "ms", "first_name" => 1, "last_name" => nil}))
-        .to be_valid
+      expect(form(agent, {})).to be_valid
+      expect(agent).not_to be_changed
     end
 
-    {
-      "a null address" => {email: nil, details: [{error: :blank}]},
-      "an address that is not a string" => {email: 42, details: [{error: :not_a_string}]},
-      "a malformed address" => {email: "alice", details: [{error: :invalid, value: "alice"}]},
-      "an address longer than 254 characters" => {email: "#{"a" * 246}@ville.fr", details: [{error: :too_long, count: 254}]}
-    }.each do |case_name, data|
-      it "refuses #{case_name}" do
-        expect(validated(habilitated_agent, {"email" => data[:email]}).errors.details).to eq(email: data[:details])
+    it "assigns the address and the civility it is given, ignoring first and last names" do
+      agent = habilitated_agent(civility: "mr")
+
+      submitted = form(agent, {"email" => " A.Martin@Ville.fr ", "civility" => "", "first_name" => "Bob", "last_name" => 1})
+
+      expect(submitted).to be_valid
+      expect(agent).to have_attributes(email: "a.martin@ville.fr", civility: nil, first_name: "Camille", last_name: "Martin")
+    end
+
+    it "lets the model judge the address" do
+      submitted = form(habilitated_agent, {"email" => "alice"})
+
+      expect(submitted).not_to be_valid
+      expect(submitted.error_details).to eq(email: ["n'est pas valide"])
+    end
+
+    it "updates a membership with the values a form posts" do
+      agent = habilitated_agent
+      membership = agent.memberships.to_a.sole
+
+      submitted = form(agent, {"memberships" => [{"id" => membership.id, "_destroy" => "0", "job_title" => 12,
+                                                  "data_stream_codes" => ["", "CERTDC", "DECES"]}]})
+
+      expect(submitted).to be_valid
+      expect(membership).not_to be_marked_for_destruction
+      expect(membership).to have_attributes(job_title: "12", data_stream_codes: ["CERTDC", "DECES"])
+    end
+
+    it "removes a membership on each true form of _destroy" do
+      [true, "true", "1", 1].each do |value|
+        agent = habilitated_agent(email: "agent-#{value.inspect.hash.abs}@ville.fr")
+        attach_agent(agent, siret: "21130055300016", insee_code: "13055")
+        leaving = agent.reload.memberships.to_a.first
+
+        expect(form(agent, {"memberships" => [{"id" => leaving.id, "_destroy" => value}]})).to be_valid
+        expect(leaving).to be_marked_for_destruction
       end
     end
 
-    it "accepts an address of 254 characters" do
-      expect(form(habilitated_agent, {"email" => "#{"a" * 245}@ville.fr"})).to be_valid
-    end
-
-    it "accepts a civility cleared by null or an empty string" do
-      agent = habilitated_agent(civility: "ms")
-
-      expect(form(agent, {"civility" => nil})).to be_valid
-      expect(form(agent, {"civility" => ""})).to be_valid
-    end
-
-    it "refuses an unknown civility and one that is not a string" do
+    # Rails ferait de "non", 2 ou [] un retrait, irréversible, et de null ou "" une ligne sans effet.
+    it "refuses a _destroy a form never sends, assigning nothing" do
       agent = habilitated_agent
+      membership = agent.memberships.to_a.sole
 
-      expect(validated(agent, {"civility" => "dr"}).errors.details).to eq(civility: [{error: :inclusion, value: "dr"}])
-      expect(validated(agent, {"civility" => 1}).errors.details).to eq(civility: [{error: :not_a_string}])
+      ["non", 2, [], nil, ""].each do |value|
+        submitted = form(agent, {"memberships" => [{"id" => membership.id, "_destroy" => value, "job_title" => "Juriste"}]})
+
+        expect(submitted).not_to be_valid
+        expect(submitted.error_details).to eq(memberships: {"0" => {_destroy: ["doit valoir true ou false, ou \"1\" ou \"0\" comme dans un formulaire"]}})
+        expect(membership).to have_attributes(job_title: nil, marked_for_destruction?: false)
+      end
     end
 
-    it "refuses the request when its list refuses an element" do
-      agent = habilitated_agent
+    {
+      "a null id" => {element: {"id" => nil}, details: {id: ["doit être rempli(e)"]}},
+      "a removal without id" => {element: {"_destroy" => true}, details: {id: ["doit être rempli(e)"]}},
+      "an id that is not a string" => {element: {"id" => 1}, details: {id: ["ne désigne aucun rattachement de cet agent"]}},
+      "an id of no membership of this agent" => {element: {"id" => "0190a0a0-0000-7000-8000-000000000000"}, details: {id: ["ne désigne aucun rattachement de cet agent"]}},
+      "an element that is not an object" => {element: "CERTDC", details: {base: ["doit être un objet"]}}
+    }.each do |case_name, data|
+      it "refuses #{case_name}" do
+        submitted = form(habilitated_agent, {"memberships" => [data[:element]]})
 
-      submitted = validated(agent, {"civility" => "ms", "memberships" => [{"id" => "0190a0a0-0000-7000-8000-000000000000"}]})
+        expect(submitted).not_to be_valid
+        expect(submitted.error_details).to eq(memberships: {"0" => data[:details]})
+      end
+    end
+
+    it "refuses the second citation of a membership" do
+      agent = habilitated_agent
+      membership = agent.memberships.to_a.sole
+
+      submitted = form(agent, {"memberships" => [{"id" => membership.id}, {"id" => membership.id, "_destroy" => true}]})
 
       expect(submitted).not_to be_valid
-      expect(submitted.errors).to be_empty
-      expect(submitted.membership_list.entries.sole.errors.details).to eq(id: [{error: :unknown}])
+      expect(submitted.error_details).to eq(memberships: {"1" => {id: ["désigne un rattachement déjà cité plus haut dans la liste"]}})
+      expect(membership).not_to be_marked_for_destruction
+    end
+
+    it "admits the organisation of a membership sent back as is, and refuses to change it" do
+      agent = habilitated_agent
+      membership = agent.memberships.to_a.sole
+
+      expect(form(agent, {"memberships" => [{"id" => membership.id, "siret" => "21750056000016", "insee_code" => "75056"}]})).to be_valid
+
+      submitted = form(agent.reload, {"memberships" => [{"id" => membership.id, "siret" => "21130055300016", "insee_code" => "13055"}]})
+      expect(submitted).not_to be_valid
+      expect(submitted.error_details).to eq(memberships: {"0" => {
+        siret: ["ne se modifie pas : retirez le rattachement et créez-en un autre"],
+        insee_code: ["ne se modifie pas : retirez le rattachement et créez-en un autre"]
+      }})
+    end
+
+    it "builds a membership on the organisation a creation designates" do
+      agent = habilitated_agent
+      known = OrganizationLink.create!(siret: "21130055300016", insee_code: "13055")
+
+      submitted = form(agent, {"memberships" => [creation, creation(siret: "21330063500017", insee_code: "33063")]})
+
+      expect(submitted).to be_valid
+      expect(submitted.new_memberships.map { it.membership.organization_link }).to match([known, have_attributes(new_record?: true, siret: "21330063500017")])
+      expect(OrganizationLink.count).to eq(2)
+    end
+
+    it "refuses an incomplete creation" do
+      submitted = form(habilitated_agent, {"memberships" => [{"siret" => "123", "role" => ""}]})
+
+      expect(submitted).not_to be_valid
+      expect(submitted.error_details).to eq(memberships: {"0" => {
+        siret: ["doit comporter 14 chiffres"],
+        insee_code: ["doit être rempli(e)"],
+        role: ["doit être rempli(e)"],
+        data_stream_codes: ["doit être fournie : une liste de codes, vide pour un administrateur local qui a accès à tous les flux"]
+      }})
+    end
+
+    it "keeps request positions after a rejected element" do
+      agent = habilitated_agent
+
+      submitted = form(agent, {"memberships" => [{"id" => "inconnu"}, creation(codes: [])]})
+
+      expect(submitted).not_to be_valid
+      expect(submitted.error_details).to eq(memberships: {
+        "0" => {id: ["ne désigne aucun rattachement de cet agent"]},
+        "1" => {data_stream_codes: ["doit compter au moins un flux pour un membre"]}
+      })
+    end
+
+    it "refuses a list that is not one, or of more than 10 elements" do
+      agent = habilitated_agent
+
+      expect(form(agent, {"memberships" => {}}).tap(&:valid?).error_details).to eq(memberships: {base: ["doit être une liste de rattachements"]})
+      expect(form(agent, {"memberships" => Array.new(11) { {} }}).tap(&:valid?).error_details)
+        .to eq(memberships: {base: ["ne peut pas compter plus de 10 rattachements"]})
+    end
+
+    it "puts the rule of the last membership under the base of the list" do
+      agent = habilitated_agent
+
+      submitted = form(agent, {"memberships" => [{"id" => agent.memberships.to_a.sole.id, "_destroy" => true}]})
+
+      expect(submitted).not_to be_valid
+      expect(submitted.error_details).to eq(memberships: {base: ["doit compter au moins un rattachement : pour retirer tout accès, supprimez l'agent"]})
+    end
+
+    it "names the organisation of a SIRET conflict under siret, in the words of the contract" do
+      agent = habilitated_agent
+
+      submitted = form(agent, {"memberships" => [creation(siret: "21750056000016", insee_code: "75101"), creation(siret: "21750056000016", insee_code: "75056")]})
+
+      expect(submitted).not_to be_valid
+      expect(submitted.error_details).to eq(memberships: {
+        "0" => {siret: ["désigne un SIRET auquel l'agent est déjà rattaché sous un autre code INSEE : retirez l'autre rattachement pour changer d'organisation"]},
+        "1" => {siret: ["désigne une organisation à laquelle l'agent est déjà rattaché"]}
+      })
+    end
+
+    # Seule la liste change sur ce rattachement : sans autre changement, Rails ne le validerait pas.
+    it "refuses codes that are not a list of strings on a membership changed in nothing else" do
+      agent = habilitated_agent
+      id = agent.memberships.to_a.sole.id
+
+      refused = [nil, "CERTDC", ["CERTDC", 1], {"a" => "CERTDC"}].map do |codes|
+        form(Agent.find(agent.id), {"memberships" => [{"id" => id, "data_stream_codes" => codes}]}).tap(&:validate).error_details
+      end
+
+      expect(refused).to all(eq(memberships: {"0" => {data_stream_codes: ["doit être une liste de codes"]}}))
+    end
+
+    # Un formulaire envoie un champ non renseigné en chaîne vide : elle efface, et renvoyée telle quelle, ne change rien.
+    it "clears an optional field given as null or empty, and changes nothing when it was already empty" do
+      agent = habilitated_agent
+      membership = agent.memberships.to_a.sole
+      membership.update!(job_title: "DGS", phone_number: "+33123456789")
+
+      cleared = form(Agent.find(agent.id), {"memberships" => [{"id" => membership.id, "job_title" => "", "phone_number" => nil}]})
+      unchanged = form(habilitated_agent(email: "bob.durand@ville.fr"), {"memberships" => [
+        {"id" => Membership.joins(:agent).find_by!(agents: {email: "bob.durand@ville.fr"}).id, "job_title" => "", "phone_number" => ""}
+      ]})
+
+      expect(cleared).to be_valid
+      expect(cleared.agent.memberships.sole).to have_attributes(job_title: nil, phone_number: nil)
+      expect(unchanged).to be_valid
+      expect(unchanged.agent.memberships.sole.changed?).to be(false)
+    end
+
+    it "shows a malformed code once, in the words of the membership" do
+      agent = habilitated_agent
+
+      submitted = form(agent, {"memberships" => [{"id" => agent.memberships.to_a.sole.id, "data_stream_codes" => ["pas un code"]}]})
+
+      expect(submitted).not_to be_valid
+      expect(submitted.error_details).to eq(memberships: {"0" => {data_stream_codes: ["contient un code invalide : « pas un code »"]}})
+      expect(submitted.requested_memberships).to eq([])
+    end
+
+    describe "confirmation of all data streams" do
+      {
+        "a member made a local administrator without data stream" => {element: {"role" => "local_administrator", "data_stream_codes" => []}, error: "doit être confirmé pour donner à cet administrateur local l'accès à tous les flux de l'organisation"},
+        "a confirmation on a restricted membership" => {element: {"all_data_streams" => true}, error: "ne s'applique qu'à un administrateur local sans flux sélectionné"},
+        "a confirmation that is not a boolean" => {element: {"role" => "local_administrator", "data_stream_codes" => [], "all_data_streams" => "true"}, error: "doit être le booléen JSON true ou false"}
+      }.each do |case_name, data|
+        it "refuses #{case_name}" do
+          agent = habilitated_agent
+
+          submitted = form(agent, {"memberships" => [{"id" => agent.memberships.to_a.sole.id, **data[:element]}]})
+
+          expect(submitted).not_to be_valid
+          expect(submitted.error_details).to eq(memberships: {"0" => {all_data_streams: [data[:error]]}})
+        end
+      end
+
+      it "grants all data streams once confirmed" do
+        agent = habilitated_agent
+
+        expect(form(agent, {"memberships" => [{"id" => agent.memberships.to_a.sole.id, "role" => "local_administrator", "data_stream_codes" => [], "all_data_streams" => true}]})).to be_valid
+      end
+
+      it "asks it for a local administrator created without data stream" do
+        submitted = form(habilitated_agent, {"memberships" => [creation(role: "local_administrator", codes: [])]})
+
+        expect(submitted).not_to be_valid
+        expect(submitted.error_details).to eq(memberships: {"0" => {all_data_streams: ["doit être confirmé pour donner à cet administrateur local l'accès à tous les flux de l'organisation"]}})
+      end
+
+      # Une fiche renvoyée telle quelle : l'accès à tous les flux est déjà accordé.
+      it "does not ask it of a local administrator already granted all data streams" do
+        agent = create(:agent)
+        membership = attach_agent(agent, siret: "21750056000016", insee_code: "75056", role: "local_administrator", codes: [])
+
+        expect(form(agent.reload, {"memberships" => [{"id" => membership.id, "role" => "local_administrator", "data_stream_codes" => []}]})).to be_valid
+      end
     end
   end
 
-  describe "#identity_changes" do
-    it "gives a new address and a new civility, before and after" do
-      agent = habilitated_agent(civility: "ms")
+  describe "#email_taken?" do
+    it "tells an address carried by another agent, without rendering it as a motive" do
+      create(:agent, email: "pris@ville.fr")
 
-      changes = form(agent, {"email" => " A.Martin@Ville.fr ", "civility" => "mr"}).identity_changes
+      submitted = form(habilitated_agent, {"email" => "pris@ville.fr"})
 
-      expect(changes).to eq(email: ["alice.martin@ville.fr", "a.martin@ville.fr"], civility: ["ms", "mr"])
+      expect(submitted).not_to be_valid
+      expect(submitted.email_taken?).to be(true)
+      expect(submitted.error_details).to eq({})
     end
+  end
 
-    it "sees no change in an address that differs only by case and spaces" do
+  describe "#requested_memberships" do
+    it "gives the created and modified memberships, with only the codes they add to verify" do
       agent = habilitated_agent
+      membership = agent.memberships.to_a.sole
+      attach_agent(agent, siret: "21330063500017", insee_code: "33063")
+      leaving = agent.reload.memberships.find { it.id != membership.id }
 
-      expect(form(agent, {"email" => " Alice.Martin@VILLE.fr", "civility" => nil}).identity_changes).to eq({})
-    end
+      submitted = form(agent, {"memberships" => [{"id" => membership.id, "data_stream_codes" => ["CERTDC", "DECES"]},
+        {"id" => leaving.id, "_destroy" => true}, creation(codes: ["AEC"])]})
 
-    it "gives a civility cleared" do
-      agent = habilitated_agent(civility: "ms")
-
-      expect(form(agent, {"civility" => ""}).identity_changes).to eq(civility: ["ms", nil])
+      expect(submitted).to be_valid
+      expect(submitted.requested_memberships.map { [it.position, it.data_stream_codes_to_verify] }).to eq([[0, ["DECES"]], [2, ["AEC"]]])
+      expect(submitted.codes_to_verify).to eq(0 => ["DECES"], 2 => ["AEC"])
+      expect(submitted.new_memberships.map(&:position)).to eq([2])
+      expect(submitted.new_memberships.sole).to have_attributes(siret: "21130055300016", insee_code: "13055")
     end
   end
 
   describe "#error_details" do
-    it "nests the reasons as the request does, designating each element by its position" do
-      agent = habilitated_agent
+    it "renders a refusal placed on a requested membership under its position" do
+      submitted = form(habilitated_agent, {"memberships" => [creation]})
+      submitted.valid?
 
-      submitted = validated(agent, {"email" => "alice", "memberships" => [
-        {"id" => agent.memberships.sole.id, "_destroy" => true},
-        creation.merge("role" => "chef"),
-        creation(insee_code: "13201"),
-        creation
-      ]})
+      submitted.new_memberships.sole.errors.add(:siret, :unknown_organization)
 
-      expect(submitted.error_details).to eq(
-        email: ["n'est pas valide"],
-        memberships: {
-          "1" => {role: ["n'est pas inclus(e) dans la liste"]},
-          "2" => {siret: [
-            "désigne un SIRET auquel l'agent est déjà rattaché sous un autre code INSEE : retirez l'autre " \
-            "rattachement pour changer d'organisation"
-          ]},
-          "3" => {siret: ["désigne une organisation à laquelle l'agent est déjà rattaché"]}
-        }
-      )
-    end
-
-    it "puts the reasons of the whole list under base" do
-      agent = habilitated_agent
-
-      submitted = validated(agent, {"memberships" => [{"id" => agent.memberships.sole.id, "_destroy" => true}]})
-
-      expect(submitted.error_details).to eq(
-        memberships: {base: ["doit compter au moins un rattachement : pour retirer tout accès, supprimez l'agent"]}
-      )
+      expect(submitted.error_details).to eq(memberships: {"0" => {siret: ["ne désigne, avec ce code INSEE, aucune organisation du référentiel"]}})
     end
   end
 end

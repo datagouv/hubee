@@ -135,6 +135,12 @@ RSpec.describe API::Internal::V1::AgentCreateForm do
       )
     end
 
+    it "refuses a blank code as the sole reason of a member left without any other code" do
+      expect(errors_of(form({}, data_stream_codes: [" "]))).to eq(data_stream_codes: [{error: :invalid_code, code: ""}])
+      expect(errors_of(form({}, role: "local_administrator", data_stream_codes: [""])))
+        .to eq(data_stream_codes: [{error: :invalid_code, code: ""}])
+    end
+
     # Sans quoi un administrateur local recevrait tous les flux pour un seul code mal transmis.
     it "refuses data stream codes that are not a list of strings, with this sole reason" do
       expect([
@@ -215,22 +221,32 @@ RSpec.describe API::Internal::V1::AgentCreateForm do
     end
   end
 
-  describe "#phone_number" do
-    it "is normalized as the membership's numbers are" do
-      expect(form({}, phone_number: "01 23 45 67 89", mobile_phone_number: "06.12.34.56.78"))
-        .to have_attributes(phone_number: "+33123456789", mobile_phone_number: "+33612345678")
-    end
-  end
+  describe "#membership" do
+    it "builds in memory the membership to create, its organisation and its habilitations" do
+      membership = form({}, job_title: "DGS", phone_number: "01 23 45 67 89", mobile_phone_number: "06.12.34.56.78",
+        data_stream_codes: [" CERTDC", "CERTDC ", "certdc"]).membership
 
-  # Un code est un identifiant opaque, dont la casse n'est jamais changée.
-  describe "#data_stream_codes" do
-    it "drops exact duplicates and keeps codes that only differ by case" do
-      expect(form({}, data_stream_codes: ["CERTDC", "CERTDC", "certdc"]).data_stream_codes)
-        .to eq(["CERTDC", "certdc"])
+      expect(membership).to have_attributes(new_record?: true, role: "member", job_title: "DGS",
+        phone_number: "+33123456789", mobile_phone_number: "+33612345678", data_stream_codes: ["CERTDC", "certdc"])
+      expect(membership.organization_link).to have_attributes(new_record?: true, siret: "21750056000016", insee_code: "75056")
+      expect(membership.agent).to have_attributes(new_record?: true, email: "alice.martin@ville.fr",
+        first_name: "Alice", last_name: "Martin")
     end
 
-    it "is stripped as an habilitation is, before duplicates are dropped" do
-      expect(form({}, data_stream_codes: [" CERTDC", "CERTDC "]).data_stream_codes).to eq(["CERTDC"])
+    it "takes the known organisation link" do
+      link = OrganizationLink.create!(siret: "21750056000016", insee_code: "75056")
+
+      expect(form.membership.organization_link).to eq(link)
+    end
+
+    # ProConnect rafraîchit l'identité d'un agent connu à chaque connexion : l'enregistrement n'y touche pas.
+    it "attaches a known agent, its identity untouched" do
+      agent = create(:agent, email: "alice.martin@ville.fr", first_name: "Alicia", civility: nil)
+
+      membership = form({civility: "ms"}).membership
+
+      expect(membership.agent).to eq(agent)
+      expect(membership.agent).to have_attributes(first_name: "Alicia", civility: nil, changed?: false)
     end
   end
 
