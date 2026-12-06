@@ -1,0 +1,96 @@
+<%# locals: (settings:) -%>
+<%# `autocomplete="off"` : Firefox restaure sinon les choix d'avant un rechargement, qui ne seraient plus
+    ceux de l'abonnement. Hors Turbo : l'envoi part vers ProConnect quand la preuve a été prise entre-temps,
+    un autre domaine que Turbo ne suit pas. Les options de réception suivent les validations du form.
+    Les champs par les helpers `*_tag`, pas par le builder : en erreur, Rails envelopperait l'input et le
+    label chacun dans un `field_with_errors`, et le DSFR, qui dessine le radio par `input ~ label`, ne le
+    dessinerait plus. L'erreur est portée par le fieldset ou le groupe, comme l'écrit le DSFR. %>
+<% activation_errors = settings.errors.full_messages_for(:activation) %>
+<% date_errors = settings.errors.full_messages_for(:activation_date) %>
+<% access_mode_errors = settings.errors.full_messages_for(:access_mode) %>
+<%= form_with scope: :subscription, url: abonnement_path(settings.subscription.id), method: :patch,
+      html: {autocomplete: "off"}, data: {turbo: false} do |f| %>
+  <%# Le jour se grise tant que « Active à partir du » n'est pas coché (contrôleur activation-date), là
+      seulement où l'option existe. %>
+  <% schedulable = settings.activation_options.include?("scheduled") %>
+  <fieldset class="<%= class_names("fr-fieldset", "fr-fieldset--error" => activation_errors.any?) %>" id="subscription-activation"
+            <% if schedulable %>data-controller="activation-date" data-action="change->activation-date#toggle" <% end %>
+            <% if activation_errors.any? %>role="group" <% end %>aria-labelledby="<%= token_list("subscription-activation-legend", "subscription-activation-messages" => activation_errors.any?) %>">
+    <legend class="fr-fieldset__legend--regular fr-fieldset__legend" id="subscription-activation-legend">
+      <%= Portail::SubscriptionSettingsForm.human_attribute_name(:activation) %>
+    </legend>
+    <% settings.activation_options.each do |activation| %>
+      <% label = (activation == "reading" && settings.subscription.read_package) ? t(".activations.read") : t(".activations.#{activation}") %>
+      <div class="fr-fieldset__element">
+        <div class="fr-radio-group">
+          <%= radio_button_tag "subscription[activation]", activation, settings.activation == activation,
+                id: "subscription_activation_#{activation}",
+                data: ({activation_date_target: "scheduled"} if activation == "scheduled") %>
+          <%= label_tag "subscription_activation_#{activation}", class: "fr-label" do %>
+            <%= label %>
+            <% if activation == "off" %><span class="fr-hint-text"><%= t(".off_warning") %></span><% end %>
+          <% end %>
+        </div>
+      </div>
+      <%# Le jour, sous l'option qui le demande. Pas de `required` : il bloquerait les autres choix. %>
+      <% if activation == "scheduled" %>
+        <div class="fr-fieldset__element fr-ml-4w">
+          <div class="<%= class_names("fr-input-group", "fr-input-group--error" => date_errors.any?) %>" data-activation-date-target="group">
+            <%= label_tag "subscription_activation_date", Portail::SubscriptionSettingsForm.human_attribute_name(:activation_date), class: "fr-label" %>
+            <%= date_field_tag "subscription[activation_date]", settings.activation_date, id: "subscription_activation_date",
+                  min: Date.tomorrow, max: settings.latest_activation_date, class: class_names("fr-input", "fr-input--error" => date_errors.any?),
+                  aria: {describedby: ("subscription-activation-date-messages" if date_errors.any?)},
+                  data: {activation_date_target: "date"} %>
+            <% if date_errors.any? %>
+              <div class="fr-messages-group" id="subscription-activation-date-messages" aria-live="polite">
+                <% date_errors.each do |message| %>
+                  <p class="fr-message fr-message--error"><%= message %></p>
+                <% end %>
+              </div>
+            <% end %>
+          </div>
+        </div>
+      <% end %>
+    <% end %>
+    <% if activation_errors.any? %>
+      <div class="fr-messages-group" id="subscription-activation-messages" aria-live="polite">
+        <% activation_errors.each do |message| %>
+          <p class="fr-message fr-message--error"><%= message %></p>
+        <% end %>
+      </div>
+    <% end %>
+  </fieldset>
+
+  <%# Sans option vide : un canal choisi ne se retire pas, un abonnement sans canal peut le rester tant
+      qu'il ne lit pas. %>
+  <fieldset class="<%= class_names("fr-fieldset", "fr-fieldset--error" => access_mode_errors.any?) %>" id="subscription-access-mode"
+            <% if access_mode_errors.any? %>role="group" <% end %>aria-labelledby="<%= token_list("subscription-access-mode-legend", "subscription-access-mode-messages" => access_mode_errors.any?) %>">
+    <legend class="fr-fieldset__legend--regular fr-fieldset__legend" id="subscription-access-mode-legend">
+      <%= Portail::SubscriptionSettingsForm.human_attribute_name(:access_mode) %>
+    </legend>
+    <% Portail::Subscription::ACCESS_MODES.each do |access_mode| %>
+      <div class="fr-fieldset__element">
+        <div class="fr-radio-group">
+          <%= radio_button_tag "subscription[access_mode]", access_mode, settings.access_mode == access_mode,
+                id: "subscription_access_mode_#{access_mode}" %>
+          <%= label_tag "subscription_access_mode_#{access_mode}", class: "fr-label" do %>
+            <%= t("portail.subscriptions.access_modes.#{access_mode}") %>
+            <span class="fr-hint-text"><%= t(".access_mode_warnings.#{access_mode}") %></span>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+    <% if access_mode_errors.any? %>
+      <div class="fr-messages-group" id="subscription-access-mode-messages" aria-live="polite">
+        <% access_mode_errors.each do |message| %>
+          <p class="fr-message fr-message--error"><%= message %></p>
+        <% end %>
+      </div>
+    <% end %>
+  </fieldset>
+
+  <ul class="fr-btns-group fr-btns-group--inline-md">
+    <li><%= f.dsfr_submit t(".submit") %></li>
+    <li><%= link_to t(".cancel"), abonnement_path(settings.subscription.id), class: "fr-btn fr-btn--secondary" %></li>
+  </ul>
+<% end %>

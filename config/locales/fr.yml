@@ -2,6 +2,11 @@ fr:
   app_name: HubEE
   tagline: Plateforme d'échange sécurisé de fichiers entre administrations
 
+  # Le jour d'une activation planifiée.
+  date:
+    formats:
+      day: "%d/%m/%Y"
+
   # Formats de la frise d'historique : le jour de la semaine situe un événement dans une
   # instruction étalée sur plusieurs jours.
   time:
@@ -60,8 +65,23 @@ fr:
               invalid_code: "contient un code invalide : « %{code} »"
 
   activemodel:
+    attributes:
+      portail/subscription_settings_form:
+        activation: Réception des télédossiers
+        activation_date: Date d'activation
+        access_mode: Mode d'accès
     errors:
       models:
+        portail/subscription_settings_form:
+          attributes:
+            activation:
+              inclusion: ": choisissez une des options proposées"
+            activation_date:
+              blank: ": indiquez le jour où la structure commencera à recevoir les télédossiers"
+              greater_than: ": choisissez un jour après aujourd'hui, ou « Active dès aujourd'hui »"
+              too_far: ": choisissez un jour dans les douze mois, au plus tard le %{latest}"
+            access_mode:
+              inclusion: ": choisissez le portail ou l'API"
         api/internal/v1/agent_search_form:
           attributes:
             siret:
@@ -519,6 +539,7 @@ fr:
         api: API
       activity:
         active: Actif
+        scheduled: "Activation le %{date}"
         inactive: Inactif
       index:
         title: Abonnements - HubEE
@@ -586,15 +607,54 @@ fr:
         self_connected: Aucun
         self_connected_hint: Votre structure se connecte elle-même à l'API.
         inactive: "Abonnement inactif : la structure ne reçoit pas de télédossiers par cet abonnement."
+        scheduled: "Activation planifiée : la structure recevra les télédossiers de ce flux à partir du %{date}."
         no_recipient: Aucune adresse
         delegation: Éditeur délégué
         emails: Courriels de télédossiers
         recipients: Destinataires
         back: Retour à la liste
+        edit: Modifier l'abonnement
+        settings:
+          heading: Réglages de l'abonnement
+          lead: Activer, planifier ou désactiver la réception, et choisir le portail ou l'API.
         fields:
           activity: État
           access_mode: Accès
           data_stream: Démarche
+      edit:
+        title: "Modifier l'abonnement %{data_stream} - HubEE"
+        heading: Modifier l'abonnement
+        unlocked: "Identité vérifiée jusqu'à %{time}. Vous pouvez enregistrer une modification, une fois. Ensuite, il faudra de nouveau confirmer votre identité avec ProConnect."
+        back: Retour à l'abonnement
+      settings_reauthentication:
+        explanation: "Modifier un abonnement demande de confirmer votre identité avec ProConnect : vous serez déconnecté de ProConnect, y compris de vos autres services, puis invité à vous reconnecter."
+      settings_form:
+        activations:
+          reading: Active dès aujourd'hui
+          read: Active
+          scheduled: Active à partir du
+          "off": Inactive
+        off_warning: La structure cesse de recevoir les télédossiers de ce flux dès l'enregistrement.
+        access_mode_warnings:
+          portal: Les télédossiers arriveront dans le portail.
+          api: Les télédossiers arriveront par l'API, dans votre logiciel ou celui de votre éditeur.
+        submit: Enregistrer
+        cancel: Annuler
+      update:
+        unchanged: Aucune modification.
+        activated: La réception est activée.
+        scheduled: "L'activation est planifiée le %{date}."
+        cancelled: L'activation planifiée est annulée.
+        deactivated: La réception est désactivée.
+        access_mode: "Le mode d'accès est maintenant %{mode}."
+        # Un délai dépassé a peut-être abouti en amont : ne pas affirmer que rien n'a changé.
+        unavailable: "La modification n'a pas pu être confirmée. Vérifiez l'état de l'abonnement sur sa fiche avant de réessayer."
+        # Par motif de refus de la gem ; `unknown` pour les autres. Aucun réglage n'a changé.
+        refused:
+          another_active_subscription: "Un autre abonnement de votre structure reçoit déjà ce flux : celui-ci ne peut pas être activé. Aucun réglage n'a changé."
+          access_mode_required: "Choisissez le portail ou l'API : la réception ne s'active pas sans mode d'accès. Aucun réglage n'a changé."
+          not_allowed: Cette modification n'est pas permise pour cet abonnement. Aucun réglage n'a changé.
+          unknown: La modification a été refusée. Aucun réglage n'a changé.
     errors:
       back_home: Retour à l'accueil
       stale_page: Cette page n'était plus à jour, elle a été rechargée.

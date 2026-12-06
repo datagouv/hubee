@@ -18,13 +18,17 @@
 
 <h1><%= @subscription.data_stream_display_name %></h1>
 
-<%# Inactif, l'abonnement ne fait pas arriver de télédossier ; un autre abonnement de la structure
+<%# Inactif ou planifié, l'abonnement ne fait pas encore arriver de télédossier ; un autre abonnement de la structure
     sur le même flux pourrait pourtant faire écrire à ces adresses. La page dit ce qui est réglé,
     sans affirmer qu'aucun courriel ne part. Une alerte dans le contenu : `fr-notice` est le
     bandeau d'information de tout le site. %>
 <% unless @subscription.read_package %>
   <div class="fr-alert fr-alert--info fr-alert--sm fr-mb-3w">
-    <p><%= t(".inactive") %></p>
+    <% if @subscription.scheduled_activation? %>
+      <p><%= t(".scheduled", date: subscription_activation_day(@subscription)) %></p>
+    <% else %>
+      <p><%= t(".inactive") %></p>
+    <% end %>
   </div>
 <% end %>
 
@@ -47,6 +51,21 @@
     </div>
   </dl>
 </div>
+
+<%# La fiche n'est servie qu'à l'administrateur local, seul à pouvoir régler l'abonnement. Comme les
+    identifiants : sans preuve de réauthentification, ProConnect d'abord, qui ramène au formulaire. %>
+<section class="subscription-panel fr-p-3w fr-mb-4w fr-border-default--grey">
+  <h2 class="fr-h6 fr-mb-2w">
+    <span class="fr-icon-settings-5-line fr-mr-1w" aria-hidden="true"></span><%= t(".settings.heading") %>
+  </h2>
+  <p class="fr-mb-2w"><%= t(".settings.lead") %></p>
+  <% if @settings_reauthentication.unlocked? %>
+    <%= link_to t(".edit"), edit_abonnement_path(@subscription.id),
+          class: "fr-btn fr-btn--secondary fr-btn--icon-left fr-icon-edit-line" %>
+  <% else %>
+    <%= render "settings_reauthentication", subscription: @subscription %>
+  <% end %>
+</section>
 
 <%# Deux blocs côte à côte : qui se connecte, qui est prévenu. Un petit titre chacun, la valeur
     mise en avant dessous. %>

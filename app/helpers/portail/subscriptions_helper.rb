@@ -26,13 +26,20 @@ module Portail
     # masque est fixe, il ne trahit pas la longueur ; la valeur entière ne sert qu'à la copie.
     def masked_credential(value) = "#{value.first(4)}••••••••"
 
-    # Actif : l'organisation reçoit les télédossiers du flux (read_package).
+    # Actif : l'organisation reçoit les télédossiers du flux (read_package). Une activation planifiée
+    # se distingue d'un abonnement inactif par sa date.
     def subscription_activity(subscription)
       if subscription.read_package
         tag.p(t("portail.subscriptions.activity.active"), class: "fr-badge fr-badge--sm fr-badge--success")
+      elsif subscription.scheduled_activation?
+        tag.p(t("portail.subscriptions.activity.scheduled", date: subscription_activation_day(subscription)),
+          class: "fr-badge fr-badge--sm fr-badge--info")
       else
         tag.p(t("portail.subscriptions.activity.inactive"), class: "fr-badge fr-badge--sm")
       end
     end
+
+    # Le jour, à Paris : une activation planifiée commence à minuit, heure de Paris.
+    def subscription_activation_day(subscription) = l(subscription.read_package_from.in_time_zone.to_date, format: :day)
   end
 end

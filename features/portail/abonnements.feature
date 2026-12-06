@@ -38,7 +38,7 @@ Fonctionnalité: Les abonnements de la structure
     Et l'API amont sert les identifiants de l'abonnement "DEMO_API"
     Et il s'est connecté
     Quand il ouvre l'abonnement "Démonstration par l'API – DEMO_API" depuis la liste
-    Et il clique sur "S'identifier avec ProConnect"
+    Et il clique sur "S'identifier avec ProConnect" du bloc des identifiants
     Alors il lit "Vous pouvez obtenir les identifiants une fois, jusqu'à"
     Quand il clique sur "Obtenir les identifiants"
     Alors il voit les identifiants masqués, jamais en entier
@@ -57,7 +57,7 @@ Fonctionnalité: Les abonnements de la structure
     Et l'API amont sert les identifiants de l'abonnement "DEMO_API"
     Et il s'est connecté
     Quand il ouvre l'abonnement "Démonstration par l'API – DEMO_API" depuis la liste
-    Et il clique sur "S'identifier avec ProConnect"
+    Et il clique sur "S'identifier avec ProConnect" du bloc des identifiants
     Et il clique sur "Obtenir les identifiants"
     # La copie ne peut être refusée qu'une fois la page des identifiants affichée.
     Et il lit "Pour votre sécurité, seuls les 4 premiers caractères sont affichés."
@@ -76,7 +76,7 @@ Fonctionnalité: Les abonnements de la structure
     Et l'API amont sert les identifiants de l'abonnement "DEMO_API"
     Et il s'est connecté
     Quand il ouvre l'abonnement "Démonstration par l'API – DEMO_API" depuis la liste
-    Et il clique sur "S'identifier avec ProConnect"
+    Et il clique sur "S'identifier avec ProConnect" du bloc des identifiants
     Et il clique sur "Obtenir les identifiants"
     Et il lit "Pour votre sécurité, seuls les 4 premiers caractères sont affichés."
     Et il clique sur le lien "Retour à l'abonnement"
@@ -84,3 +84,51 @@ Fonctionnalité: Les abonnements de la structure
     Et il revient en arrière dans son navigateur
     Alors il est sur l'abonnement, au bloc des identifiants
     Et le secret n'est nulle part dans la page
+
+  # Les réglages ouvrent à la structure les télédossiers d'un flux : l'administrateur local confirme
+  # d'abord son identité avec ProConnect, qui le ramène sur le formulaire, déverrouillé.
+  Scénario: L'administrateur local active un abonnement tout juste validé
+    Étant donné il est administrateur local habilité sur le seul flux "CERTDC"
+    Et l'API amont sert à sa structure l'abonnement "NOUVEAU" tout juste validé
+    Et il s'est connecté
+    Quand il ouvre la modification de l'abonnement "Nouveau flux – NOUVEAU"
+    Et il choisit "Active dès aujourd'hui"
+    Et il choisit "Portail"
+    Et il clique sur "Enregistrer"
+    Alors il lit "La réception est activée. Le mode d'accès est maintenant Portail."
+    Et la fiche montre l'état "Actif" et l'accès "Portail"
+
+  Scénario: L'administrateur local planifie une activation
+    Étant donné il est administrateur local sans habilitation
+    Et il s'est connecté
+    Quand il ouvre la modification de l'abonnement "Démonstration inactive – DEMO_INACTIF"
+    Et il choisit une activation dans 10 jours
+    Et il clique sur "Enregistrer"
+    Alors l'abonnement "Démonstration inactive – DEMO_INACTIF" est listé en activation dans 10 jours
+
+  # Le jour ne sert qu'à « Active à partir du » : grisé tant qu'une autre option est cochée.
+  @javascript
+  Scénario: Le jour d'activation ne se saisit qu'en planifiant
+    Étant donné il est administrateur local sans habilitation
+    Et il s'est connecté
+    Quand il ouvre la modification de l'abonnement "Démonstration inactive – DEMO_INACTIF"
+    Alors le jour d'activation est grisé
+    Quand il choisit "Active à partir du"
+    Alors le jour d'activation se saisit
+    Quand il choisit "Active dès aujourd'hui"
+    Alors le jour d'activation est grisé
+
+  Scénario: L'administrateur local désactive un abonnement
+    Étant donné il est administrateur local habilité sur le seul flux "CERTDC"
+    Et il s'est connecté
+    Quand il ouvre la modification de l'abonnement "Actes d'état civil – AEC"
+    Et il choisit "Inactive"
+    Et il clique sur "Enregistrer"
+    Alors il lit "La réception est désactivée."
+    Et la fiche montre l'état "Inactif" et l'accès "Portail"
+
+  Scénario: Le membre ne peut pas modifier un abonnement
+    Étant donné il est membre habilité sur le seul flux "CERTDC"
+    Et il s'est connecté
+    Quand il ouvre directement la modification de l'abonnement "AEC"
+    Alors il obtient une page introuvable

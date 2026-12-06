@@ -12,7 +12,7 @@ module Portail
       # dans la foulée : un appel par structure et par dix minutes.
       CACHE_TTL = 10.minutes
 
-      # La valeur est sérialisée : un membre ajouté ou retiré casse la relecture de ce qui est déjà
+      # La valeur est sérialisée : un attribut ajouté ou retiré casse la relecture de ce qui est déjà
       # en cache. La clé porte la forme, le passé se met hors jeu tout seul.
       CACHE_NAMESPACE = "portail/subscriptions/#{Portail::Subscription.members.join("-")}"
 
@@ -44,10 +44,27 @@ module Portail
           raise HubAPI.translated(e)
         end
 
+        # Les réglages dans les mots de la lecture (`Portail::SubscriptionSettingsForm#changed_settings`) ; la
+        # gem relit l'abonnement et choisit elle-même le statut V1. Le canal, String dans le portail,
+        # repart en Symbol. Bornée sur le couple, comme le détail.
+        def update(id:, siret:, insee_code:, client: HubApiV1.client, **settings)
+          settings[:access_mode] = settings[:access_mode].to_sym if settings.key?(:access_mode)
+          detail_from(HubApiV1::V2::Subscription.update(id: id, siret: siret, code_insee: insee_code, client: client,
+            **settings))
+        rescue HubApiV1::Error => e
+          raise HubAPI.translated(e)
+        end
+
+        # Après une modification : la liste en cache, qui nourrit les flux proposés et leurs badges,
+        # se relit à la prochaine lecture plutôt que dans dix minutes.
+        def expire(siret:, insee_code:)
+          Rails.cache.delete(cache_key(siret, insee_code))
+        end
+
         # La liste, lue une fois par structure : `nil` quand l'amont ne répond pas, et chaque usage
         # en décide.
         def fetch(siret:, insee_code:)
-          Rails.cache.fetch([CACHE_NAMESPACE, siret, insee_code], expires_in: CACHE_TTL) do
+          Rails.cache.fetch(cache_key(siret, insee_code), expires_in: CACHE_TTL) do
             list(siret: siret, insee_code: insee_code)
           end
         rescue HubAPI::Error => e
@@ -56,6 +73,8 @@ module Portail
         end
 
         private
+
+        def cache_key(siret, insee_code) = [CACHE_NAMESPACE, siret, insee_code]
 
         def detail_from(detail)
           configuration = detail.delivery_email_configuration
@@ -90,6 +109,7 @@ module Portail
             data_stream_name: subscription.data_stream_name,
             read_package: subscription.read_package,
             create_package: subscription.create_package,
+            read_package_from: subscription.read_package_from,
             # Symbol en amont, String dans le portail, comme l'état d'un télédossier ; un canal
             # non renseigné reste nil, « » ferait croire à une valeur.
             access_mode: subscription.access_mode&.to_s

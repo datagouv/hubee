@@ -34,8 +34,8 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
     sign_in_local_administrator(...).tap { grant_reauthentication(purpose: "credentials:#{id}") }
   end
 
-  def serve_detail(access_mode: "api", trait: nil, read_package: true)
-    subscription = build(:portail_subscription, *trait, access_mode:, read_package:)
+  def serve_detail(access_mode: "api", trait: nil, read_package: true, read_package_from: nil)
+    subscription = build(:portail_subscription, *trait, access_mode:, read_package:, read_package_from:)
     allow(Portail::HubAPI::Subscriptions).to receive(:find).and_return(build(:portail_subscription_detail, subscription:))
   end
 
@@ -195,6 +195,19 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
     reveal
 
     expect(response).to have_http_status(:not_found)
+  end
+
+  # Planifiée, l'activation a créé le client OAuth, que l'amont sert déjà : l'organisation prépare son
+  # logiciel avant la date.
+  it "reveals the credentials of a scheduled API activation" do
+    sign_in_with_proof
+    serve_detail(read_package: false, read_package_from: 3.days.from_now)
+    serve_credentials
+
+    reveal
+
+    expect(response).to have_http_status(:success)
+    expect(response.body).to include(secret_value)
   end
 
   it "answers not found for a subscription the upstream does not serve" do

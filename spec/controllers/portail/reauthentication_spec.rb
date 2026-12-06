@@ -18,6 +18,9 @@ RSpec.describe Portail::BaseController, type: :controller do
       subject: -> { params[:id] }, return_to: -> { "/exports/#{params[:id]}" }
     requires_reauthentication :credentials, only: :create,
       subject: -> { params[:id] }, return_to: -> { "/abonnements/#{params[:id]}" }
+    # Un formulaire très sensible : le garde vérifie, l'action consomme une fois la saisie valide.
+    requires_reauthentication :credentials, only: :edit, consume: false,
+      subject: -> { params[:id] }, return_to: -> { "/abonnements/#{params[:id]}/modifier" }
     requires_reauthentication :unclassed, only: :destroy,
       subject: -> { params[:id] }, return_to: -> { "/" }
 
@@ -28,6 +31,11 @@ RSpec.describe Portail::BaseController, type: :controller do
     def update = head(:ok)
 
     def destroy = head(:ok)
+
+    # Deux consommations de suite, comme deux envois simultanés : la seconde perd.
+    def edit
+      render(plain: "#{consume_reauthentication!(:credentials, params[:id])} #{consume_reauthentication!(:credentials, params[:id])}")
+    end
 
     # Ce qu'une page lirait pour proposer l'action.
     def show
@@ -110,6 +118,36 @@ RSpec.describe Portail::BaseController, type: :controller do
 
     expect_logout
     post :create, params: {id: "42"}
+    expect(response).to relay_to_proconnect(logout_url, heading: "Vérification de votre identité")
+  end
+
+  # Le garde vérifie sans consommer : l'action consomme elle-même, une seule fois.
+  it "lets a very sensitive action guarded without consuming through, the proof left to the action" do
+    prove("credentials:42")
+
+    get :edit, params: {id: "42"}
+
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to eq("true false")
+  end
+
+  it "departs for a reauthentication when an action guarded without consuming has no proof for its subject" do
+    prove("credentials:41")
+    expect_logout
+
+    get :edit, params: {id: "42"}
+
+    expect(response).to relay_to_proconnect(logout_url, heading: "Vérification de votre identité")
+    expect(session[:reauthentication]).to include("purpose" => "credentials:42", "return_to" => "/abonnements/42/modifier")
+  end
+
+  it "departs for a reauthentication when the proof of an action guarded without consuming is already used" do
+    prove("credentials:42")
+    Portail::Access::Reauthentication.consume!(provider_session, purpose: "credentials:42")
+    expect_logout
+
+    get :edit, params: {id: "42"}
+
     expect(response).to relay_to_proconnect(logout_url, heading: "Vérification de votre identité")
   end
 

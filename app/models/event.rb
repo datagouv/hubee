@@ -16,7 +16,7 @@ class Event < ApplicationRecord
   TYPES = %w[
     agent.created agent.invited agent.updated
     membership.created membership.updated membership.deleted
-    subscription_credentials.consulted
+    subscription.updated subscription_credentials.consulted
   ].freeze
 
   # === Associations ===

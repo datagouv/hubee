@@ -13,7 +13,8 @@ module Portail
 
       # Les actions sensibles du portail, chacune classée une seule fois : le garde qui la protège et
       # la page qui la propose en tirent son niveau, sans le réécrire.
-      ACTIONS = {credentials: :very_sensitive, agent_addition: :sensitive}.freeze
+      # Les réglages d'un abonnement ouvrent à l'organisation les télédossiers d'un flux : très sensibles.
+      ACTIONS = {credentials: :very_sensitive, subscription_settings: :very_sensitive, agent_addition: :sensitive}.freeze
 
       # Ce que la reconnexion demande à ProConnect. Sensible : le second facteur, comme à la connexion.
       # Très sensible : l'identité vérifiée.

@@ -152,6 +152,7 @@ FactoryBot.define do
     data_stream_name { nil }
     read_package { true }
     create_package { false }
+    read_package_from { nil }
     access_mode { "portal" }
 
     trait :of_another_organisation do

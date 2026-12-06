@@ -39,6 +39,18 @@ module Portail
     # abonnement inactif. Durable, un cas pour l'équipe HubEE : aucun réessai n'y changera rien.
     class CredentialsRefused < Error; end
 
+    # L'amont refuse de modifier un abonnement (autre abonnement actif sur le flux, mode d'accès
+    # manquant…) : rien n'a été modifié. Le motif, liste fermée de la gem, choisit le texte montré ;
+    # le message, lui, ne se lit jamais.
+    class SubscriptionUpdateRefused < Error
+      attr_reader :reason
+
+      def initialize(message = nil, reason:)
+        super(message)
+        @reason = reason
+      end
+    end
+
     # Trois refus d'une pièce : rien n'est publié, l'état ne bouge pas, l'agent change de fichier.
     class AttachmentContentTypeNotAccepted < Error; end
 
@@ -59,6 +71,8 @@ module Portail
           AwaitingAttachmentsNotAllowed.new(error.message)
         when HubApiV1::V2::DeliveryEventLimitReachedError then EventLimitReached.new(error.message)
         when HubApiV1::V2::SubscriptionCredentialsRefusedError then CredentialsRefused.new(error.message)
+        when HubApiV1::V2::SubscriptionUpdateRefusedError
+          SubscriptionUpdateRefused.new(error.message, reason: error.reason)
         when HubApiV1::V2::AttachmentContentTypeNotAcceptedError
           AttachmentContentTypeNotAccepted.new(error.message)
         when HubApiV1::V2::AttachmentInfectedError then AttachmentInfected.new(error.message)
