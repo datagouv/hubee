@@ -231,7 +231,7 @@ fr:
         refused: Refusé
         closed: Clos
       state_menu:
-        title: Filtrer par état
+        title: États des télédossiers
       attachment_fields:
         filename: Nom du fichier
         kind: Type de pièce

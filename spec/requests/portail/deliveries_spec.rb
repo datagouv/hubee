@@ -208,6 +208,24 @@ RSpec.describe "Portail::Deliveries", type: :request do
         .to have_css("nav.fr-sidemenu a[aria-current='page']", text: "Traité")
     end
 
+    # Sans titre visible : un second « Filtrer » à côté du panneau des filtres ferait lire deux
+    # zones de filtre. On est toujours dans un état, le menu se lit comme une navigation.
+    it "names the state menu without a visible title" do
+      sign_in_member
+      expect(Portail::HubAPI::Deliveries).to receive(:list)
+        .and_return(upstream_list(counts_by_state: {"done" => 41}))
+
+      get "/teledossiers"
+
+      expect(response).to have_http_status(:success)
+
+      page = Capybara.string(response.body)
+      expect(page).to have_css("nav.fr-sidemenu[aria-label='États des télédossiers']")
+      expect(page).to have_button("États des télédossiers", class: "fr-sidemenu__btn")
+      expect(page).to have_no_css(".fr-sidemenu__title")
+      expect(page).to have_no_text("Filtrer par état")
+    end
+
     # Le menu survit à l'état vide : le compteur d'un autre état dit à l'agent où aller.
     it "keeps the state menu alongside an empty state" do
       sign_in_member
