@@ -33,7 +33,8 @@ RSpec.describe "Content Security Policy", type: :request do
     expect(csp).to match(/script-src 'self' 'nonce-[^']+'/)
   end
 
-  it "allows inline styles required by the DSFR runtime (without a nonce)" do
-    expect(csp).to include("style-src 'self' 'unsafe-inline'")
+  it "allows styles only from self with a per-request nonce (Turbo progress bar)" do
+    expect(csp).to match(/style-src 'self' 'nonce-[^']+'/)
+    expect(csp).not_to include("unsafe-inline")
   end
 end
