@@ -16,10 +16,25 @@
         <%= f.hidden_field name, value: value %>
       <% end %>
 
-      <%# En tête : l'usage le plus fréquent. `maxlength` : la longueur d'un numéro complet, l'amont
-          refuse au-delà. %>
+      <%# Les champs courts d'abord : le numéro, l'usage le plus fréquent, puis la période. Les flux
+          ensuite : leur liste s'allonge avec les flux de la structure et ne doit pas éloigner les
+          champs courts du bouton. `maxlength` : la longueur d'un numéro complet, l'amont refuse
+          au-delà. %>
       <%= f.dsfr_input_field :numero, :search_field, label: t(".number"), hint: t(".number_hint"),
             value: criteria.number, maxlength: Portail::HubAPI::Deliveries::NUMBER_MAX_LENGTH %>
+
+      <%# Rien n'est transmis dans le futur : le sélecteur s'arrête à aujourd'hui. %>
+      <fieldset class="fr-fieldset" id="delivery-period" aria-labelledby="delivery-period-legend">
+        <legend class="fr-fieldset__legend" id="delivery-period-legend"><%= t(".period") %></legend>
+        <div class="fr-fieldset__element fr-fieldset__element--inline">
+          <%= f.dsfr_input_field :du, :date_field, label: t(".from"), value: criteria.transmitted_from,
+                max: Date.current.iso8601 %>
+        </div>
+        <div class="fr-fieldset__element fr-fieldset__element--inline">
+          <%= f.dsfr_input_field :au, :date_field, label: t(".to"), value: criteria.transmitted_to,
+                max: Date.current.iso8601 %>
+        </div>
+      </fieldset>
 
       <fieldset class="fr-fieldset delivery-data-streams" id="delivery-data-streams" aria-labelledby="delivery-data-streams-legend">
         <legend class="fr-fieldset__legend" id="delivery-data-streams-legend">
@@ -33,19 +48,6 @@
             </div>
           </div>
         <% end %>
-      </fieldset>
-
-      <%# Rien n'est transmis dans le futur : le sélecteur s'arrête à aujourd'hui. %>
-      <fieldset class="fr-fieldset" id="delivery-period" aria-labelledby="delivery-period-legend">
-        <legend class="fr-fieldset__legend" id="delivery-period-legend"><%= t(".period") %></legend>
-        <div class="fr-fieldset__element fr-fieldset__element--inline">
-          <%= f.dsfr_input_field :du, :date_field, label: t(".from"), value: criteria.transmitted_from,
-                max: Date.current.iso8601 %>
-        </div>
-        <div class="fr-fieldset__element fr-fieldset__element--inline">
-          <%= f.dsfr_input_field :au, :date_field, label: t(".to"), value: criteria.transmitted_to,
-                max: Date.current.iso8601 %>
-        </div>
       </fieldset>
 
       <%= f.dsfr_submit t(".submit"), class: "fr-btn--secondary fr-mb-3w" %>

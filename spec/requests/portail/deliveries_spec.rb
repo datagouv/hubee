@@ -594,6 +594,25 @@ RSpec.describe "Portail::Deliveries", type: :request do
         expect(tags).to have_css("a.fr-tag.fr-tag--dismiss[aria-label='Retirer le filtre Transmis du 01/08/2026 au 31/08/2026']")
       end
 
+      # Numéro, puis période, chacun sur sa ligne, les flux ensuite : la liste des flux, longue pour
+      # une structure abonnée à des dizaines de flux, ne repousse plus les champs courts loin du bouton.
+      it "lays out the number, then the period on its own line, then the data streams, the button last" do
+        sign_in_member(data_stream_codes: ["CERTDC", "AEC"])
+        expect(Portail::HubAPI::Deliveries).to receive(:list).and_return(upstream_list)
+
+        get "/teledossiers"
+
+        expect(response).to have_http_status(:success)
+
+        controls = Nokogiri::HTML(response.body).css("#delivery-filters form")
+          .css("input:not([type='hidden']), button").map { |control| (control.name == "button") ? control.text.strip : control["name"] }
+        expect(controls).to eq(["numero", "du", "au", "flux[]", "flux[]", "Filtrer"])
+        # Les deux bornes restent groupées sous leur légende, sous le numéro et non à côté.
+        page = Capybara.string(response.body)
+        expect(page).to have_css("#delivery-filters form > fieldset#delivery-period legend", text: "Période de transmission")
+        expect(page).to have_no_css("#delivery-filters .fr-grid-row #delivery-period")
+      end
+
       # Un tri est un lien d'en-tête : le tri courant est annoncé, un clic l'inverse, un clic sur
       # l'autre colonne part des plus récentes. Les filtres voyagent avec.
       it "sorts by the column headers, carrying the filters along" do
