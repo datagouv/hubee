@@ -1409,8 +1409,30 @@ RSpec.describe "Portail::Deliveries", type: :request do
       page = Capybara.string(response.body)
       expect(page).to have_css("nav.fr-breadcrumb a[aria-current='page']",
         text: "DGS-CERTDC-0000000000001-01")
-      # L'état ouvre le récapitulatif et n'en sort pas.
-      expect(page).to have_css("dl.delivery-summary p.fr-badge.fr-badge--success", text: "Traité")
+      # L'état ouvre le récapitulatif. Un télédossier traité n'a plus d'état à proposer : pas de
+      # bloc d'actions vide.
+      expect(page).to have_css("dl.delivery-summary > div:first-child p.fr-badge.fr-badge--success", text: "Traité")
+      expect(page).to have_no_css("section#instruction")
+    end
+
+    # L'agent sait depuis quand le télédossier est dans son état, et qui l'y a mis.
+    it "tells since when the delivery is in its state, and who put it there" do
+      sign_in_member
+      expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(build(:portail_delivery, state: "in_progress",
+        events: [
+          build(:portail_event, id: "older", author: "George DUBOIS", created_at: Time.zone.local(2026, 8, 20, 14, 30),
+            metadata: {from_state: "transmitted", to_state: "acknowledged"}),
+          build(:portail_event, id: "latest", author: "Camille ROUX", created_at: Time.zone.local(2026, 9, 1, 9, 5),
+            metadata: {from_state: "acknowledged", to_state: "in_progress"}),
+          build(:portail_event, id: "after", event_type: "message.created", created_at: Time.zone.local(2026, 9, 2, 10, 0),
+            metadata: {internal: true})
+        ]))
+
+      get "/teledossiers/#{delivery_id}"
+
+      expect(response).to have_http_status(:success)
+      expect(Capybara.string(response.body).find("dl.delivery-summary > div:first-child dd").text.squish)
+        .to eq("En cours depuis le mardi 01 septembre 2026 09h05, par Camille ROUX")
     end
 
     # Sans l'enveloppe, dt et dd deviennent deux cellules indépendantes et le libellé se
@@ -1732,8 +1754,8 @@ RSpec.describe "Portail::Deliveries", type: :request do
         open_detail
 
         expect(response).to have_http_status(:success)
-        callout = Capybara.string(response.body).find(".fr-callout")
-        expect(callout).to have_css("h2.fr-callout__title", text: "Accuser réception de ce télédossier")
+        callout = Capybara.string(response.body).find("#instruction .delivery-instruction__step")
+        expect(callout).to have_css("h3", text: "Accuser réception de ce télédossier")
         expect(callout).to have_text("L'émetteur du dossier sera informé que vous l'avez reçu et verra votre nom.")
         expect(callout).to have_css("form[action='/teledossiers/#{delivery_id}/etat'][method='post']")
         expect(callout).to have_field("_method", type: :hidden, with: "patch")
@@ -1741,15 +1763,19 @@ RSpec.describe "Portail::Deliveries", type: :request do
         expect(callout).to have_button("Marquer comme reçu")
       end
 
-      # Visible sans défiler, et entendue juste après le titre au lecteur d'écran.
-      it "places the proposal right under the title" do
+      # Le dossier situé d'abord, puis ce qu'on peut en faire : l'étape suivante, puis les autres
+      # états, en un seul bloc, encore visible sans défiler.
+      it "places the proposal in the action block, right after the summary" do
         sign_in_member
 
         open_detail
 
         expect(response).to have_http_status(:success)
         headings = Nokogiri::HTML(response.body).css("main h1, main h2").map { |heading| heading.text.strip }
-        expect(headings.first(3)).to eq(["Télédossier DGS-CERTDC-0000000000001-01", "Accuser réception de ce télédossier", "Récapitulatif"])
+        expect(headings.first(3)).to eq(["Télédossier DGS-CERTDC-0000000000001-01", "Récapitulatif", "Faire avancer ce télédossier"])
+        steps = Nokogiri::HTML(response.body).css("#instruction h3").map { |heading| heading.text.strip }
+        expect(steps.first).to eq("Accuser réception de ce télédossier")
+        expect(steps.last).to start_with("Changer l'état : ")
       end
 
       # Le cas courant : une pièce reçue que personne n'a encore téléchargée. L'accusé reste sous le
@@ -1762,18 +1788,26 @@ RSpec.describe "Portail::Deliveries", type: :request do
         get "/teledossiers/#{delivery_id}"
 
         expect(response).to have_http_status(:success)
-        titles = Nokogiri::HTML(response.body).css(".fr-callout__title").map { |title| title.text.strip }
-        expect(titles).to eq(["Accuser réception de ce télédossier", "Téléchargez une pièce pour faire avancer ce télédossier"])
+        titles = Nokogiri::HTML(response.body).css("#instruction h3").map { |title| title.text.strip }
+        expect(titles).to eq(["Accuser réception de ce télédossier", "Téléchargez une pièce pour faire avancer ce télédossier",
+          "Changer l'état : Reçu ou En attente de compléments"])
         expect(Capybara.string(response.body)).to have_no_button("Passer en cours")
       end
 
-      it "keeps the state form as it is alongside the proposal" do
+      # L'étape proposée d'abord ; les autres états restent à un clic, dans un panneau replié dont le
+      # titre les nomme tous : rien de ce qu'il contient n'est caché.
+      it "keeps the state form behind a folded panel naming every state it offers" do
         sign_in_member
 
         open_detail
 
         expect(response).to have_http_status(:success)
-        expect(Capybara.string(response.body)).to have_select("Nouvel état", with_options: ["Reçu", "Traité"])
+        page = Capybara.string(response.body)
+        toggle = page.find("#instruction .fr-accordion button.fr-accordion__btn[aria-expanded='false']")
+        expect(toggle.text.squish)
+          .to eq("Changer l'état : Reçu, En cours, En attente de compléments, Refusé ou Traité")
+        expect(page.find("#instruction .fr-accordion .fr-collapse"))
+          .to have_select("Nouvel état", options: ["Reçu", "En cours", "En attente de compléments", "Refusé", "Traité"])
       end
 
       it "does not offer the receipt on a delivery already past new" do
@@ -1832,8 +1866,8 @@ RSpec.describe "Portail::Deliveries", type: :request do
         open_detail
 
         expect(response).to have_http_status(:success)
-        callout = Capybara.string(response.body).find(".fr-callout")
-        expect(callout).to have_css("h2.fr-callout__title", text: "Commencer l'instruction de ce télédossier")
+        callout = Capybara.string(response.body).find("#instruction .delivery-instruction__step")
+        expect(callout).to have_css("h3", text: "Commencer l'instruction de ce télédossier")
         expect(callout).to have_text("L'émetteur du dossier sera informé que vous l'instruisez et verra votre nom.")
         expect(callout).to have_css("form[action='/teledossiers/#{delivery_id}/etat'][method='post']")
         expect(callout).to have_field("_method", type: :hidden, with: "patch")
@@ -1849,7 +1883,7 @@ RSpec.describe "Portail::Deliveries", type: :request do
 
         expect(response).to have_http_status(:success)
         page = Capybara.string(response.body)
-        expect(page).to have_css(".fr-callout", count: 1)
+        expect(page).to have_css(".delivery-instruction__step", count: 1)
         expect(page).to have_button("Passer en cours")
         expect(page).to have_no_button("Marquer comme reçu")
         expect(page).to have_select("Nouvel état", with_options: ["Reçu", "En cours"])
@@ -1862,8 +1896,9 @@ RSpec.describe "Portail::Deliveries", type: :request do
 
         expect(response).to have_http_status(:success)
         headings = Nokogiri::HTML(response.body).css("main h1, main h2").map { |heading| heading.text.strip }
-        expect(headings.first(3))
-          .to eq(["Télédossier DGS-CERTDC-0000000000001-01", "Commencer l'instruction de ce télédossier", "Récapitulatif"])
+        expect(headings.first(3)).to eq(["Télédossier DGS-CERTDC-0000000000001-01", "Récapitulatif", "Faire avancer ce télédossier"])
+        expect(Nokogiri::HTML(response.body).css("#instruction h3").first.text.strip)
+          .to eq("Commencer l'instruction de ce télédossier")
       end
 
       it "does not offer it before any piece is retrieved" do
@@ -1949,9 +1984,10 @@ RSpec.describe "Portail::Deliveries", type: :request do
         get "/teledossiers/#{delivery_id}"
       end
 
-      def headings = Nokogiri::HTML(response.body).css("main h2").map { |heading| heading.text.strip }
+      def headings = Nokogiri::HTML(response.body).css("#instruction h3").map { |heading| heading.text.strip }
 
       # Lue avant le formulaire, visuellement et au lecteur d'écran : l'agent sait avant de choisir.
+      # Une fois la pièce téléchargée, un lien recharge la page plutôt qu'une consigne de le faire.
       it "explains the missing decisions above the state form, which keeps offering the rest" do
         sign_in_member
 
@@ -1959,12 +1995,11 @@ RSpec.describe "Portail::Deliveries", type: :request do
 
         expect(response).to have_http_status(:success)
         page = Capybara.string(response.body)
-        expect(page).to have_css(".fr-callout", text: "Les états « En cours », « Refusé » et « Traité » ne sont proposés")
+        expect(page).to have_css("#instruction .fr-alert", text: "Les états « En cours », « Refusé » et « Traité » ne sont proposés")
         expect(page).to have_link(exact_text: "Télécharger l'archive de la pièce reçue (ZIP)", count: 2)
+        expect(page.find("#instruction .fr-alert")).to have_link("Actualiser la page", href: "/teledossiers/#{delivery_id}")
         expect(page).to have_select("Nouvel état", options: ["En attente de compléments"])
-        expect(headings).to include("Téléchargez une pièce pour faire avancer ce télédossier", "Faire avancer ce télédossier")
-        expect(headings.index("Téléchargez une pièce pour faire avancer ce télédossier"))
-          .to eq(headings.index("Faire avancer ce télédossier") - 1)
+        expect(page).to have_css("#instruction .fr-alert + div select#etat")
       end
 
       it "stands in place of the state form when nothing else is left to offer" do
@@ -1974,10 +2009,9 @@ RSpec.describe "Portail::Deliveries", type: :request do
 
         expect(response).to have_http_status(:success)
         page = Capybara.string(response.body)
-        expect(page).to have_css(".fr-callout", text: "Les états « Refusé » et « Traité » ne sont proposés")
+        expect(page).to have_css("#instruction .fr-alert", text: "Les états « Refusé » et « Traité » ne sont proposés")
         expect(page).to have_no_select("Nouvel état")
         expect(page).to have_no_button("Enregistrer")
-        expect(headings).not_to include("Faire avancer ce télédossier")
       end
 
       it "stands alone too when the data stream forbids the complements request" do
@@ -1988,7 +2022,7 @@ RSpec.describe "Portail::Deliveries", type: :request do
 
         expect(response).to have_http_status(:success)
         page = Capybara.string(response.body)
-        expect(page).to have_css(".fr-callout", text: "Les états « Refusé » et « Traité » ne sont proposés")
+        expect(page).to have_css("#instruction .fr-alert", text: "Les états « Refusé » et « Traité » ne sont proposés")
         expect(page).to have_no_select("Nouvel état")
       end
 
@@ -2001,7 +2035,7 @@ RSpec.describe "Portail::Deliveries", type: :request do
 
         expect(response).to have_http_status(:success)
         expect(Capybara.string(response.body))
-          .to have_css(".fr-callout", text: "Les états « En cours » et « Traité » ne sont proposés")
+          .to have_css("#instruction .fr-alert", text: "Les états « En cours » et « Traité » ne sont proposés")
       end
 
       it "gives way to the instruction proposal once a piece is retrieved" do
@@ -2012,8 +2046,8 @@ RSpec.describe "Portail::Deliveries", type: :request do
         expect(response).to have_http_status(:success)
         page = Capybara.string(response.body)
         expect(page).to have_select("Nouvel état", with_options: ["En cours", "Traité"])
-        expect(page).to have_css(".fr-callout", count: 1)
-        expect(page).to have_css(".fr-callout__title", text: "Commencer l'instruction de ce télédossier")
+        expect(page).to have_no_css("#instruction .fr-alert")
+        expect(page).to have_css(".delivery-instruction__step h3", text: "Commencer l'instruction de ce télédossier")
         expect(headings).not_to include("Téléchargez une pièce pour faire avancer ce télédossier")
       end
 
@@ -2037,7 +2071,7 @@ RSpec.describe "Portail::Deliveries", type: :request do
           page = Capybara.string(response.body)
           if setup[:explained]
             expect(response).to have_http_status(:success)
-            expect(page).to have_css(".fr-callout__title", text: "Téléchargez une pièce pour faire avancer ce télédossier")
+            expect(page).to have_css("#instruction .fr-alert__title", text: "Téléchargez une pièce pour faire avancer ce télédossier")
           else
             expect(response).to have_http_status(:not_found)
             expect(page).to have_text("Page introuvable")

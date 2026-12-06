@@ -40,6 +40,8 @@ module Portail
           t("portail.deliveries.change_state.attachment_sent_state_unchanged", reason: reason) : reason
         @data_stream = HubAPI::DataStreams.fetch(@delivery.data_stream_code)
         @state_message = result.message
+        # Replié derrière l'étape proposée, le formulaire se rouvre : l'agent y retrouve sa saisie.
+        @state_form_open = true
         render "portail/deliveries/show", status: :unprocessable_content
       end
 

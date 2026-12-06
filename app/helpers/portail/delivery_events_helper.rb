@@ -74,6 +74,18 @@ module Portail
       event.event_type == "delivery.state_changed" || event.metadata[:internal] == false
     end
 
+    # Depuis quand, et par qui sauf à l'arrivée du télédossier, diffusée par HubEE.
+    def delivery_state_since(delivery)
+      event = delivery_last_state_change(delivery)
+      return if event&.created_at.nil?
+
+      time = delivery_time(event.created_at)
+      author = event.author.presence unless event.metadata[:from_state] == "internal"
+      return t("portail.deliveries.show.state_since_by", time:, author:) if author
+
+      t("portail.deliveries.show.state_since", time:)
+    end
+
     # Un badge par état, aux couleurs du récapitulatif, pour repérer un changement d'un coup d'œil.
     def delivery_state_change_sentence(event, author)
       from_state, to_state = event.metadata.values_at(:from_state, :to_state)
