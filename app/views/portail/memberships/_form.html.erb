@@ -33,7 +33,9 @@
   <%= render "input_group", f:, attribute: :mobile_phone_number, errors: membership.errors.full_messages_for(:mobile_phone_number),
         input_type: "tel", hint: t(".phone_hint"), input_options: {autocomplete: "tel"} %>
 
-  <%# Un fieldset en erreur se relie à son message, comme l'écrit le DSFR. %>
+  <%# Un fieldset en erreur se relie à son message, comme l'écrit le DSFR. Les radios par les helpers
+      `*_tag`, pas par le builder : en erreur, Rails envelopperait l'input et le label chacun dans un
+      `field_with_errors`, et le DSFR, qui dessine le radio par `input ~ label`, ne le dessinerait plus. %>
   <fieldset class="<%= class_names("fr-fieldset", "fr-fieldset--error" => role_errors.any?) %>" id="membership-role"
             <% if role_errors.any? %>role="group" <% end %>aria-labelledby="<%= token_list("membership-role-legend", "membership-role-messages" => role_errors.any?) %>">
     <legend class="fr-fieldset__legend--regular fr-fieldset__legend" id="membership-role-legend">
@@ -43,9 +45,9 @@
       <div class="fr-fieldset__element">
         <div class="fr-radio-group">
           <% unavailable = role == Membership.roles[:member] && !member_available %>
-          <%= f.radio_button :role, role, checked: selected_role == role, disabled: unavailable,
-                data: {data_stream_scope_target: "role", action: "data-stream-scope#pickRole"} %>
-          <%= f.label :role, value: role, class: "fr-label" do %>
+          <%= radio_button_tag "membership[role]", role, selected_role == role, disabled: unavailable,
+                id: "membership_role_#{role}", data: {data_stream_scope_target: "role", action: "data-stream-scope#pickRole"} %>
+          <%= label_tag "membership_role_#{role}", class: "fr-label" do %>
             <%= t("portail.memberships.roles.#{role}") %>
             <% if unavailable %><span class="fr-hint-text"><%= t(".member_unavailable") %></span><% end %>
           <% end %>

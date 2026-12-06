@@ -673,6 +673,9 @@ RSpec.describe "Portail::Memberships", type: :request do
         expect(page).to have_css("fieldset#membership-role[role='group'][aria-labelledby='membership-role-legend membership-role-messages']")
         expect(page).to have_unchecked_field("Membre")
         expect(page).to have_unchecked_field("Administrateur local")
+        # Le DSFR dessine le radio par `input ~ label` : enveloppés chacun par Rails, ils ne se dessinent plus.
+        expect(page).not_to have_css(".field_with_errors")
+        expect(page).to have_css(".fr-radio-group > input[type='radio'][value='member'] + label", text: "Membre")
       end
 
       it "shows a missing address under the address field" do
