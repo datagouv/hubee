@@ -63,6 +63,18 @@ RSpec.describe Portail::HubAPI::Subscriptions do
       expect(list.subscriptions.first).not_to be_readable_via_portal
     end
 
+    # Une activation planifiée ne lit pas encore : seule sa date la distingue d'un abonnement inactif.
+    it "carries the date a scheduled activation takes effect" do
+      starts_at = Time.zone.local(2026, 12, 24)
+      client = HubApiV1::Testing::FakeClient.new
+      client.add_subscription(build_v2_subscription(read_package: false, read_package_from: starts_at))
+
+      list = described_class.list(siret: siret, insee_code: insee_code, client: client)
+
+      expect(list.subscriptions.first).to have_attributes(read_package: false, read_package_from: starts_at)
+      expect(list.subscriptions.first).to be_scheduled_activation
+    end
+
     # Hash complet : la lecture doit rester bornée sur le couple, pas sur le seul SIRET.
     it "sends the portal vocabulary as the upstream keywords" do
       client = HubApiV1::Testing::FakeClient.new
@@ -273,6 +285,97 @@ RSpec.describe Portail::HubAPI::Subscriptions do
     end
   end
 
+  describe ".update" do
+    let(:id) { "550e8400-e29b-41d4-a716-446655440000" }
+
+    # Le FakeClient rejoue le PATCH de hub-api : l'abonnement inactif sans canal s'active en
+    # portail, et le détail rendu est celui qu'il a enregistré. Le portail parle en String, la gem
+    # en Symbol.
+    it "sends the settings in the gem's words and returns the detail" do
+      client = HubApiV1::Testing::FakeClient.new
+      client.add_subscription(build_v2_subscription(read_package: false, access_mode: nil))
+      expect(HubApiV1::V2::Subscription).to receive(:update).with(id: id, siret: siret, code_insee: insee_code,
+        client: client, read_package: true, read_package_from: nil, access_mode: :portal).and_call_original
+
+      detail = described_class.update(id: id, siret: siret, insee_code: insee_code, client: client,
+        read_package: true, read_package_from: nil, access_mode: "portal")
+
+      expect(detail).to be_a(Portail::Subscription::Detail)
+      expect(detail.subscription).to have_attributes(id: id, read_package: true, access_mode: "portal")
+    end
+
+    # Le refus réel du FakeClient : un autre abonnement de la structure lit déjà ce flux.
+    it "raises SubscriptionUpdateRefused, not reported, with the reason the gem gave" do
+      client = HubApiV1::Testing::FakeClient.new
+      client.add_subscription(build_v2_subscription(read_package: false))
+      client.add_subscription(build_v2_subscription(id: "650e8400-e29b-41d4-a716-446655440000"))
+      expect(Rails.error).not_to receive(:report)
+
+      expect {
+        described_class.update(id: id, siret: siret, insee_code: insee_code, client: client,
+          read_package: true, read_package_from: nil)
+      }.to raise_error(Portail::HubAPI::SubscriptionUpdateRefused) { |error|
+        expect(error.reason).to eq(:another_active_subscription)
+      }
+    end
+
+    # Un refus que la gem ne reconnaît pas reste un refus : rien n'a été modifié.
+    it "raises SubscriptionUpdateRefused, not reported, on a refusal the gem could not name" do
+      use_hub_api_fake_client
+      stub_hub_api_v2_subscription_update_refused(id, siret: siret, code_insee: insee_code, reason: :unknown)
+      expect(Rails.error).not_to receive(:report)
+
+      expect {
+        described_class.update(id: id, siret: siret, insee_code: insee_code, access_mode: "api")
+      }.to raise_error(Portail::HubAPI::SubscriptionUpdateRefused) { |error| expect(error.reason).to eq(:unknown) }
+    end
+
+    it "raises NotFound on a subscription of another organisation sharing the SIRET" do
+      client = HubApiV1::Testing::FakeClient.new
+      client.add_subscription(build_v2_subscription(organization: build_v2_recipient(siret: siret, code_insee: "75056")))
+
+      expect {
+        described_class.update(id: id, siret: siret, insee_code: insee_code, client: client, access_mode: "api")
+      }.to raise_error(Portail::HubAPI::NotFound)
+    end
+
+    it "raises InvalidRequest, not reported, on a setting the gem refuses" do
+      client = HubApiV1::Testing::FakeClient.new
+      client.add_subscription(build_v2_subscription(read_package: false))
+      expect(Rails.error).not_to receive(:report)
+
+      expect {
+        described_class.update(id: id, siret: siret, insee_code: insee_code, client: client,
+          read_package: false, read_package_from: 2.days.ago)
+      }.to raise_error(Portail::HubAPI::InvalidRequest)
+    end
+
+    it "raises Unavailable, reported, on a server error" do
+      use_hub_api_fake_client
+      stub_hub_api_v2_subscription_update_error(id, siret: siret, code_insee: insee_code)
+      expect(Rails.error).to receive(:report).with(instance_of(HubApiV1::Client::ServerError), handled: true)
+
+      expect {
+        described_class.update(id: id, siret: siret, insee_code: insee_code, access_mode: "api")
+      }.to raise_error(Portail::HubAPI::Unavailable)
+    end
+  end
+
+  describe ".expire" do
+    # Un vrai magasin, comme pour `fetch` : avec le `null_store` de test, rien n'est jamais gardé.
+    it "forgets the cached list of the organisation" do
+      expect(Rails).to receive(:cache).at_least(:once).and_return(ActiveSupport::Cache::MemoryStore.new)
+      client = use_hub_api_fake_client
+      client.add_subscription(build_v2_subscription)
+
+      described_class.fetch(siret: siret, insee_code: insee_code)
+      described_class.expire(siret: siret, insee_code: insee_code)
+      described_class.fetch(siret: siret, insee_code: insee_code)
+
+      expect(client.requests.size).to eq(2)
+    end
+  end
+
   describe ".fetch" do
     # Le cache de test est un `null_store` : sans vrai magasin, « lu une seule fois » passerait tout
     # seul et ne prouverait rien. Le magasin sérialise ce qu'il garde, comme celui de production.
@@ -319,10 +422,10 @@ RSpec.describe Portail::HubAPI::Subscriptions do
       expect(client.requests.size).to eq(2)
     end
 
-    # La clé porte la forme d'un abonnement : un membre ajouté met le cache précédent hors jeu.
+    # La clé porte la forme d'un abonnement : un attribut ajouté met le cache précédent hors jeu.
     it "namespaces its cache key by the shape of what it stores" do
       expect(described_class::CACHE_NAMESPACE)
-        .to end_with("id-subscriber-data_stream_code-data_stream_name-read_package-create_package-access_mode")
+        .to end_with("id-subscriber-data_stream_code-data_stream_name-read_package-create_package-read_package_from-access_mode")
     end
 
     # Une panne de transport, seul cas où la classe de la gem se bouchonne : déjà signalée par la

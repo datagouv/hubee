@@ -44,6 +44,29 @@ RSpec.describe Portail::SubscriptionsHelper, type: :helper do
     end
   end
 
+  describe "#subscription_activity" do
+    def badge(subscription) = Capybara.string(helper.subscription_activity(subscription)).find("p.fr-badge")
+
+    it "badges a reading subscription as active" do
+      expect(badge(build(:portail_subscription, read_package: true))).to have_text("Actif")
+        .and match_css(".fr-badge--success")
+    end
+
+    # Minuit à Paris, comme les activations planifiées en production : le jour reste le 24.
+    it "badges a scheduled activation with its date" do
+      subscription = build(:portail_subscription, read_package: false, read_package_from: Time.zone.local(2026, 12, 24))
+
+      expect(badge(subscription)).to have_text("Activation le 24/12/2026").and match_css(".fr-badge--info")
+    end
+
+    it "badges a subscription that does not read as inactive" do
+      badge = badge(build(:portail_subscription, read_package: false))
+
+      expect(badge).to have_text("Inactif")
+      expect(badge).not_to match_css(".fr-badge--success, .fr-badge--info")
+    end
+  end
+
   describe "#masked_credential" do
     # La longueur ne transparaît pas : le masque est le même pour un identifiant et un secret.
     it "keeps the first four characters and hides the rest behind a fixed mask" do

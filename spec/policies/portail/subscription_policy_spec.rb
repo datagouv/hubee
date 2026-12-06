@@ -89,6 +89,59 @@ RSpec.describe Portail::SubscriptionPolicy do
     end
   end
 
+  # Les réglages : l'administrateur local, sur un abonnement de son organisation, et c'est tout. Ni
+  # l'état ni le canal n'y changent rien. La matrice rôle × habilitation entière.
+  describe "#update?" do
+    def update?(subscription) = described_class.new(membership, subscription).update?
+
+    context "for a member habilitated on CERTDC" do
+      let(:membership) { create(:membership, data_stream_codes: ["CERTDC"]) }
+
+      it "refuses a subscription of its own organisation, on its habilitated data stream" do
+        expect(update?(build(:portail_subscription, membership: membership))).to be(false)
+      end
+    end
+
+    context "for a local administrator habilitated on CERTDC" do
+      let(:membership) { create(:membership, :local_administrator, data_stream_codes: ["CERTDC"]) }
+
+      it "accepts a subscription of its organisation" do
+        expect(update?(build(:portail_subscription, membership: membership))).to be(true)
+      end
+
+      it "refuses a subscription of another organisation" do
+        expect(update?(build(:portail_subscription, :of_another_organisation))).to be(false)
+      end
+    end
+
+    context "for a local administrator without habilitation" do
+      let(:membership) { create(:membership, :local_administrator) }
+
+      it "accepts an inactive subscription of its organisation, without a channel" do
+        expect(update?(build(:portail_subscription, membership: membership, read_package: false, access_mode: nil)))
+          .to be(true)
+      end
+
+      it "refuses a subscription of another organisation" do
+        expect(update?(build(:portail_subscription, :of_another_organisation))).to be(false)
+      end
+    end
+  end
+
+  # Le formulaire s'ouvre exactement là où l'envoi est permis.
+  describe "#edit?" do
+    def edit?(membership, subscription) = described_class.new(membership, subscription).edit?
+
+    it "follows the rule of the update" do
+      member = create(:membership, data_stream_codes: ["CERTDC"])
+      administrator = create(:membership, :local_administrator)
+
+      expect(edit?(member, build(:portail_subscription, membership: member))).to be(false)
+      expect(edit?(administrator, build(:portail_subscription, membership: administrator))).to be(true)
+      expect(edit?(administrator, build(:portail_subscription, :of_another_organisation))).to be(false)
+    end
+  end
+
   # Le secret d'un abonnement API : la règle du détail, et le mode API, seul à avoir un client OAuth.
   # La matrice rôle × habilitation entière, aucune case ne se déduisant d'une autre.
   describe "#consult_credentials?" do

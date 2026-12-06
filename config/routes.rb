@@ -34,6 +34,15 @@ Rails.application.routes.draw do
   # le déduirait de l'extension du chemin et chercherait une page d'erreur JSON que le portail n'a pas.
   get "abonnements/:id", to: "portail/subscriptions#show", as: :abonnement, format: false,
     constraints: {id: %r{[^/]+}}, defaults: {format: :html}
+  # Les réglages d'un abonnement (réception, mode d'accès) : le formulaire, sans effet de bord, puis
+  # l'envoi. Mêmes contraintes d'identifiant que la fiche.
+  get "abonnements/:id/modifier", to: "portail/subscriptions#edit", as: :edit_abonnement, format: false,
+    constraints: {id: %r{[^/]+}}, defaults: {format: :html}
+  patch "abonnements/:id", to: "portail/subscriptions#update", as: nil, format: false,
+    constraints: {id: %r{[^/]+}}, defaults: {format: :html}
+  # Le départ vers ProConnect du formulaire verrouillé, en POST comme celui de l'ajout d'un agent.
+  post "abonnements/:id/modifier/reauthentification", to: "portail/subscriptions/reauthentications#create",
+    as: :abonnement_modification_reauthentication, format: false, constraints: {id: %r{[^/]+}}
   # Une consultation des identifiants du client OAuth d'un abonnement API, au clic.
   # Règle : ce qui révèle un secret passe en POST, jamais en GET. Le POST exige le jeton CSRF de la
   # page (une requête forgée ailleurs au nom de l'agent ne lit rien), et il n'est ni préchargé par

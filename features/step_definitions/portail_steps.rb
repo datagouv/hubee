@@ -673,6 +673,44 @@ Quand("il ouvre l'abonnement {string} depuis la liste") do |label|
   expect(page).to have_current_path(%r{\A/abonnements/[^/]+\z})
 end
 
+# Un abonnement que l'équipe HubEE vient de valider : inactif, son canal reste à choisir.
+Étantdonné("l'API amont sert à sa structure l'abonnement {string} tout juste validé") do |code|
+  id = "00000000-0000-4000-8000-000000000006"
+  HubApiV1.client.add_subscription(build_v2_subscription(id:, organization: e2e_recipient, data_stream_code: code,
+    data_stream_name: "Nouveau flux", read_package: false, read_package_from: nil, access_mode: nil))
+  (@subscription_ids ||= {})[code] = id
+end
+
+# Depuis la fiche, par le bouton ProConnect du bloc des réglages : le retour ramène au formulaire.
+Quand("il ouvre la modification de l'abonnement {string}") do |label|
+  step "il ouvre l'abonnement \"#{label}\" depuis la liste"
+  within(:xpath, %(//section[h2[normalize-space(.)="Réglages de l'abonnement"]])) { click_button "S'identifier avec ProConnect" }
+  follow_proconnect_relays
+  expect(page).to have_current_path(%r{\A/abonnements/[^/]+/modifier\z})
+end
+
+Quand("il ouvre directement la modification de l'abonnement {string}") do |code|
+  visit "/abonnements/#{@subscription_ids.fetch(code)}/modifier"
+end
+
+Quand("il choisit une activation dans {int} jours") do |days|
+  choose "Active à partir du", allow_label_click: true
+  fill_in "Date d'activation", with: days.days.from_now.to_date.iso8601
+end
+
+Alors("la fiche montre l'état {string} et l'accès {string}") do |activity, access_mode|
+  expect(page).to have_current_path(%r{\A/abonnements/[^/]+\z})
+  expect(page).to have_xpath("//dt[normalize-space(.)='État']/following-sibling::dd[1]", text: activity)
+  expect(page).to have_xpath("//dt[normalize-space(.)='Accès']/following-sibling::dd[1]", text: access_mode)
+end
+
+Alors("l'abonnement {string} est listé en activation dans {int} jours") do |label, days|
+  expect(page).to have_text("L'activation est planifiée le")
+  within("nav.fr-nav") { click_link "Abonnements" }
+  row = page.find("table tbody tr", text: label)
+  expect(row).to have_text("Activation le #{I18n.l(days.days.from_now.to_date, format: :day)}")
+end
+
 # Un refus du navigateur, tel que l'API du presse-papiers le rend : une promesse rejetée.
 Quand("son navigateur refuse la copie") do
   page.execute_script(<<~JS)
@@ -843,4 +881,17 @@ end
 Alors("le secret n'est nulle part dans la page") do
   expect(page).to have_no_css("[data-clipboard-text-value='#{@client_secret}']", visible: :all)
   expect(page.html).not_to include(@client_secret)
+end
+
+Alors("le jour d'activation est grisé") do
+  expect(page).to have_field("Date d'activation", disabled: true)
+end
+
+Alors("le jour d'activation se saisit") do
+  expect(page).to have_field("Date d'activation", disabled: false)
+end
+
+# La fiche d'un abonnement API porte deux boutons ProConnect : celui des identifiants, et celui des réglages.
+Quand("il clique sur {string} du bloc des identifiants") do |label|
+  within("section#identifiants") { click_button label }
 end

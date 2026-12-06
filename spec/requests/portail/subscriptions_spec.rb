@@ -269,11 +269,38 @@ RSpec.describe "Portail::Subscriptions", type: :request do
         get path
       end
 
+      # Les réglages demandent une réauthentification : sans preuve, la fiche propose ProConnect, avec ce que
+      # l'agent va vivre ; le départ ramène au formulaire.
+      it "offers to confirm the identity before changing the settings" do
+        show_detail
+
+        settings = block("Réglages de l'abonnement")
+        expect(settings).to have_text("Activer, planifier ou désactiver la réception, et choisir le portail ou l'API.")
+        expect(settings).to have_css("#subscription-settings-reauthentication", text: "confirmer votre identité avec ProConnect")
+        expect(settings).to have_css(
+          "form[action='/abonnements/550e8400-e29b-41d4-a716-446655440000/modifier/reauthentification'] " \
+          "button.proconnect-button[aria-describedby='subscription-settings-reauthentication']"
+        )
+        expect(settings).not_to have_link("Modifier l'abonnement")
+      end
+
+      it "links to the settings once the identity is confirmed for this subscription" do
+        sign_in_local_administrator(data_stream_codes: ["CERTDC"])
+        grant_reauthentication(purpose: Portail::Access::Reauthentication.purpose(:subscription_settings, path.split("/").last))
+        expect(Portail::HubAPI::Subscriptions).to receive(:find).and_return(build(:portail_subscription_detail))
+
+        get path
+
+        settings = block("Réglages de l'abonnement")
+        expect(settings).to have_link("Modifier l'abonnement", href: "/abonnements/550e8400-e29b-41d4-a716-446655440000/modifier")
+        expect(settings).not_to have_css(".proconnect-button")
+      end
+
       # Le récapitulatif : un intitulé discret, une valeur mise en avant.
       def value_of(label) = page.find(:xpath, "//dt[normalize-space(.)='#{label}']/following-sibling::dd[1]")
 
       # Les deux blocs, chacun sous son petit titre, comme sur la fiche d'un télédossier.
-      def block(title) = page.find(:xpath, "//section[h2[normalize-space(.)='#{title}']]")
+      def block(title) = page.find(:xpath, %(//section[h2[normalize-space(.)="#{title}"]]))
 
       it "sums up the activity, the access mode and the data stream" do
         show_detail
@@ -381,6 +408,17 @@ RSpec.describe "Portail::Subscriptions", type: :request do
         expect(block("Courriels de télédossiers")).to have_text("À chaque télédossier")
         expect(block("Courriels de télédossiers")).to have_css("li", text: "contact@commune.fr")
       end
+
+      it "announces when a scheduled activation takes effect" do
+        show_detail(subscription: build(:portail_subscription, read_package: false,
+          read_package_from: Time.zone.local(2026, 12, 24)))
+
+        expect(response).to have_http_status(:success)
+        expect(value_of("État")).to have_css(".fr-badge", text: "Activation le 24/12/2026")
+        expect(page).to have_css(".fr-alert.fr-alert--info",
+          text: "Activation planifiée : la structure recevra les télédossiers de ce flux à partir du 24/12/2026.")
+        expect(page).not_to have_text("Abonnement inactif")
+      end
     end
 
     it "answers not found for a subscription the upstream does not know" do
@@ -402,13 +440,14 @@ RSpec.describe "Portail::Subscriptions", type: :request do
 
       def consultations_path = "/abonnements/550e8400-e29b-41d4-a716-446655440000/identifiants/consultations"
 
-      def show_detail(access_mode:, data_stream_codes: ["CERTDC"], read_package: true, reauthenticated: false)
+      def show_detail(access_mode:, data_stream_codes: ["CERTDC"], read_package: true, read_package_from: nil, reauthenticated: false)
         sign_in_local_administrator(data_stream_codes:)
         if reauthenticated
           grant_reauthentication(purpose: Portail::Access::Reauthentication.purpose(:credentials, path.split("/").last))
         end
         expect(Portail::HubAPI::Subscriptions).to receive(:find)
-          .and_return(build(:portail_subscription_detail, subscription: build(:portail_subscription, access_mode:, read_package:)))
+          .and_return(build(:portail_subscription_detail,
+            subscription: build(:portail_subscription, access_mode:, read_package:, read_package_from:)))
         expect(Portail::HubAPI::Subscriptions).not_to receive(:credentials)
 
         get path
@@ -428,6 +467,13 @@ RSpec.describe "Portail::Subscriptions", type: :request do
         warning_id = section.find("p", text: "confirmez d'abord votre identité")[:id]
         expect(section).to have_css("button[aria-describedby='#{warning_id}']")
         expect(section).not_to have_button("Obtenir les identifiants")
+      end
+
+      # L'organisation prépare son logiciel avant la date : l'amont sert déjà le client OAuth.
+      it "offers the credentials of a scheduled API activation" do
+        show_detail(access_mode: "api", read_package: false, read_package_from: 3.days.from_now)
+
+        expect(section).to have_button("S'identifier avec ProConnect")
       end
 
       # Au retour : la preuve vaut pour cet abonnement, le bloc le dit avec son échéance. Il ne lit

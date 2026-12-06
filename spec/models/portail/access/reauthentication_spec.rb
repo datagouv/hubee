@@ -21,6 +21,11 @@ RSpec.describe Portail::Access::Reauthentication do
     expect(described_class.level(:credentials)).to eq(:very_sensitive)
   end
 
+  # Elle ouvre à l'organisation les télédossiers d'un flux : autant que le secret d'un client OAuth.
+  it "classes the subscription settings as very sensitive" do
+    expect(described_class.level(:subscription_settings)).to eq(:very_sensitive)
+  end
+
   it "classes the addition of an agent as sensitive" do
     expect(described_class.level(:agent_addition)).to eq(:sensitive)
   end

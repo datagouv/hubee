@@ -40,11 +40,49 @@ RSpec.describe Portail::Subscription do
 
   describe "#credentials_available?" do
     # Inactif, l'abonnement ne sert à rien à son logiciel : ses identifiants non plus.
-    it "is true for an active API subscription only" do
+    it "is true for an active API subscription" do
       expect(build(:portail_subscription, access_mode: "api", read_package: true)).to be_credentials_available
       expect(build(:portail_subscription, access_mode: "api", read_package: false)).not_to be_credentials_available
       expect(build(:portail_subscription, access_mode: "portal", read_package: true)).not_to be_credentials_available
       expect(build(:portail_subscription, access_mode: nil, read_package: true)).not_to be_credentials_available
+    end
+
+    # Planifiée, l'activation a déjà créé le client OAuth, que l'amont sert : l'organisation prépare
+    # son logiciel avant la date.
+    it "is true for a scheduled API activation" do
+      expect(build(:portail_subscription, access_mode: "api", read_package: false, read_package_from: 3.days.from_now))
+        .to be_credentials_available
+      expect(build(:portail_subscription, access_mode: "portal", read_package: false, read_package_from: 3.days.from_now))
+        .not_to be_credentials_available
+    end
+  end
+
+  describe "#scheduled_activation?" do
+    it "is true when the subscription will read from a date" do
+      expect(build(:portail_subscription, read_package: false, read_package_from: 3.days.from_now)).to be_scheduled_activation
+    end
+
+    it "is false for a subscription that reads, or that reads at no date" do
+      expect(build(:portail_subscription, read_package: true, read_package_from: 3.days.ago)).not_to be_scheduled_activation
+      expect(build(:portail_subscription, read_package: false, read_package_from: nil)).not_to be_scheduled_activation
+    end
+  end
+
+  # Lu, l'abonnement voyage dans le cache, la liste et les policies comme une valeur.
+  describe "as a read value" do
+    it "equals a subscription with the same attributes" do
+      subscription = build(:portail_subscription, read_package_from: Time.zone.local(2026, 12, 24))
+      same = build(:portail_subscription, read_package_from: Time.zone.local(2026, 12, 24))
+
+      expect(subscription).to eq(same)
+      expect(subscription.hash).to eq(same.hash)
+      expect(subscription).not_to eq(build(:portail_subscription, read_package: false))
+    end
+
+    it "survives a round trip through the cache serialisation" do
+      subscription = build(:portail_subscription, read_package_from: Time.zone.local(2026, 12, 24))
+
+      expect(Marshal.load(Marshal.dump(subscription))).to eq(subscription)
     end
   end
 end

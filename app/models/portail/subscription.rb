@@ -6,9 +6,14 @@ module Portail
   # nom voyage à plat : l'amont ne le sert qu'avec l'abonnement. Homonyme de ::Subscription, le
   # modèle ActiveRecord : dans `module Portail`, un `Subscription` nu résout vers cette constante-ci.
   # L'abonnée est celle que l'amont a servie, confrontée au rattachement par la policy.
-  class Subscription < Data.define(:id, :subscriber, :data_stream_code, :data_stream_name, :read_package, :create_package, :access_mode)
+  # read_package_from est la date d'effet de read_package : depuis quand l'organisation lit, ou à
+  # partir de quand elle lira (activation planifiée) ; nil quand elle ne lit pas. Les réglages se
+  # saisissent par Portail::SubscriptionSettingsForm.
+  class Subscription < Data.define(:id, :subscriber, :data_stream_code, :data_stream_name, :read_package, :create_package,
+    :read_package_from, :access_mode)
     PORTAL_ACCESS = "portal"
     API_ACCESS = "api"
+    ACCESS_MODES = [PORTAL_ACCESS, API_ACCESS].freeze
 
     # Ce qui fait proposer un flux au filtre : l'organisation le reçoit, et par le portail.
     # L'amont ne sert pour l'heure que les dossiers de ces abonnements-là.
@@ -24,9 +29,13 @@ module Portail
     # Le seul canal où un éditeur peut se connecter à la place de l'organisation.
     def api_access? = access_mode == API_ACCESS
 
-    # Le client OAuth ne sert qu'à un abonnement API actif : inactif, l'abonnement ne fait rien arriver
-    # à son logiciel, ses identifiants non plus.
-    def credentials_available? = api_access? && read_package
+    # L'organisation lira à partir d'une date à venir : l'amont la sert, la lecture n'est pas ouverte.
+    def scheduled_activation? = !read_package && read_package_from.present?
+
+    # Le client OAuth ne sert qu'à un abonnement API qui lit ou lira : inactif, l'abonnement ne fait
+    # rien arriver à son logiciel. Planifiée, l'activation a déjà créé le client, que l'amont sert :
+    # l'organisation prépare son logiciel avant la date.
+    def credentials_available? = api_access? && (read_package || scheduled_activation?)
 
     # Ce par quoi l'écran désigne le flux, comme data_stream_label : le code quand le nom manque.
     def data_stream_display_name = data_stream_name || data_stream_code

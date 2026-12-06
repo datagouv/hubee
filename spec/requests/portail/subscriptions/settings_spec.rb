@@ -1,0 +1,583 @@
+# frozen_string_literal: true
+
+require "rails_helper"
+
+# Les réglages d'un abonnement : la réception et le mode d'accès, derrière une réauthentification très
+# sensible que l'envoi consomme juste avant d'écrire. Ces exemples bouchonnent Portail::HubAPI, sauf un
+# qui traverse la gem : la traduction est éprouvée dans le spec de la frontière.
+RSpec.describe "Portail::Subscriptions settings", type: :request do
+  let(:id) { "550e8400-e29b-41d4-a716-446655440000" }
+  let(:edit_path) { "/abonnements/#{id}/modifier" }
+  let(:subscription_path) { "/abonnements/#{id}" }
+  let(:logout_url) { "https://proconnect.test/api/v2/session/end" }
+
+  # Un samedi matin : demain est le 6 décembre, et les dates du formulaire se lisent sans calcul.
+  around { |example| travel_to(Time.zone.local(2026, 12, 5, 10)) { example.run } }
+
+  def page = Capybara.string(response.body)
+
+  def grant_settings_proof(subject_id = id)
+    grant_reauthentication(purpose: Portail::Access::Reauthentication.purpose(:subscription_settings, subject_id))
+  end
+
+  def sign_in_with_proof(...)
+    sign_in_local_administrator(...).tap { grant_settings_proof }
+  end
+
+  def serve(subscription = build(:portail_subscription), times: 1)
+    expect(Portail::HubAPI::Subscriptions).to receive(:find)
+      .with(id: id, siret: ProConnectTestHelper::TEST_SIRET, insee_code: ProConnectTestHelper::TEST_INSEE_CODE)
+      .exactly(times).times
+      .and_return(build(:portail_subscription_detail, subscription:))
+  end
+
+  # Tout juste validé côté HubEE : inactif, sans canal.
+  def new_subscription = build(:portail_subscription, read_package: false, access_mode: nil)
+
+  def expect_reauthentication_logout
+    expect(Portail::ProConnect::Client).to receive(:reauthentication_logout_url).and_return(logout_url)
+  end
+
+  def submit(**settings) = patch(subscription_path, params: {subscription: settings})
+
+  def unlocked? = page.has_button?("Enregistrer")
+
+  describe "GET /abonnements/:id/modifier" do
+    it "redirects a signed-out visitor to the home page" do
+      get edit_path
+
+      expect(response).to redirect_to(root_path)
+    end
+
+    # Le rôle × habilitation entier : seul le rôle ouvre les réglages.
+    it "refuses a member habilitated on the data stream, before reading anything" do
+      sign_in_member(data_stream_codes: ["CERTDC"])
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:find)
+
+      get edit_path
+
+      expect(response).to have_http_status(:not_found)
+    end
+
+    {
+      "a local administrator habilitated on the data stream" => ["CERTDC"],
+      "a local administrator without habilitation" => []
+    }.each do |agent, codes|
+      # Hors Turbo : sans preuve, le départ quitte le domaine vers ProConnect.
+      it "offers to confirm the identity with ProConnect first, to #{agent}" do
+        sign_in_local_administrator(data_stream_codes: codes)
+        serve
+
+        get edit_path
+
+        expect(response).to have_http_status(:success)
+        expect(page).to have_css("form[method='post'][data-turbo='false'][action='#{edit_path}/reauthentification'] " \
+          "button.proconnect-button", text: "S'identifier avec ProConnect")
+        expect(page).to have_text("vous serez déconnecté de ProConnect")
+        expect(unlocked?).to be(false)
+      end
+
+      it "opens the form to #{agent} with a proof for this subscription" do
+        sign_in_with_proof(data_stream_codes: codes)
+        serve
+
+        get edit_path
+
+        expect(response).to have_http_status(:success)
+        expect(unlocked?).to be(true)
+      end
+    end
+
+    # Comme la liste des abonnements : le nom, puis le code que le support relève.
+    it "names the data stream by its name and its code" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(build(:portail_subscription, data_stream_name: "Certificat de décès électronique"))
+
+      get edit_path
+
+      expect(page).to have_css("p.fr-text--lead", exact_text: "Certificat de décès électronique – CERTDC")
+    end
+
+    it "refuses a subscription the upstream served for another organisation" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(build(:portail_subscription, :of_another_organisation))
+
+      get edit_path
+
+      expect(response).to have_http_status(:not_found)
+    end
+
+    it "keeps the form locked on a proof obtained for another subscription" do
+      sign_in_local_administrator(data_stream_codes: ["CERTDC"])
+      grant_settings_proof("another-subscription")
+      serve
+
+      get edit_path
+
+      expect(unlocked?).to be(false)
+    end
+
+    # Le formulaire ne consomme rien : seul l'envoi le fait, une fois la saisie valide.
+    it "shows the form until when the identity is verified, without consuming the proof" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(new_subscription, times: 2)
+
+      get edit_path
+
+      expect(page).to have_text("Identité vérifiée jusqu'à 10 h 05")
+      expect(page).to have_css("form[autocomplete='off'][action='#{subscription_path}'] input[name='_method'][value='patch']",
+        visible: :all)
+      expect(page).to have_field("Active dès aujourd'hui", type: "radio")
+      expect(page).to have_field("Active à partir du", type: "radio")
+      expect(page).to have_field("Inactive", type: "radio", checked: true)
+      expect(page).to have_css("input[type='date'][name='subscription[activation_date]'][min='2026-12-06']")
+      expect(page).to have_text("La structure cesse de recevoir les télédossiers de ce flux dès l'enregistrement.")
+      expect(page).to have_text("Les télédossiers arriveront dans le portail.")
+      expect(page).to have_text("Les télédossiers arriveront par l'API, dans votre logiciel ou celui de votre éditeur.")
+
+      get edit_path
+      expect(unlocked?).to be(true)
+    end
+
+    # La date d'une réception déjà ouverte ne se change pas : elle se désactive, c'est tout.
+    it "offers no scheduled activation on a subscription that already reads" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve
+
+      get edit_path
+
+      expect(page).to have_field("Active", type: "radio", checked: true)
+      expect(page).not_to have_field("Active à partir du")
+    end
+
+    it "answers not found for a subscription the upstream does not serve" do
+      sign_in_with_proof
+      expect(Portail::HubAPI::Subscriptions).to receive(:find).and_raise(Portail::HubAPI::NotFound)
+
+      get edit_path
+
+      expect(response).to have_http_status(:not_found)
+    end
+  end
+
+  describe "PATCH /abonnements/:id" do
+    it "refuses a member habilitated on the data stream, before reading or writing anything" do
+      sign_in_member(data_stream_codes: ["CERTDC"])
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:find)
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
+
+      submit(activation: "off")
+
+      expect(response).to have_http_status(:not_found)
+    end
+
+    # Le garde part de la requête interceptée : l'abonnement et la page de retour en viennent.
+    it "departs for a reauthentication without a proof, before reading anything upstream" do
+      sign_in_local_administrator(data_stream_codes: ["CERTDC"])
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:find)
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
+      expect_reauthentication_logout
+
+      submit(activation: "off")
+
+      expect(response).to relay_to_proconnect(logout_url, heading: "Vérification de votre identité")
+      expect(session[:reauthentication]).to include("action" => "subscription_settings",
+        "purpose" => "subscription_settings:#{id}", "return_to" => edit_path)
+    end
+
+    {
+      "a local administrator habilitated on the data stream" => ["CERTDC"],
+      "a local administrator without habilitation" => []
+    }.each do |agent, codes|
+      it "activates the reception on the portal for #{agent}" do
+        sign_in_with_proof(data_stream_codes: codes)
+        serve(new_subscription)
+        expect(Portail::HubAPI::Subscriptions).to receive(:update)
+          .with(id: id, siret: ProConnectTestHelper::TEST_SIRET, insee_code: ProConnectTestHelper::TEST_INSEE_CODE,
+            read_package: true, read_package_from: nil, access_mode: "portal")
+          .and_return(build(:portail_subscription_detail))
+
+        expect { submit(activation: "reading", access_mode: "portal") }.to change(Event, :count).by(1)
+
+        expect(response).to redirect_to(subscription_path)
+        expect(response).to have_http_status(:see_other)
+        expect(flash[:notice]).to eq("La réception est activée. Le mode d'accès est maintenant Portail.")
+      end
+    end
+
+    # L'amont n'est pas cru sur parole, à l'envoi comme au formulaire : rien n'est écrit ni consommé.
+    it "refuses a subscription the upstream served for another organisation, without writing" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(build(:portail_subscription, :of_another_organisation, read_package: false))
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
+
+      submit(activation: "reading", access_mode: "portal")
+
+      expect(response).to have_http_status(:not_found)
+      expect(ProviderSession.granted.sole.reauthentication_consumed_at).to be_nil
+    end
+
+    it "departs for a reauthentication on a proof obtained for another subscription, without writing" do
+      sign_in_local_administrator(data_stream_codes: ["CERTDC"])
+      grant_settings_proof("another-subscription")
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
+      expect_reauthentication_logout
+
+      submit(activation: "reading", access_mode: "portal")
+
+      expect(response).to relay_to_proconnect(logout_url, heading: "Vérification de votre identité")
+    end
+
+    # Deux envois simultanés passent le garde ensemble ; un seul gagne la consommation. Ici, l'autre
+    # envoi la prend pendant la relecture.
+    it "departs for a reauthentication without writing when another send took the proof meanwhile" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      expect(Portail::HubAPI::Subscriptions).to receive(:find) do
+        Portail::Access::Reauthentication.consume!(ProviderSession.granted.sole, purpose: "subscription_settings:#{id}")
+        build(:portail_subscription_detail, subscription: new_subscription)
+      end
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
+      expect_reauthentication_logout
+
+      submit(activation: "reading", access_mode: "portal")
+
+      expect(response).to relay_to_proconnect(logout_url, heading: "Vérification de votre identité")
+      expect(session[:reauthentication]).to include("purpose" => "subscription_settings:#{id}", "return_to" => edit_path)
+    end
+
+    it "answers not found, without writing, when the subscription cannot be read back" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      expect(Portail::HubAPI::Subscriptions).to receive(:find).and_raise(Portail::HubAPI::NotFound)
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
+
+      submit(activation: "reading", access_mode: "portal")
+
+      expect(response).to have_http_status(:not_found)
+    end
+
+    # Double clic, onglet resté ouvert : une preuve, une écriture.
+    it "writes once per proof: a second send departs for a reauthentication without writing" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(new_subscription)
+      expect(Portail::HubAPI::Subscriptions).to receive(:update).once.and_return(build(:portail_subscription_detail))
+
+      submit(activation: "reading", access_mode: "portal")
+      expect(response).to redirect_to(subscription_path)
+
+      expect_reauthentication_logout
+      submit(activation: "reading", access_mode: "portal")
+      expect(response).to relay_to_proconnect(logout_url, heading: "Vérification de votre identité")
+    end
+
+    # Une activation « aujourd'hui » se choisit par « Active dès aujourd'hui » ; la preuve reste valable.
+    it "shows the form again with the input and the errors on an invalid date, the proof kept" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(new_subscription, times: 2)
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
+
+      submit(activation: "scheduled", activation_date: "2026-12-05", access_mode: "api")
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(unlocked?).to be(true)
+      expect(page).to have_field("Active à partir du", type: "radio", checked: true)
+      expect(page).to have_field("API", type: "radio", checked: true)
+      expect(page).to have_text("Date d'activation : choisissez un jour après aujourd'hui")
+      # Le DSFR relie l'erreur au champ qui la porte.
+      expect(page).to have_css(".fr-input-group--error input[type='date'][aria-describedby='subscription-activation-date-messages']")
+      expect(page).to have_css("#subscription-activation-date-messages", text: "choisissez un jour après aujourd'hui")
+
+      get edit_path
+      expect(unlocked?).to be(true)
+    end
+
+    # Le DSFR dessine le radio par `input ~ label` : enveloppés chacun par Rails, ils ne se dessinent plus.
+    it "keeps the choices drawn when a choice is missing" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(new_subscription)
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
+
+      submit(activation: "reading")
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(page).to have_text("Mode d'accès : choisissez le portail ou l'API")
+      expect(page).not_to have_css(".field_with_errors")
+      expect(page).to have_css(".fr-fieldset--error .fr-radio-group > input[type='radio'][value='api'] + label", text: "API")
+      expect(page).to have_css(".fr-radio-group > input[type='radio'][value='reading'][checked] + label")
+    end
+
+    it "refuses a scheduled activation more than twelve months ahead, the proof kept" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(new_subscription)
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
+
+      submit(activation: "scheduled", activation_date: "2027-12-06", access_mode: "api")
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(page).to have_css("#subscription-activation-date-messages",
+        text: "choisissez un jour dans les douze mois, au plus tard le 05/12/2027")
+      expect(page).to have_css("input[type='date'][min='2026-12-06'][max='2027-12-05']")
+      expect(ProviderSession.granted.sole.reauthentication_consumed_at).to be_nil
+    end
+
+    it "shows the form again on an unreadable date" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(new_subscription)
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
+
+      submit(activation: "scheduled", activation_date: "abc", access_mode: "api")
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(page).to have_text("Date d'activation : indiquez le jour")
+    end
+
+    # Seuls la réception et le canal sont permis : la valeur lue n'est jamais celle du navigateur.
+    it "ignores a forged read value" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve
+      expect(Portail::HubAPI::Subscriptions).to receive(:update)
+        .with(id: id, siret: ProConnectTestHelper::TEST_SIRET, insee_code: ProConnectTestHelper::TEST_INSEE_CODE,
+          read_package: false, read_package_from: nil)
+        .and_return(build(:portail_subscription_detail))
+
+      submit(activation: "off", read_package: "true", read_package_from: "2020-01-01")
+
+      expect(flash[:notice]).to eq("La réception est désactivée.")
+    end
+
+    it "refuses a scheduled activation forged on a subscription that already reads" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
+
+      submit(activation: "scheduled", activation_date: "2026-12-24")
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(page).to have_text("Réception des télédossiers : choisissez une des options proposées")
+    end
+
+    # Rien à écrire : la preuve n'est pas consommée, l'amont n'est pas appelé.
+    it "goes back to the subscription when nothing changed, the proof kept" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
+
+      submit(activation: "reading", access_mode: "portal")
+
+      expect(response).to redirect_to(subscription_path)
+      expect(flash[:notice]).to eq("Aucune modification.")
+      expect(ProviderSession.granted.sole.reauthentication_consumed_at).to be_nil
+    end
+
+    # Minuit, heure de Paris, du jour choisi.
+    it "schedules an activation at midnight, Paris time, of the chosen day" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(new_subscription)
+      expect(Portail::HubAPI::Subscriptions).to receive(:update)
+        .with(id: id, siret: ProConnectTestHelper::TEST_SIRET, insee_code: ProConnectTestHelper::TEST_INSEE_CODE,
+          read_package: false, read_package_from: Time.utc(2026, 12, 23, 23), access_mode: "api")
+        .and_return(build(:portail_subscription_detail))
+
+      submit(activation: "scheduled", activation_date: "2026-12-24", access_mode: "api")
+
+      expect(flash[:notice]).to eq("L'activation est planifiée le 24/12/2026. Le mode d'accès est maintenant API.")
+    end
+
+    it "cancels a scheduled activation" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(build(:portail_subscription, read_package: false, read_package_from: Time.zone.local(2026, 12, 24)))
+      expect(Portail::HubAPI::Subscriptions).to receive(:update).and_return(build(:portail_subscription_detail))
+
+      submit(activation: "off", access_mode: "portal")
+
+      expect(flash[:notice]).to eq("L'activation planifiée est annulée.")
+    end
+
+    it "moves a scheduled activation to another day" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(build(:portail_subscription, read_package: false, read_package_from: Time.zone.local(2026, 12, 24)))
+      expect(Portail::HubAPI::Subscriptions).to receive(:update)
+        .with(id: id, siret: ProConnectTestHelper::TEST_SIRET, insee_code: ProConnectTestHelper::TEST_INSEE_CODE,
+          read_package: false, read_package_from: Time.utc(2026, 12, 30, 23))
+        .and_return(build(:portail_subscription_detail))
+
+      submit(activation: "scheduled", activation_date: "2026-12-31", access_mode: "portal")
+
+      expect(flash[:notice]).to eq("L'activation est planifiée le 31/12/2026.")
+    end
+
+    it "activates now a subscription scheduled later" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(build(:portail_subscription, read_package: false, read_package_from: Time.zone.local(2026, 12, 24)))
+      expect(Portail::HubAPI::Subscriptions).to receive(:update)
+        .with(id: id, siret: ProConnectTestHelper::TEST_SIRET, insee_code: ProConnectTestHelper::TEST_INSEE_CODE,
+          read_package: true, read_package_from: nil)
+        .and_return(build(:portail_subscription_detail))
+
+      submit(activation: "reading", access_mode: "portal")
+
+      expect(flash[:notice]).to eq("La réception est activée.")
+    end
+
+    it "changes the access mode alone" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve
+      expect(Portail::HubAPI::Subscriptions).to receive(:update)
+        .with(id: id, siret: ProConnectTestHelper::TEST_SIRET, insee_code: ProConnectTestHelper::TEST_INSEE_CODE,
+          access_mode: "api")
+        .and_return(build(:portail_subscription_detail))
+
+      submit(activation: "reading", access_mode: "api")
+
+      expect(flash[:notice]).to eq("Le mode d'accès est maintenant API.")
+    end
+
+    # L'écriture a été tentée : la preuve est consommée, la page le dit et propose de recommencer.
+    it "says why the upstream refused, the proof consumed" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(new_subscription)
+      expect(Portail::HubAPI::Subscriptions).to receive(:update)
+        .and_raise(Portail::HubAPI::SubscriptionUpdateRefused.new("refused", reason: :another_active_subscription))
+
+      expect { submit(activation: "reading", access_mode: "portal") }.not_to change(Event, :count)
+
+      expect(response).to have_http_status(:conflict)
+      expect(page).to have_css(".fr-alert--error[role='alert']", text: "Un autre abonnement de votre structure reçoit déjà ce flux")
+      expect(page).to have_button("S'identifier avec ProConnect")
+      expect(unlocked?).to be(false)
+    end
+
+    {
+      Portail::HubAPI::SubscriptionUpdateRefused.new("refused", reason: :access_mode_required) =>
+        "Choisissez le portail ou l'API : la réception ne s'active pas sans mode d'accès. Aucun réglage n'a changé.",
+      Portail::HubAPI::SubscriptionUpdateRefused.new("refused", reason: :not_allowed) =>
+        "Cette modification n'est pas permise pour cet abonnement. Aucun réglage n'a changé.",
+      Portail::HubAPI::SubscriptionUpdateRefused.new("refused", reason: :a_reason_yet_unknown) =>
+        "La modification a été refusée. Aucun réglage n'a changé.",
+      Portail::HubAPI::InvalidRequest.new("read_package: false cannot have a past read_package_from") =>
+        "La modification a été refusée. Aucun réglage n'a changé."
+    }.each do |error, message|
+      reason = error.try(:reason) || error.class.name.demodulize
+      it "says the upstream refused (#{reason})" do
+        sign_in_with_proof(data_stream_codes: ["CERTDC"])
+        serve(new_subscription)
+        expect(Portail::HubAPI::Subscriptions).to receive(:update).and_raise(error)
+
+        submit(activation: "reading", access_mode: "portal")
+
+        expect(response).to have_http_status(:conflict)
+        expect(page).to have_css(".fr-alert--error[role='alert'] p", exact_text: message)
+      end
+    end
+
+    it "says the change cannot be recorded for now when the upstream is failing" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(new_subscription)
+      expect(Portail::HubAPI::Subscriptions).to receive(:update).and_raise(Portail::HubAPI::Unavailable)
+
+      submit(activation: "reading", access_mode: "portal")
+
+      expect(response).to have_http_status(:service_unavailable)
+      expect(page).to have_css(".fr-alert--error", text: "La modification n'a pas pu être confirmée.")
+      expect(page).to have_text("Vérifiez l'état de l'abonnement sur sa fiche avant de réessayer.")
+      expect(page).not_to have_text("Aucun réglage n'a changé")
+    end
+
+    it "answers not found when the subscription disappears before the write" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(new_subscription)
+      expect(Portail::HubAPI::Subscriptions).to receive(:update).and_raise(Portail::HubAPI::NotFound)
+
+      submit(activation: "reading", access_mode: "portal")
+
+      expect(response).to have_http_status(:not_found)
+    end
+
+    # Rien n'est bouchonné en deçà de la frontière : l'abonnement traverse la gem, puis se relit actif.
+    it "activates a subscription through the gem, read back active" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      use_hub_api_fake_client.add_subscription(build_v2_subscription_detail(
+        subscription: build_v2_subscription(read_package: false, access_mode: nil, organization: build_v2_recipient(
+          siret: ProConnectTestHelper::TEST_SIRET, code_insee: ProConnectTestHelper::TEST_INSEE_CODE
+        ))
+      ))
+
+      submit(activation: "reading", access_mode: "portal")
+      follow_redirect!
+
+      expect(page).to have_css(".fr-alert", text: "La réception est activée.")
+      expect(page).to have_css(".fr-badge--success", text: "Actif")
+      expect(page).to have_text("Portail")
+    end
+  end
+
+  describe "POST /abonnements/:id/modifier/reauthentification" do
+    let(:path) { "#{edit_path}/reauthentification" }
+
+    it "redirects a signed-out visitor to the home page" do
+      post path
+
+      expect(response).to redirect_to(root_path)
+    end
+
+    it "refuses a member habilitated on the data stream, without departing for ProConnect" do
+      sign_in_member(data_stream_codes: ["CERTDC"])
+      expect(Portail::ProConnect::Client).not_to receive(:reauthentication_logout_url)
+
+      post path
+
+      expect(response).to have_http_status(:not_found)
+      expect(session[:reauthentication]).to be_nil
+    end
+
+    # Un administrateur local, un abonnement de son organisation : jugés avant de partir vers ProConnect.
+    it "refuses a subscription the upstream served for another organisation, without departing for ProConnect" do
+      sign_in_local_administrator(data_stream_codes: ["CERTDC"])
+      serve(build(:portail_subscription, :of_another_organisation))
+      expect(Portail::ProConnect::Client).not_to receive(:reauthentication_logout_url)
+
+      post path
+
+      expect(response).to have_http_status(:not_found)
+      expect(session[:reauthentication]).to be_nil
+    end
+
+    it "answers not found, without departing, for a subscription the upstream does not serve" do
+      sign_in_local_administrator(data_stream_codes: ["CERTDC"])
+      expect(Portail::HubAPI::Subscriptions).to receive(:find).and_raise(Portail::HubAPI::NotFound)
+      expect(Portail::ProConnect::Client).not_to receive(:reauthentication_logout_url)
+
+      post path
+
+      expect(response).to have_http_status(:not_found)
+    end
+
+    {
+      "a local administrator habilitated on the data stream" => ["CERTDC"],
+      "a local administrator without habilitation" => []
+    }.each do |agent, codes|
+      it "departs for a reauthentication for #{agent}, back to the form" do
+        sign_in_local_administrator(data_stream_codes: codes)
+        serve
+        expect_reauthentication_logout
+
+        post path
+
+        expect(response).to relay_to_proconnect(logout_url, heading: "Vérification de votre identité")
+        expect(session[:reauthentication]).to include("action" => "subscription_settings",
+          "purpose" => "subscription_settings:#{id}", "return_to" => edit_path)
+      end
+    end
+
+    # Un autre onglet vient de poser la preuve : le formulaire, sans la gaspiller.
+    it "goes back to the form with a proof for this subscription, without consuming it" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve
+      expect(Portail::ProConnect::Client).not_to receive(:reauthentication_logout_url)
+
+      post path
+
+      expect(response).to redirect_to(edit_path)
+      expect(ProviderSession.granted.sole.reauthentication_consumed_at).to be_nil
+    end
+  end
+end
