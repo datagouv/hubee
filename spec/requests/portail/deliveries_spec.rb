@@ -922,7 +922,7 @@ RSpec.describe "Portail::Deliveries", type: :request do
       expect(response).to have_http_status(:success)
 
       page = Capybara.string(response.body)
-      expect(page).to have_text("George DUBOIS a modifié le statut : — → Traité")
+      expect(page).to have_text("George DUBOIS a passé le télédossier à l'état Traité")
       expect(page).to have_text("Sans date")
       expect(Nokogiri::HTML(response.body)
         .xpath("//dt[normalize-space()='Demandeur']/following-sibling::dd[1]").text).to eq("—")
@@ -1255,12 +1255,15 @@ RSpec.describe "Portail::Deliveries", type: :request do
       expect(response).to have_http_status(:success)
 
       page = Capybara.string(response.body)
-      expect(page).to have_text("George DUBOIS a modifié le statut : Nouveau → Reçu")
+      expect(page).to have_text("George DUBOIS a passé le télédossier de Nouveau à Reçu")
+      # Un point plein dans la frise : le changement d'état se repère d'abord.
+      expect(page).to have_css("li.delivery-timeline__entry--state", text: "a passé le télédossier")
       expect(page).to have_css(".fr-highlight", text: "Message à la personne concernée")
       expect(page).to have_css(".fr-highlight .delivery-timeline__message", exact_text: "Dossier pris en charge")
     end
 
-    it "keeps the text of a download trace out of the highlight" do
+    # Le texte d'une trace est le nom du fichier : il entre dans la phrase, pas dans un message.
+    it "names the downloaded file in the sentence rather than as a message" do
       sign_in_member
       expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(
         build(:portail_delivery, events: [build(:portail_event,
@@ -1271,8 +1274,47 @@ RSpec.describe "Portail::Deliveries", type: :request do
 
       expect(response).to have_http_status(:success)
       page = Capybara.string(response.body)
-      expect(page).to have_css(".delivery-timeline__message", exact_text: "certificat.pdf")
+      expect(page).to have_css("li.delivery-timeline__entry", text: "George DUBOIS a téléchargé « certificat.pdf »")
+      expect(page).to have_no_css(".delivery-timeline__message")
       expect(page).to have_no_css(".fr-highlight")
+    end
+
+    # Un même événement peut changer l'état, adresser un message, joindre une pièce et commenter
+    # pour les SI : chaque contenu s'affiche sous son intitulé, rien n'est tu.
+    it "shows everything an event carries, each under its own heading" do
+      sign_in_member
+      expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(
+        build(:portail_delivery, attachments: [], events: [build(:portail_event,
+          event_type: "delivery.state_changed", content: "Merci de compléter le dossier",
+          si_comment: "Relance J+8", metadata: {from_state: "in_progress", to_state: "awaiting_attachments"},
+          attachments: [
+            build(:portail_attachment, id: "b1111111-1111-1111-1111-111111111111", filename: "courrier.pdf"),
+            build(:portail_attachment, id: "b2222222-2222-2222-2222-222222222222", filename: "annexe.pdf", state: "pending")
+          ])])
+      )
+
+      get "/teledossiers/#{delivery_id}"
+
+      expect(response).to have_http_status(:success)
+      entry = Capybara.string(response.body).find("li.delivery-timeline__entry")
+      expect(entry).to have_text("George DUBOIS a passé le télédossier de En cours à En attente de compléments")
+      expect(entry).to have_css(".fr-highlight .delivery-timeline__message", exact_text: "Merci de compléter le dossier")
+      expect(entry).to have_text("Pièces jointes")
+      expect(entry).to have_link(exact_text: "Télécharger, courrier.pdf",
+        href: "/teledossiers/#{delivery_id}/pieces/b1111111-1111-1111-1111-111111111111")
+      expect(entry.find("li", text: "annexe.pdf")).to have_css(".fr-badge", text: "En attente")
+      expect(entry).to have_text("Commentaire à destination des SI : Relance J+8")
+    end
+
+    # Le DSFR numérote les listes ordonnées : la frise n'en veut pas, ses lignes sont datées.
+    it "renders the timeline without the list numbering of the DSFR" do
+      sign_in_member
+      expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(build(:portail_delivery))
+
+      get "/teledossiers/#{delivery_id}"
+
+      expect(response).to have_http_status(:success)
+      expect(Capybara.string(response.body)).to have_css("ol.fr-raw-list.delivery-timeline li.delivery-timeline__entry")
     end
 
     # Le texte vient de l'agent ou de l'amont : il se relit tel quel, retours à la ligne compris,
@@ -1303,7 +1345,8 @@ RSpec.describe "Portail::Deliveries", type: :request do
 
       expect(response).to have_http_status(:success)
 
-      months = Nokogiri::HTML(response.body).css(".delivery-timeline__month").map { |m| m.text.strip }
+      # Le mois est un sous-titre, pas une pastille qui se lirait comme un bouton.
+      months = Nokogiri::HTML(response.body).css("h3.delivery-timeline__month").map { |m| m.text.strip }
       expect(months).to eq(["Février 2026", "Janvier 2026"])
       expect(Capybara.string(response.body)).to have_text("Samedi 10/01 - 16:16")
     end

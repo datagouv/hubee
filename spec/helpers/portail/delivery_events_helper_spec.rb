@@ -97,21 +97,34 @@ RSpec.describe Portail::DeliveryEventsHelper, type: :helper do
   end
 
   describe "#delivery_event_sentence" do
-    it "names both ends of a state change, and who made it" do
+    # Les deux états en badges, aux couleurs du récapitulatif : un changement se repère d'un coup d'œil.
+    it "names both ends of a state change as badges, and who made it" do
       event = build(:portail_event, event_type: "delivery.state_changed", author: "George DUBOIS",
         metadata: {from_state: "transmitted", to_state: "done"})
 
-      expect(Capybara.string(helper.delivery_event_sentence(event)).text)
-        .to eq("George DUBOIS a modifié le statut : Nouveau → Traité")
+      sentence = Capybara.string(helper.delivery_event_sentence(event))
+      expect(sentence.text).to eq("George DUBOIS a passé le télédossier de Nouveau à Traité")
+      expect(sentence).to have_css("span.fr-badge.fr-badge--sm.fr-badge--new", exact_text: "Nouveau")
+      expect(sentence).to have_css("span.fr-badge.fr-badge--sm.fr-badge--success", exact_text: "Traité")
     end
 
-    # La gem omet une extrémité quand le statut V1 est nul ou inconnu.
-    it "falls back to a dash for the missing end of a transition" do
+    # La gem omet une extrémité quand le statut V1 est nul ou inconnu : la phrase ne garde que l'arrivée.
+    it "names only the new state when the upstream leaves out where it came from" do
       event = build(:portail_event, event_type: "delivery.state_changed", author: "George DUBOIS",
         metadata: {to_state: "done"})
 
       expect(Capybara.string(helper.delivery_event_sentence(event)).text)
-        .to eq("George DUBOIS a modifié le statut : — → Traité")
+        .to eq("George DUBOIS a passé le télédossier à l'état Traité")
+    end
+
+    # Chaque historique s'ouvre sur la diffusion par HubEE, depuis un statut interne : c'est
+    # l'arrivée du télédossier, pas un changement fait par quelqu'un.
+    it "tells the arrival of the delivery rather than a change by an unknown author" do
+      event = build(:portail_event, event_type: "delivery.state_changed", author: nil,
+        metadata: {from_state: "internal", to_state: "transmitted"})
+
+      expect(Capybara.string(helper.delivery_event_sentence(event)).text)
+        .to eq("Le télédossier a été transmis à votre structure")
     end
 
     # L'auteur vient de l'amont et est interpolé dans une clé `_html`.
@@ -121,6 +134,13 @@ RSpec.describe Portail::DeliveryEventsHelper, type: :helper do
       expect(helper.delivery_event_sentence(event)).not_to include("<script>")
     end
 
+    # Le nom du fichier d'une trace vient de l'amont, interpolé lui aussi dans une clé `_html`.
+    it "escapes the downloaded file name rather than trusting the upstream" do
+      event = build(:portail_event, event_type: "attachment.downloaded", content: "<img src=x>.pdf", metadata: {})
+
+      expect(helper.delivery_event_sentence(event)).to include("&lt;img src=x&gt;.pdf")
+    end
+
     it "falls back to an impersonal actor when the upstream names none" do
       event = build(:portail_event, author: nil)
 
@@ -128,31 +148,38 @@ RSpec.describe Portail::DeliveryEventsHelper, type: :helper do
         .to start_with("Un auteur inconnu")
     end
 
-    it "tells an all-attachments download from a single one" do
-      single = build(:portail_event, event_type: "attachment.downloaded", metadata: {})
-      all_downloaded = build(:portail_event, event_type: "attachment.all_downloaded", metadata: {})
+    # La trace d'un téléchargement porte le nom du fichier dans son texte : il entre dans la phrase.
+    it "names the downloaded file, and tells an all-attachments download from a single one" do
+      named = build(:portail_event, event_type: "attachment.downloaded", content: "certificat.pdf", metadata: {})
+      unnamed = build(:portail_event, event_type: "attachment.downloaded", content: nil, metadata: {})
+      all_downloaded = build(:portail_event, event_type: "attachment.all_downloaded", content: "archive.zip", metadata: {})
 
-      expect(Capybara.string(helper.delivery_event_sentence(single)).text)
-        .to end_with("a téléchargé une pièce")
+      expect(Capybara.string(helper.delivery_event_sentence(named)).text)
+        .to eq("George DUBOIS a téléchargé « certificat.pdf »")
+      expect(Capybara.string(helper.delivery_event_sentence(unnamed)).text)
+        .to eq("George DUBOIS a téléchargé une pièce")
       expect(Capybara.string(helper.delivery_event_sentence(all_downloaded)).text)
-        .to end_with("a téléchargé l'archive des pièces")
+        .to eq("George DUBOIS a téléchargé l'archive des pièces")
     end
 
-    it "tells a sent message from an internal comment" do
+    it "tells a message sent to the person concerned from an internal comment" do
       sent = build(:portail_event, event_type: "message.created", metadata: {internal: false})
       internal = build(:portail_event, event_type: "message.created", metadata: {internal: true})
 
       expect(Capybara.string(helper.delivery_event_sentence(sent)).text)
-        .to end_with("a envoyé un message")
+        .to eq("George DUBOIS a envoyé un message à la personne concernée")
       expect(Capybara.string(helper.delivery_event_sentence(internal)).text)
-        .to end_with("a ajouté un commentaire interne")
+        .to eq("George DUBOIS a ajouté un commentaire interne")
     end
 
-    it "names a deposited attachment" do
-      event = build(:portail_event, event_type: "attachment.created", metadata: {})
+    it "counts the deposited attachments" do
+      one = build(:portail_event, event_type: "attachment.created", metadata: {},
+        attachments: [build(:portail_attachment)])
+      two = build(:portail_event, event_type: "attachment.created", metadata: {},
+        attachments: [build(:portail_attachment), build(:portail_attachment, id: "a2")])
 
-      expect(Capybara.string(helper.delivery_event_sentence(event)).text)
-        .to end_with("a déposé une pièce")
+      expect(Capybara.string(helper.delivery_event_sentence(one)).text).to eq("George DUBOIS a déposé une pièce")
+      expect(Capybara.string(helper.delivery_event_sentence(two)).text).to eq("George DUBOIS a déposé 2 pièces")
     end
 
     # L'amont sert déjà `unknown` quand il ne sait pas qualifier une ligne.
@@ -187,6 +214,15 @@ RSpec.describe Portail::DeliveryEventsHelper, type: :helper do
       event = build(:portail_event, event_type: "message.created", content: "", metadata: {internal: false})
 
       expect(helper.delivery_event_message(event)).to be_nil
+    end
+
+    # Le texte d'une trace est le nom du fichier, déjà dans la phrase : ce n'est pas un message.
+    it "keeps nothing of a download trace" do
+      single = build(:portail_event, event_type: "attachment.downloaded", content: "certificat.pdf", metadata: {})
+      all_downloaded = build(:portail_event, event_type: "attachment.all_downloaded", content: "archive.zip", metadata: {})
+
+      expect(helper.delivery_event_message(single)).to be_nil
+      expect(helper.delivery_event_message(all_downloaded)).to be_nil
     end
   end
 

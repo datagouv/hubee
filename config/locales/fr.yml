@@ -262,11 +262,16 @@ fr:
         deleted: Supprimée
       # Un journal : chaque libellé décrit un fait survenu, pas une action possible.
       events:
-        state_changed_html: "%{author} a modifié le statut : %{from} → %{to}"
-        attachment_created_html: "%{author} a déposé une pièce"
+        state_changed_html: "%{author} a passé le télédossier de %{from} à %{to}"
+        state_set_html: "%{author} a passé le télédossier à l'état %{to}"
+        delivered: Le télédossier a été transmis à votre structure
+        attachment_created_html:
+          one: "%{author} a déposé une pièce"
+          other: "%{author} a déposé %{count} pièces"
         downloaded_html: "%{author} a téléchargé une pièce"
+        downloaded_named_html: "%{author} a téléchargé « %{filename} »"
         downloaded_all_html: "%{author} a téléchargé l'archive des pièces"
-        message_sent_html: "%{author} a envoyé un message"
+        message_sent_html: "%{author} a envoyé un message à la personne concernée"
         comment_added_html: "%{author} a ajouté un commentaire interne"
         unknown_html: "%{author} est intervenu sur le télédossier"
         unknown_author: Un auteur inconnu
@@ -393,7 +398,7 @@ fr:
         history_empty: Aucun événement enregistré pour ce télédossier.
         applicant_message: Message à la personne concernée
         si_comment: Commentaire à destination des SI
-        event_attachments: Pièces apportées
+        event_attachments: Pièces jointes
     reauthentications:
       # Par action déclarée (`requires_reauthentication`) ; `default` pour une action sans message propre.
       verified:

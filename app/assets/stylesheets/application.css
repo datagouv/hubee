@@ -25,38 +25,68 @@
   height: 100%;
 }
 
-/* delivery-timeline : la frise de l'historique d'un télédossier (portail/deliveries/show).
-   Le DSFR n'a pas de composant frise ; la mise en page est à nous, aucune couleur ne l'est. */
-.delivery-timeline,
-.delivery-timeline__entries {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-/* La pastille ouvre le groupe du mois. */
-.delivery-timeline__month {
-  display: inline-block;
-  padding: 0.25rem 1rem;
-  border-radius: 1rem;
-  background-color: var(--background-action-high-blue-france);
-  color: var(--text-inverted-blue-france);
-}
-
-/* Le trait porté par la liste et non par chaque entrée : il s'arrête de lui-même au dernier. */
-.delivery-timeline__entries {
-  margin-left: 1rem;
-  padding-left: 1.5rem;
-  border-left: 1px solid var(--border-default-grey);
+/* delivery-timeline : la frise de l'historique d'un télédossier (portail/deliveries/_history).
+   Le DSFR n'a pas de composant frise ; la mise en page est à nous, aucune couleur ne l'est. Un
+   trait vertical, un point par événement : plein pour un changement d'état, que l'agent cherche
+   d'abord, évidé pour le reste. */
+.delivery-timeline {
+  border-left: 2px solid var(--border-default-grey);
+  margin-left: 0.4375rem;
 }
 
 .delivery-timeline__entry {
-  background-color: var(--background-alt-grey);
+  padding: 0 0 1.5rem 1.5rem;
+  position: relative;
 }
 
-/* Le texte d'un événement garde ses retours à la ligne. */
+.delivery-timeline__entry:last-child {
+  padding-bottom: 0.5rem;
+}
+
+.delivery-timeline__entry::before {
+  background-color: var(--background-default-grey);
+  border: 2px solid var(--border-plain-grey);
+  border-radius: 50%;
+  content: "";
+  height: 0.75rem;
+  left: -0.4375rem;
+  position: absolute;
+  top: 0.25rem;
+  width: 0.75rem;
+}
+
+.delivery-timeline__entry--state::before {
+  background-color: var(--background-action-high-blue-france);
+  border-color: var(--background-action-high-blue-france);
+}
+
+/* Le mois, sous-titre discret : il groupe, il ne s'actionne pas. */
+.delivery-timeline__month {
+  color: var(--text-mention-grey);
+  font-weight: 700;
+}
+
+/* Le texte d'un événement garde ses retours à la ligne. Hors message à la personne concernée,
+   qui a sa mise en avant DSFR, il se détache par un filet. */
 .delivery-timeline__message {
   white-space: pre-line;
+}
+
+.delivery-timeline__quote {
+  border-left: 2px solid var(--border-default-grey);
+  padding-left: 0.75rem;
+}
+
+/* Une pièce jointe à l'événement : son nom, puis son lien ou son état, sur une ligne. */
+.delivery-timeline__attachment {
+  align-items: center;
+  column-gap: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.delivery-timeline__attachment .fr-badge {
+  margin-bottom: 0;
 }
 
 /* delivery-data-streams : les cases du filtre par flux (portail/deliveries/_filters).

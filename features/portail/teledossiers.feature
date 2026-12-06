@@ -80,7 +80,7 @@ Fonctionnalité: Les télédossiers de l'organisation
     Étant donné l'API amont sert aussi un télédossier "DGS-CERTDC-0000000000009-01" dont "Camille LEROY" a téléchargé une pièce depuis le portail V1
     Et il s'est connecté
     Quand il ouvre le télédossier "DGS-CERTDC-0000000000009-01"
-    Alors l'historique porte "Camille LEROY a téléchargé une pièce"
+    Alors l'historique porte "Camille LEROY a téléchargé « certificat.pdf »"
     Et il peut décider du télédossier, sans explication
 
   Scénario: Un télédossier sans pièce reçue ne retient aucune décision
@@ -307,7 +307,7 @@ Fonctionnalité: Les télédossiers de l'organisation
     Quand il récupère directement la pièce "certificat.pdf" du télédossier "DGS-CERTDC-0000000000001-01"
     Et il se rend sur l'accueil
     Et il ouvre le télédossier "DGS-CERTDC-0000000000001-01"
-    Alors l'historique porte "Alex MARTIN a téléchargé une pièce"
+    Alors l'historique porte "Alex MARTIN a téléchargé « certificat.pdf »"
 
   # Le dossier a atteint le plafond d'événements de l'amont : la récupération ne peut plus y être
   # inscrite, donc la pièce n'est pas remise.
