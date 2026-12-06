@@ -78,6 +78,25 @@
   }
 }
 
+/* delivery-list : le tableau de la liste des télédossiers (portail/deliveries/index).
+   Largeurs fixes : le DSFR cale chaque colonne sur sa plus longue cellule, et le tableau changerait
+   de forme d'un état à l'autre. Le nom du flux prend le reste et passe à la ligne. La largeur
+   minimale rend le défilement horizontal du DSFR aux petits écrans plutôt que d'écraser les
+   colonnes. `fr-table--layout-fixed` ne vise que l'ancien balisage, sans emboîtement. */
+.delivery-list table {
+  min-width: 40rem;
+  table-layout: fixed;
+  width: 100%;
+}
+
+.delivery-list .delivery-list__number {
+  width: 16rem;
+}
+
+.delivery-list .delivery-list__date {
+  width: 10rem;
+}
+
 /* delivery-active-filters : les tags des filtres posés et le lien qui les lève tous
    (portail/deliveries/_active_filters). Sur une même ligne, centrés : le DSFR cale chaque tag en
    haut d'une ligne plus haute que lui, ce qui décale un voisin centré. La ligne reprend la

@@ -80,6 +80,9 @@ module Portail
 
     def delivery_updated_at(delivery) = delivery_time(delivery.updated_at)
 
+    # Format court, pour la liste : elle tient à côté du menu des états sans défilement.
+    def delivery_list_time(value) = value ? l(value, format: :list) : MISSING
+
     # Le code reste, après un tiret : c'est lui qui sert au support. Sans nom, le code seul, jamais
     # une ligne vide ni une page en moins.
     def data_stream_label(code, name)
