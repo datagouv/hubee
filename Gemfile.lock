@@ -1,9 +1,9 @@
 GIT
   remote: https://gitlab.hubee.numerique.gouv.fr/hubee/v2/hub-api-v1.git
-  revision: f4ed72e58ca52eee9defa9ffec5f5e80ff2ed4f2
-  tag: 6.0.0
+  revision: 3c1e2f32d826eb313453284a9d45b9af70fe85d3
+  branch: feat/1224-subscription-settings
   specs:
-    hub-api-v1 (6.0.0)
+    hub-api-v1 (6.1.0)
       activesupport (>= 7.0, < 10)
 
 GEM
@@ -659,7 +659,7 @@ CHECKSUMS
   fugit (1.13.0) sha256=a4f093fce740da52f216740a5041e2a594ea763cdb89e8b2754ca4399634ab18
   globalid (1.4.0) sha256=037f12fbf1d9d7a014d501c2d5c77356fd4ddd96d7a7991d6700bba96706f427
   hashdiff (1.2.1) sha256=9c079dbc513dfc8833ab59c0c2d8f230fa28499cc5efb4b8dd276cf931457cd1
-  hub-api-v1 (6.0.0)
+  hub-api-v1 (6.1.0)
   i18n (1.15.2) sha256=00f9eb62412fe593b2a65a97daa75300d37abb8f7202ec748e94b6d46a9dd1b5
   importmap-rails (2.2.3) sha256=7101be2a4dc97cf1558fb8f573a718404c5f6bcfe94f304bf1f39e444feeb16a
   interactor (3.2.0) sha256=6c223b75ac35a8eabf81223bdf5a9f6d475307d9f29bff9e0c7c725801fceb32
