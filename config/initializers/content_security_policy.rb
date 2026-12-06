@@ -10,6 +10,9 @@
 Rails.application.configure do
   config.content_security_policy do |policy|
     policy.default_src :self
+    # Sans repli sur default-src : à poser explicitement.
+    policy.base_uri :self
+    policy.frame_ancestors :none
     policy.object_src :none
     policy.img_src :self, :data
     policy.font_src :self, :data
