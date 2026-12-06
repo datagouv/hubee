@@ -23,6 +23,11 @@ RSpec.describe "Content Security Policy", type: :request do
     expect(csp).to include("font-src 'self' data:")
   end
 
+  it "sets the directives that do not fall back to default-src" do
+    expect(csp).to include("base-uri 'self'")
+    expect(csp).to include("frame-ancestors 'none'")
+  end
+
   it "allows scripts only from self with a per-request nonce (importmap)" do
     expect(csp).to match(/script-src 'self' 'nonce-[^']+'/)
   end
