@@ -25,6 +25,7 @@ RSpec.describe "Content Security Policy", type: :request do
 
   it "sets the directives that do not fall back to default-src" do
     expect(csp).to include("base-uri 'self'")
+    expect(csp).to include("form-action 'self' https:")
     expect(csp).to include("frame-ancestors 'none'")
   end
 
