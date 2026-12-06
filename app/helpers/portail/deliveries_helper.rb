@@ -37,6 +37,12 @@ module Portail
       Access::StateTransitions.offered_from(delivery, data_stream)
     end
 
+    # Une alternative : l'agent en choisira un seul.
+    def delivery_states_sentence(states)
+      states.map { |state| delivery_state_label(state) }
+        .to_sentence(two_words_connector: " ou ", last_word_connector: " ou ")
+    end
+
     # Une seule proposition à la fois. Sans pièce reçue, la table offre « En cours » sans lecture :
     # la proposition attend, elle, une récupération.
     def delivery_proposed_state(delivery, data_stream)

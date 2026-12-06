@@ -326,15 +326,29 @@ RSpec.describe Portail::DeliveriesHelper, type: :helper do
     end
   end
 
+  describe "#delivery_states_sentence" do
+    # Une alternative : l'agent choisira l'un de ces états, pas tous.
+    it "names the states as a choice" do
+      expect(helper.delivery_states_sentence(%w[acknowledged awaiting_attachments refused]))
+        .to eq("Reçu, En attente de compléments ou Refusé")
+      expect(helper.delivery_states_sentence(%w[acknowledged awaiting_attachments]))
+        .to eq("Reçu ou En attente de compléments")
+      expect(helper.delivery_states_sentence(%w[done])).to eq("Traité")
+    end
+  end
+
   describe "#delivery_retrieval_callout" do
     it "names every decision withheld on a blocked delivery and offers the archive" do
       page = Capybara.string(helper.delivery_retrieval_callout(build(:portail_delivery, state: "transmitted"),
         build(:portail_data_stream)))
 
-      expect(page).to have_css(".fr-callout h2.fr-callout__title", text: "Téléchargez une pièce pour faire avancer ce télédossier")
-      expect(page).to have_css("p.fr-callout__text", text: "Les états « En cours », « Refusé » et « Traité » ne sont " \
+      # Une information, pas une erreur : rien n'a échoué, une décision attend un dossier lu.
+      expect(page).to have_css(".fr-alert.fr-alert--info h3.fr-alert__title", text: "Téléchargez une pièce pour faire avancer ce télédossier")
+      expect(page).to have_css(".fr-alert p", text: "Les états « En cours », « Refusé » et « Traité » ne sont " \
         "proposés qu'une fois au moins une pièce jointe du télédossier téléchargée, par vous ou un autre agent")
-      expect(page).to have_text("Une fois le téléchargement fait, actualisez la page.")
+      # Un lien recharge la page, plutôt qu'une consigne de le faire.
+      expect(page.text.squish).to include("Téléchargement fait ? Actualiser la page")
+      expect(page).to have_link("Actualiser la page", href: "/teledossiers/94b1b09d-b47f-4480-9b48-93b8b36108f2")
       expect(page).to have_link(exact_text: "Télécharger l'archive de la pièce reçue (ZIP)",
         href: "/teledossiers/94b1b09d-b47f-4480-9b48-93b8b36108f2/archive")
       expect(page).to have_css("a.fr-link.fr-link--download.delivery-download-link.delivery-archive-link[data-turbo='false'] > span",
@@ -347,7 +361,7 @@ RSpec.describe Portail::DeliveriesHelper, type: :helper do
       page = Capybara.string(helper.delivery_retrieval_callout(build(:portail_delivery, state: "refused"),
         build(:portail_data_stream)))
 
-      expect(page).to have_css("p.fr-callout__text", text: "L'état « Traité » n'est proposé qu'une fois")
+      expect(page).to have_css(".fr-alert p", text: "L'état « Traité » n'est proposé qu'une fois")
     end
 
     it "names only the decisions the data stream allows" do
@@ -355,7 +369,7 @@ RSpec.describe Portail::DeliveriesHelper, type: :helper do
 
       page = Capybara.string(helper.delivery_retrieval_callout(build(:portail_delivery, state: "transmitted"), data_stream))
 
-      expect(page).to have_css("p.fr-callout__text", text: "Les états « En cours » et « Traité » ne sont proposés")
+      expect(page).to have_css(".fr-alert p", text: "Les états « En cours » et « Traité » ne sont proposés")
     end
 
     it "counts the archive like the link of the pieces, missing ones included" do

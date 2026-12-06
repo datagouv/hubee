@@ -428,7 +428,7 @@ Quand("la pièce {string} du télédossier {string} passe « Reçue » entre-tem
 end
 
 Quand("il le marque reçu") do
-  within(".fr-callout", text: "Accuser réception") { click_button("Marquer comme reçu") }
+  within("#instruction .delivery-instruction__step", text: "Accuser réception") { click_button("Marquer comme reçu") }
 end
 
 # Le badge dit déjà « Reçu » : l'absence du bouton n'est pas vide de sens.
@@ -438,7 +438,7 @@ Alors("on ne lui propose plus de le marquer reçu") do
 end
 
 Quand("il en commence l'instruction") do
-  within(".fr-callout", text: "Commencer l'instruction") { click_button("Passer en cours") }
+  within("#instruction .delivery-instruction__step", text: "Commencer l'instruction") { click_button("Passer en cours") }
 end
 
 # L'accusé, lui, est proposé : la page n'est pas vide de propositions, seulement de celle-ci.
@@ -525,11 +525,11 @@ Quand("il ouvre directement le télédossier {string}") do |number|
 end
 
 Quand("il télécharge l'archive proposée par l'explication") do
-  within(".fr-callout", text: "Téléchargez une pièce pour faire avancer ce télédossier") { click_link(href: %r{/archive\z}) }
+  within("#instruction .fr-alert", text: "Téléchargez une pièce pour faire avancer ce télédossier") { click_link(href: %r{/archive\z}) }
 end
 
 Alors("on lui explique que les états {string} attendent une pièce téléchargée") do |states|
-  within(".fr-callout", text: "Téléchargez une pièce pour faire avancer ce télédossier") do
+  within("#instruction .fr-alert", text: "Téléchargez une pièce pour faire avancer ce télédossier") do
     expect(page).to have_text("Les états #{states} ne sont proposés qu'une fois au moins une pièce jointe du télédossier téléchargée")
     expect(page).to have_link(href: %r{/archive\z})
   end

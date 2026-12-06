@@ -18,22 +18,23 @@
 
 <h1><%= t(".heading", number: @delivery.number) %></h1>
 
-<% if policy(@delivery).update? && (proposed_state = delivery_proposed_state(@delivery, @data_stream)) %>
-  <%= render "portail/deliveries/state_callout", delivery: @delivery, state: proposed_state %>
-<% end %>
-
-<h2 class="fr-h4 fr-mt-4w"><%= t(".summary") %></h2>
-<%# Une seule largeur pour les cinq champs : les colonnes s'alignent d'une ligne à l'autre à
-    toutes les largeurs. Les icônes DSFR se posent en `::before` par la classe, sans texte à
-    masquer. Chaque couple dt/dd est enveloppé dans un div, permis dans un dl depuis HTML 5.2,
-    pour que la grille ait des cellules à placer. %>
+<h2 class="fr-h4"><%= t(".summary") %></h2>
+<%# Le dossier situé avant ce qu'on peut en faire. Une seule largeur pour les cinq champs : les
+    colonnes s'alignent d'une ligne à l'autre à toutes les largeurs. Les icônes DSFR se posent en
+    `::before` par la classe, sans texte à masquer. Chaque couple dt/dd est enveloppé dans un div,
+    permis dans un dl depuis HTML 5.2, pour que la grille ait des cellules à placer. %>
 <div class="fr-background-alt--grey fr-p-3w fr-mb-4w">
   <dl class="fr-grid-row fr-grid-row--gutters delivery-summary">
     <div class="fr-col-12 fr-col-sm-6 fr-col-md-4">
       <dt class="fr-icon-flag-line fr-icon--sm fr-hint-text fr-mb-1v">
         <%= t("portail.deliveries.fields.state") %>
       </dt>
-      <dd><%= delivery_state_badge(@delivery) %></dd>
+      <dd>
+        <%= delivery_state_badge(@delivery) %>
+        <% if (since = delivery_state_since(@delivery)) %>
+          <p class="fr-text--sm fr-text-mention--grey fr-mt-1v fr-mb-0"><%= since %></p>
+        <% end %>
+      </dd>
     </div>
 
     <div class="fr-col-12 fr-col-sm-6 fr-col-md-4">
@@ -67,15 +68,8 @@
   </dl>
 </div>
 
-<%# La garde de droits coïncide aujourd'hui avec la lecture ; elle dit l'intention pour le jour
-    où elles divergeront. %>
-<% if policy(@delivery).update? %>
-  <%= delivery_retrieval_callout(@delivery, @data_stream) %>
-  <% offered = delivery_offered_states(@delivery, @data_stream) %>
-  <% if offered.any? %>
-    <%= render "portail/deliveries/state_form", delivery: @delivery, states: offered, data_stream: @data_stream, message: @state_message %>
-  <% end %>
-<% end %>
+<%= render "portail/deliveries/instruction", delivery: @delivery, data_stream: @data_stream,
+      message: @state_message, form_open: @state_form_open.present? %>
 
 <section class="fr-p-3w fr-mb-4w fr-border-default--grey">
   <%# Le lien de l'archive suit le titre dans le DOM, à sa droite dès le point de rupture MD. %>

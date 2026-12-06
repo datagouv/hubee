@@ -237,6 +237,22 @@ RSpec.describe "Portail::Deliveries::States", type: :request do
           .to have_field("Message à la personne concernée (facultatif)", with: "Pièce illisible")
       end
 
+      # Derrière l'étape proposée, le formulaire est replié : sur un refus, il se rouvre sur la saisie.
+      it "reopens the folded form on a refusal, the message kept" do
+        sign_in_member
+        serve(state: "acknowledged")
+        expect(Portail::HubAPI::Deliveries).to receive(:change_state).and_raise(Portail::HubAPI::Unavailable)
+
+        update_state(message: "Pièce illisible")
+
+        expect(response).to have_http_status(:unprocessable_content)
+        page = Capybara.string(response.body)
+        expect(page).to have_button("Passer en cours")
+        expect(page).to have_css("button.fr-accordion__btn[aria-expanded='true']", text: "Changer l'état : ")
+        expect(page.find("#delivery-state-form.fr-collapse--expanded"))
+          .to have_field("Message à la personne concernée (facultatif)", with: "Pièce illisible")
+      end
+
       it "refuses a message the data stream does not take, before anything leaves" do
         sign_in_member
         serve

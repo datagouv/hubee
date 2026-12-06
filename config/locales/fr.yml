@@ -276,6 +276,9 @@ fr:
         unknown_html: "%{author} est intervenu sur le télédossier"
         unknown_author: Un auteur inconnu
         undated_month: Sans date
+      instruction:
+        heading: Faire avancer ce télédossier
+        other_states: "Changer l'état : %{states}"
       state_callout:
         acknowledged:
           title: Accuser réception de ce télédossier
@@ -290,10 +293,10 @@ fr:
         text:
           one: "L'état %{states} n'est proposé qu'une fois au moins une pièce jointe du télédossier téléchargée, par vous ou un autre agent : une décision portée à l'émetteur repose sur un dossier lu."
           other: "Les états %{states} ne sont proposés qu'une fois au moins une pièce jointe du télédossier téléchargée, par vous ou un autre agent : une décision portée à l'émetteur repose sur un dossier lu."
-        reload: Une fois le téléchargement fait, actualisez la page.
+        reload_lead: Téléchargement fait ?
+        reload: Actualiser la page
         quoted_state: "« %{state} »"
       state_form:
-        heading: Faire avancer ce télédossier
         label: Nouvel état
         placeholder: Choisir un état
         submit: Enregistrer
@@ -386,6 +389,8 @@ fr:
         breadcrumb_open: Voir le fil d'Ariane
         home: Accueil
         summary: Récapitulatif
+        state_since: depuis le %{time}
+        state_since_by: depuis le %{time}, par %{author}
         attachments: Pièces du télédossier
         deposit_attachments: Pièces du dépôt
         deposit_attachments_empty: Aucune pièce n'accompagnait le dépôt.
