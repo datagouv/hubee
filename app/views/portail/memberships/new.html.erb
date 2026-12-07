@@ -1,4 +1,5 @@
-<% content_for :title, t(".title") %>
+<%# Un envoi refusé s'annonce dès le titre, que le lecteur d'écran lit au chargement. %>
+<% content_for :title, page_title(t(".title"), error: @membership.errors.any?) %>
 
 <h1><%= t(".heading") %></h1>
 <p class="fr-text--lead"><%= t(".lead") %></p>
