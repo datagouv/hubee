@@ -5,6 +5,9 @@ require "rails_helper"
 # Un contrôleur anonyme, local à ce fichier : le garde s'éprouve sur un vrai cycle de requête, sans
 # dépendre d'une page réelle.
 RSpec.describe Portail::BaseController, type: :controller do
+  # La page relais du départ vers ProConnect se lit dans la réponse.
+  render_views
+
   controller do
     skip_after_action :verify_authorized, :verify_policy_scoped
 
@@ -77,7 +80,7 @@ RSpec.describe Portail::BaseController, type: :controller do
 
     get :index, params: {id: "7"}
 
-    expect(response).to redirect_to(logout_url)
+    expect(response).to relay_to_proconnect(logout_url)
   end
 
   it "departs for a reauthentication when the proof expires within the margin" do
@@ -87,7 +90,7 @@ RSpec.describe Portail::BaseController, type: :controller do
 
     patch :update, params: {id: "7"}
 
-    expect(response).to redirect_to(logout_url)
+    expect(response).to relay_to_proconnect(logout_url)
   end
 
   it "lets the action through with a proof outside the margin" do
@@ -107,7 +110,7 @@ RSpec.describe Portail::BaseController, type: :controller do
 
     expect_logout
     post :create, params: {id: "42"}
-    expect(response).to redirect_to(logout_url)
+    expect(response).to relay_to_proconnect(logout_url)
   end
 
   it "does not let a very sensitive action through on a proof for another subject" do
@@ -116,7 +119,7 @@ RSpec.describe Portail::BaseController, type: :controller do
 
     post :create, params: {id: "42"}
 
-    expect(response).to redirect_to(logout_url)
+    expect(response).to relay_to_proconnect(logout_url)
     expect(provider_session.reload.reauthentication_consumed_at).to be_nil
   end
 

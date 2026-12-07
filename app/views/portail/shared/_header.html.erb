@@ -47,8 +47,8 @@
               </li>
               <% if agent_signed_in? %>
                 <li>
-                  <%# Déconnexion : redirection cross-origin vers ProConnect (SLO), que Turbo
-                      ne sait pas rendre — il laisserait la page inchangée. Hors Turbo, donc. %>
+                  <%# Déconnexion : page relais vers ProConnect (SLO), une réponse 200 à un
+                      formulaire que Turbo n'afficherait pas. Hors Turbo, donc. %>
                   <%= button_to t(".sign_out"), logout_path, method: :delete,
                         class: "fr-btn fr-btn--icon-left fr-icon-logout-box-r-line",
                         form: {data: {turbo: false}} %>

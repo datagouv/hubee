@@ -300,7 +300,7 @@ RSpec.describe "Portail::Sessions", type: :request do
 
       expect { delete "/logout" }.to change(ProviderSession, :count).by(-1)
 
-      expect(response).to redirect_to("https://proconnect.test/session/end?id_token_hint=test-id-token")
+      expect(response).to relay_to_proconnect("https://proconnect.test/session/end?id_token_hint=test-id-token")
     end
 
     # Les agents de la V1 ne sont pas encore importés : leur demander de se faire déclarer
@@ -484,7 +484,7 @@ RSpec.describe "Portail::Sessions", type: :request do
   end
 
   describe "DELETE /logout" do
-    it "clears the session and redirects to the ProConnect end_session URL" do
+    it "clears the session and departs for the ProConnect end_session URL through the relay page" do
       agent = create(:agent, provider_sub: "sub-known")
       sign_in_via_proconnect(agent:)
       expect(Portail::ProConnect::Client).to receive(:logout_url)
@@ -493,7 +493,7 @@ RSpec.describe "Portail::Sessions", type: :request do
 
       delete "/logout"
 
-      expect(response).to redirect_to("https://proconnect.test/session/end?id_token_hint=test-id-token")
+      expect(response).to relay_to_proconnect("https://proconnect.test/session/end?id_token_hint=test-id-token")
     end
 
     # La session locale est détruite avant tout appel sortant : une panne de ProConnect ne
@@ -734,13 +734,24 @@ RSpec.describe "Portail::Sessions", type: :request do
 
       post proconnect_authorization_path
 
-      expect(response).to redirect_to("https://proconnect.test/api/v2/authorize")
+      expect(response).to relay_to_proconnect("https://proconnect.test/api/v2/authorize")
+    end
+
+    it "escapes the address of ProConnect in the relay page" do
+      url = %(https://proconnect.test/api/v2/authorize?state=s1&nonce=n1&x="><script>alert(1)</script>)
+      expect(Portail::ProConnect::Client).to receive(:authorization)
+        .and_return(Portail::ProConnect::Client::Authorization.new(url:, state: "s1", nonce: "n1"))
+
+      post proconnect_authorization_path
+
+      expect(response).to relay_to_proconnect(url)
+      expect(response.body).not_to include("<script>alert(1)")
     end
   end
 
   describe "what the logs keep of the ProConnect exchange" do
-    # Le state reste lisible : sans la session du navigateur qui l'a reçu, il ne permet rien.
-    it "masks the nonce and the address on the way to ProConnect" do
+    # Portée par le corps de la page relais, l'adresse n'est plus celle d'une redirection journalisée.
+    it "keeps the address of ProConnect, with the nonce and the agent's address, out of the logs" do
       expect(Portail::ProConnect::Client).to receive(:authorization).and_return(
         Portail::ProConnect::Client::Authorization.new(
           url: "https://proconnect.test/api/v2/authorize?login_hint=agent%40exemple.gouv.fr&nonce=n1&siret_hint=13002526500013&state=s1",
@@ -750,9 +761,9 @@ RSpec.describe "Portail::Sessions", type: :request do
 
       events = capture_semantic_logger_events { post proconnect_authorization_path }
 
-      expect(events).to include(be_a_semantic_logger_event(message: "Completed #start", payload_includes: {
-        location: "https://proconnect.test/api/v2/authorize?login_hint=[FILTERED]&nonce=[FILTERED]&siret_hint=13002526500013&state=s1"
-      }))
+      logged = events.map { [it.message, it.payload, it.named_tags].to_s }
+      expect(logged).to include(a_string_including("Completed #start"))
+      expect(logged).not_to include(a_string_including("proconnect.test"))
     end
   end
 end

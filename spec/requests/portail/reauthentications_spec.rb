@@ -64,7 +64,7 @@ RSpec.describe "Portail::Reauthentications", type: :request do
         .and_return("https://proconnect.test/api/v2/session/end?id_token_hint=x")
       post probe_path
 
-      expect(response).to redirect_to("https://proconnect.test/api/v2/session/end?id_token_hint=x")
+      expect(response).to relay_to_proconnect("https://proconnect.test/api/v2/session/end?id_token_hint=x")
       expect(session[:reauthentication]).to include("purpose" => purpose, "return_to" => return_to)
     end
 
@@ -89,7 +89,7 @@ RSpec.describe "Portail::Reauthentications", type: :request do
         .and_return(proconnect_authorization)
       get reauthentication_start_path
 
-      expect(response).to redirect_to("https://proconnect.test/api/v2/authorize")
+      expect(response).to relay_to_proconnect("https://proconnect.test/api/v2/authorize")
       expect(session[:proconnect_state]).to eq(ProConnectTestHelper::STATE)
       expect(session[:proconnect_nonce]).to eq(ProConnectTestHelper::NONCE)
       # Seule la connexion lancée ici conclura la réauthentification.
@@ -106,7 +106,7 @@ RSpec.describe "Portail::Reauthentications", type: :request do
         .and_return(proconnect_authorization)
       get reauthentication_start_path
 
-      expect(response).to redirect_to("https://proconnect.test/api/v2/authorize")
+      expect(response).to relay_to_proconnect("https://proconnect.test/api/v2/authorize")
     end
 
     # Le même niveau qu'à la connexion : l'ajout d'un agent n'exige pas d'identité vérifiée.
@@ -122,7 +122,7 @@ RSpec.describe "Portail::Reauthentications", type: :request do
         .and_return(proconnect_authorization)
       get reauthentication_start_path
 
-      expect(response).to redirect_to("https://proconnect.test/api/v2/authorize")
+      expect(response).to relay_to_proconnect("https://proconnect.test/api/v2/authorize")
       expect(session[:reauthentication]).to include("action" => "agent_addition",
         "state" => ProConnectTestHelper::STATE)
     end

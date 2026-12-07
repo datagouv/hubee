@@ -3,7 +3,7 @@
 module Portail
   module Memberships
     # Le départ vers ProConnect de l'ajout d'un agent, depuis le bouton du formulaire verrouillé. L'action
-    # n'a pas d'effet propre : le garde fait tout, et redirige vers ProConnect quand la preuve manque. Avec
+    # n'a pas d'effet propre : le garde fait tout, et part vers ProConnect quand la preuve manque. Avec
     # une preuve valable (un autre onglet vient de la poser), l'agent retrouve le formulaire.
     class ReauthenticationsController < Portail::BaseController
       # Un membre n'a pas à faire appeler ProConnect pour une 404.
