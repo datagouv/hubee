@@ -25,8 +25,12 @@ RSpec.describe "Content Security Policy", type: :request do
 
   it "sets the directives that do not fall back to default-src" do
     expect(csp).to include("base-uri 'self'")
-    expect(csp).to include("form-action 'self' https:")
     expect(csp).to include("frame-ancestors 'none'")
+  end
+
+  # Ni https: ni le domaine de ProConnect : les départs vers ProConnect passent par la page relais.
+  it "lets forms submit to the portal only" do
+    expect(csp.split(/;\s*/)).to include("form-action 'self'")
   end
 
   it "allows scripts only from self with a per-request nonce (importmap)" do

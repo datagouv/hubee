@@ -10,9 +10,10 @@ Rails.application.configure do
     policy.default_src :self
     # Sans repli sur default-src : à poser explicitement.
     policy.base_uri :self
-    # Les connexions partent d'un formulaire vers ProConnect, qui peut rebondir vers le
-    # fournisseur d'identité de l'agent : un domaine qu'on ne peut pas lister.
-    policy.form_action :self, :https
+    # Vaut pour toute la chaîne de redirections née d'un formulaire. Les départs vers ProConnect,
+    # qui rebondit vers le fournisseur d'identité de l'agent, passent par une page relais : leur
+    # navigation ne naît d'aucun formulaire, et 'self' suffit.
+    policy.form_action :self
     policy.frame_ancestors :none
     policy.object_src :none
     policy.img_src :self, :data
