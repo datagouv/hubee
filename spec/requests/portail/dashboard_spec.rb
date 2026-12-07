@@ -17,20 +17,43 @@ RSpec.describe "Portail::Dashboard", type: :request do
       expect(Capybara.string(response.body)).to have_no_css("nav.fr-nav a[href='#{teledossiers_path}']")
     end
 
-    it "sends a signed-in agent to their deliveries" do
-      agent = create(:agent, provider_sub: "sub-connecte")
-      sign_in_via_proconnect(agent: agent)
+    # Un membre a toujours une habilitation : sa porte d'entrée est la liste, sans rien lire en amont.
+    it "sends a signed-in member to their deliveries without reading the subscriptions" do
+      sign_in_member
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:fetch)
 
       get "/"
 
       expect(response).to redirect_to(teledossiers_path)
     end
 
-    # Le rôle ne change pas la porte d'entrée, seulement le périmètre de la liste.
-    it "sends a signed-in local administrator to the same deliveries entrance" do
-      agent = create(:agent, provider_sub: "sub-admin-local")
-      sign_in_via_proconnect(agent: agent)
-      Membership.find_by!(agent: agent).update!(role: "local_administrator")
+    # Sa structure ne reçoit rien par le portail : la liste ne lui montrerait rien, les abonnements disent
+    # pourquoi et où agir.
+    it "sends a local administrator whose organisation receives nothing through the portal to the subscriptions" do
+      sign_in_local_administrator
+      allow(Portail::HubAPI::Subscriptions).to receive(:list).and_return(build(:portail_subscription_list, subscriptions: [
+        build(:portail_subscription, data_stream_code: "DEMO_API", access_mode: "api"),
+        build(:portail_subscription, id: "sub-2", data_stream_code: "DEMO_INACTIF", read_package: false)
+      ]))
+
+      get "/"
+
+      expect(response).to redirect_to(abonnements_path)
+    end
+
+    it "sends a local administrator with an active portal subscription to the deliveries" do
+      sign_in_local_administrator
+      stub_organisation_subscriptions
+
+      get "/"
+
+      expect(response).to redirect_to(teledossiers_path)
+    end
+
+    # Rien de vérifié : la porte d'entrée habituelle, qui dira elle-même la panne.
+    it "sends a local administrator to the deliveries when the subscriptions cannot be read" do
+      sign_in_local_administrator
+      expect(Portail::HubAPI::Subscriptions).to receive(:fetch).and_return(nil)
 
       get "/"
 
