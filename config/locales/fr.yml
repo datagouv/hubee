@@ -500,12 +500,16 @@ fr:
       form:
         email_hint: L'agent y recevra son invitation.
         phone_hint: "Un numéro français (01 23 45 67 89) ou un numéro international (+33 1 23 45 67 89 ou 0033 1 23 45 67 89)."
-        data_streams_hint: Un administrateur local sans habilitation a accès à tous les flux.
-        api_data_streams_hint: "Les flux auxquels l'organisation est abonnée par l'API ne sont pas proposés : ils n'affichent pas leurs télédossiers ici."
+        local_administrator_hint: Sans flux coché, il a accès à tous les flux de la structure.
+        api_data_streams_hint: "Seuls sont proposés les flux reçus par le portail ou dont le canal n'est pas encore choisi. Les flux reçus par l'API n'apparaissent pas : leurs télédossiers sont traités dans le logiciel métier."
         no_grantable_data_stream: "Aucun flux à proposer : seul un administrateur local peut être ajouté."
         member_unavailable: "Indisponible : aucun flux à proposer."
-        data_stream_not_in_force: "Abonnement pas en vigueur : l'habilitation ne donnera accès aux télédossiers qu'une fois l'abonnement actif."
-        data_stream_channel_undecided: "Canal pas encore choisi : l'habilitation ne donnera accès aux télédossiers que si l'abonnement est activé par le portail."
+        # Un badge sur la ligne du flux, expliqué une fois sous les cases : toutes gardent la même hauteur.
+        data_stream_not_in_force: L'habilitation ne donnera accès aux télédossiers qu'une fois l'abonnement actif.
+        data_stream_channel_undecided: L'habilitation ne donnera accès aux télédossiers que si l'abonnement est activé par le portail.
+        data_stream_statuses:
+          channel_undecided: canal à choisir
+          not_in_force: pas encore actif
         submit: Ajouter l'agent
         cancel: Annuler
       create:

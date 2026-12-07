@@ -40,6 +40,7 @@
           <%= f.label :role, value: role, class: "fr-label" do %>
             <%= t("portail.memberships.roles.#{role}") %>
             <% if unavailable %><span class="fr-hint-text"><%= t(".member_unavailable") %></span><% end %>
+            <% if role == Membership.roles[:local_administrator] %><span class="fr-hint-text"><%= t(".local_administrator_hint") %></span><% end %>
           <% end %>
         </div>
       </div>
@@ -53,14 +54,18 @@
     <% end %>
   </fieldset>
 
-  <%# Un fieldset en erreur se relie à son message, comme l'écrit le DSFR. %>
+  <%# Un fieldset en erreur se relie à son message, comme l'écrit le DSFR. La note des flux proposés,
+      hors de la légende, lui est reliée par `aria-describedby` : elle reste annoncée avec le groupe. %>
   <fieldset class="<%= class_names("fr-fieldset", "fr-fieldset--error" => codes_errors.any?) %>"
-            id="membership-data-stream-codes"
+            id="membership-data-stream-codes" aria-describedby="membership-data-stream-codes-hint"
             <% if codes_errors.any? %>role="group" aria-labelledby="membership-data-stream-codes-legend membership-data-stream-codes-messages"<% else %>aria-labelledby="membership-data-stream-codes-legend"<% end %>>
     <legend class="fr-fieldset__legend--regular fr-fieldset__legend" id="membership-data-stream-codes-legend">
       <%= Membership.human_attribute_name(:data_stream_codes) %>
-      <span class="fr-hint-text"><%= t(".api_data_streams_hint") %> <%= t(".data_streams_hint") %></span>
     </legend>
+    <%# Au-dessus des cases plutôt que dans la légende, où elle passait inaperçue. %>
+    <div class="fr-fieldset__element">
+      <p class="fr-message fr-message--info" id="membership-data-stream-codes-hint"><%= t(".api_data_streams_hint") %></p>
+    </div>
     <% unless member_available %>
       <div class="fr-fieldset__element">
         <p class="fr-message fr-message--info"><%= t(".no_grantable_data_stream") %></p>
@@ -71,15 +76,27 @@
         <div class="fr-checkbox-group">
           <%= check_box_tag "membership[data_stream_codes][]", subscription.data_stream_code,
                 membership.data_stream_codes.include?(subscription.data_stream_code), id: "membership-data-stream-codes-#{index}" %>
+          <%# Le statut en badge neutre et petit, sur la ligne du nom : la case garde sa hauteur. %>
           <%= label_tag "membership-data-stream-codes-#{index}", class: "fr-label" do %>
             <%= subscription.data_stream_display_name %>
             <% if subscription.channel_undecided? %>
-              <span class="fr-hint-text"><%= t(".data_stream_channel_undecided") %></span>
+              <%= data_stream_status_badge(:channel_undecided, spaced: true) %>
             <% elsif !subscription.read_package %>
-              <span class="fr-hint-text"><%= t(".data_stream_not_in_force") %></span>
+              <%= data_stream_status_badge(:not_in_force, spaced: true) %>
             <% end %>
           <% end %>
         </div>
+      </div>
+    <% end %>
+    <%# Chaque badge s'explique une fois, sous les cases, et seulement si un flux le porte ; les
+        explications ensemble, sans l'écart d'un élément de fieldset entre elles. %>
+    <% statuses = [(:channel_undecided if grantable_subscriptions.any?(&:channel_undecided?)),
+                   (:not_in_force if grantable_subscriptions.any? { !it.channel_undecided? && !it.read_package })].compact %>
+    <% if statuses.any? %>
+      <div class="fr-fieldset__element" id="membership-data-stream-codes-statuses">
+        <% statuses.each do |status| %>
+          <p class="fr-message"><%= data_stream_status_badge(status) %> <%= t(".data_stream_#{status}") %></p>
+        <% end %>
       </div>
     <% end %>
     <% if codes_errors.any? %>

@@ -304,13 +304,20 @@ RSpec.describe "Portail::Memberships", type: :request do
         expect(page).to have_css("label[for='membership_mobile_phone_number']", text: /\A\s*Téléphone mobile\s+Un numéro/)
         expect(page).to have_checked_field("Membre")
         expect(page).to have_unchecked_field("Administrateur local")
+        # Au choix du rôle, là où il se décide : sans flux coché, l'administrateur local voit tout.
+        expect(page).to have_css("label[for='membership_role_local_administrator'] .fr-hint-text",
+          text: "Sans flux coché, il a accès à tous les flux de la structure.")
         expect(page).to have_css("fieldset#membership-role[aria-labelledby='membership-role-legend']:not([role])")
         expect(page.all("input[name='membership[data_stream_codes][]']").map { it[:value] }).to eq(["AEC", "CERTDC"])
         expect(page).to have_unchecked_field("Certificat de décès électronique")
         expect(page).to have_unchecked_field("AEC")
-        expect(page).to have_css("#membership-data-stream-codes-legend .fr-hint-text", text: "Les flux auxquels " \
-          "l'organisation est abonnée par l'API ne sont pas proposés : ils n'affichent pas leurs télédossiers ici. " \
-          "Un administrateur local sans habilitation a accès à tous les flux.")
+        # Une note au-dessus des cases plutôt qu'un indice dans la légende, qu'on ne lisait pas.
+        expect(page).not_to have_css("#membership-data-stream-codes-legend .fr-hint-text")
+        # Hors de la légende, la note reste annoncée avec le groupe de cases.
+        expect(page).to have_css("fieldset#membership-data-stream-codes[aria-describedby='membership-data-stream-codes-hint']")
+        expect(page).to have_css("#membership-data-stream-codes .fr-message--info", text: "Seuls sont proposés les flux " \
+          "reçus par le portail ou dont le canal n'est pas encore choisi. Les flux reçus par l'API n'apparaissent pas : " \
+          "leurs télédossiers sont traités dans le logiciel métier.")
         expect(page).to have_button("Ajouter l'agent")
         expect(page).not_to have_css("button.proconnect-button")
       end
@@ -331,13 +338,14 @@ RSpec.describe "Portail::Memberships", type: :request do
         expect(page).not_to have_css("input[name='membership[data_stream_codes][]']")
         expect(page).to have_css("#membership-data-stream-codes .fr-message--info",
           text: "Aucun flux à proposer : seul un administrateur local peut être ajouté.")
-        expect(page).to have_css("#membership-data-stream-codes-legend .fr-hint-text", text: /\ALes flux auxquels/)
+        expect(page).to have_css("#membership-data-stream-codes .fr-message--info", text: /\ASeuls sont proposés/)
         expect(page).to have_button("Ajouter l'agent")
       end
 
       # Tout canal sauf l'API, qui n'a pas de dossiers au portail. Un abonnement qui n'est pas en vigueur
       # (inactif, suspendu, refusé ou programmé), ou dont le canal n'est pas encore choisi, est proposé, mention
-      # à l'appui : l'habilitation peut se prendre à l'avance.
+      # à l'appui : l'habilitation peut se prendre à l'avance. La mention suit le nom sur la même ligne, et une
+      # note sous les cases l'explique une fois : toutes les cases gardent la même hauteur.
       it "proposes the data streams subscribed outside the API, telling those not in force or without a channel yet" do
         sign_in_with_proof
         allow(Portail::HubAPI::Subscriptions).to receive(:list).and_return(build(:portail_subscription_list, subscriptions: [
@@ -350,9 +358,32 @@ RSpec.describe "Portail::Memberships", type: :request do
         get "/agents/nouveau"
 
         expect(page.all("input[name='membership[data_stream_codes][]']").map { it[:value] }).to eq(["CERTDC", "AEC", "SANS_CANAL"])
-        expect(page).to have_css("label.fr-label", text: /\A\s*Nouveau flux\s+Canal pas encore choisi : l'habilitation ne donnera accès aux télédossiers que si l'abonnement est activé par le portail\.\s*\z/)
-        expect(page).to have_css("label.fr-label", text: /\A\s*État civil\s+Abonnement pas en vigueur/)
+        expect(page).not_to have_css("#membership-data-stream-codes .fr-checkbox-group .fr-hint-text")
+        # Un badge neutre, petit, collé au nom : il se repère sans changer la hauteur de la case.
+        expect(page).to have_css("label.fr-label", text: /\A\s*Nouveau flux\s+canal à choisir\s*\z/)
+        expect(page).to have_css("label.fr-label .fr-badge.fr-badge--sm", exact_text: "canal à choisir")
+        expect(page).to have_css("label.fr-label", text: /\A\s*État civil\s+pas encore actif\s*\z/)
+        expect(page).to have_css("label.fr-label .fr-badge.fr-badge--sm", exact_text: "pas encore actif")
         expect(page).to have_css("label.fr-label", text: /\A\s*Certificat de décès\s*\z/)
+        expect(page).to have_css("label.fr-label .fr-badge.fr-ml-1w", count: 2)
+        # Les deux explications dans un même bloc, chacune ouverte par son badge.
+        notes = page.find("#membership-data-stream-codes-statuses")
+        expect(notes).to have_css("p.fr-message", count: 2)
+        expect(notes).to have_css("p.fr-message", exact_text: "canal à choisir L'habilitation ne donnera accès aux " \
+          "télédossiers que si l'abonnement est activé par le portail.")
+        expect(notes).to have_css("p.fr-message", exact_text: "pas encore actif L'habilitation ne donnera accès aux " \
+          "télédossiers qu'une fois l'abonnement actif.")
+        expect(notes).to have_css("p.fr-message .fr-badge.fr-badge--sm", count: 2)
+      end
+
+      it "explains no status when every proposed data stream is active through the portal" do
+        sign_in_with_proof
+        stub_organisation_subscriptions
+
+        get "/agents/nouveau"
+
+        expect(page).not_to have_css("#membership-data-stream-codes-statuses")
+        expect(page).not_to have_css("#membership-data-stream-codes .fr-badge")
       end
 
       # La preuve ne laisserait pas le temps de remplir le formulaire : l'amont n'est pas lu, rien ne
@@ -482,6 +513,7 @@ RSpec.describe "Portail::Memberships", type: :request do
         expect(response).to have_http_status(:unprocessable_content)
         expect(page).to have_css(".fr-input-group--error #membership-email-messages .fr-message--error",
           text: "Agent est déjà rattaché à cette organisation")
+        expect(page).to have_title("Erreur - Ajouter un agent - HubEE", exact: true)
         expect(page).to have_field("Adresse électronique", with: "alice.martin@ville.fr")
         expect(page).to have_checked_field("Certificat de décès électronique")
         expect(page).to have_unchecked_field("AEC")

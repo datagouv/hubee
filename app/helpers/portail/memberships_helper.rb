@@ -25,6 +25,14 @@ module Portail
       tag.p(t("portail.memberships.roles.#{membership.role}"), class: "fr-badge fr-badge--sm")
     end
 
+    # Le statut d'un flux proposé à l'habilitation, dans sa case et dans la note qui l'explique : un badge
+    # neutre, qui se repère sans alerter. `status` : :channel_undecided ou :not_in_force ; `spaced` : un
+    # blanc avant le badge, qui suit le nom dans la case.
+    def data_stream_status_badge(status, spaced: false)
+      tag.span(t("portail.memberships.form.data_stream_statuses.#{status}"),
+        class: class_names("fr-badge fr-badge--sm", "fr-ml-1w" => spaced))
+    end
+
     def membership_last_signed_in_at(membership)
       return t("portail.memberships.never_signed_in") if membership.last_signed_in_at.nil?
 
