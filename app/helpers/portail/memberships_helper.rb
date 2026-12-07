@@ -105,6 +105,15 @@ module Portail
       ])
     end
 
+    # Un tag « par l'API » est dans la liste : celui d'une habilitation sur un flux que la structure ne reçoit que
+    # par l'API. Un administrateur local sans habilitation n'en montre pas, il n'a pas de code ; abonnements
+    # illisibles (`api_only_codes` nil), aucun tag ne le dit.
+    def api_only_data_streams_listed?(memberships, api_only_codes:)
+      return false if api_only_codes.blank?
+
+      memberships.any? { it.data_stream_codes.intersect?(api_only_codes) }
+    end
+
     # Hors abonnement, ou abonné seulement par l'API, le tag lui-même change d'allure : un badge à côté se
     # perdait parmi douze tags. Le texte le dit aussi, la couleur seule ne suffit pas. Par l'API, une
     # information et non une alerte : l'abonnement existe, ses télédossiers ne passent pas par le portail.

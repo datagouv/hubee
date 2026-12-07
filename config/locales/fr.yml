@@ -525,6 +525,7 @@ fr:
           data_stream: Démarche
           access_mode: Accès
           activity: État
+        api_access_hint: "Accès API : les télédossiers sont traités dans le logiciel métier de votre structure, ils ne s'affichent pas au portail."
         empty: Votre structure n'a aucun abonnement.
         failures:
           unavailable: La liste des abonnements est momentanément indisponible. Réessayez dans quelques instants.

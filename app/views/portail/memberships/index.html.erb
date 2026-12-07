@@ -2,7 +2,6 @@
 
 <h1><%= t(".heading") %></h1>
 <p class="fr-text--lead"><%= t(".lead") %></p>
-<p class="fr-text--sm"><%= t(".api_only_hint") %></p>
 
 <%# Un lien : la page d'ajout n'a aucun effet de bord, elle dit elle-même où en est l'administrateur.
     Sans préchargement : Turbo le ferait au survol, et la page lit l'amont. %>
@@ -12,7 +11,10 @@
 <%# Emboîtement DSFR qui porte le défilement horizontal. Pas d'état vide : l'administrateur
     figure lui-même dans la liste. Pas de pagination : à revoir si l'import (#983) révèle de
     grosses organisations. La caption, exigée par le RGAA, est masquée : le h1 porte déjà le titre. %>
-<div class="fr-table fr-table--bordered fr-table--no-caption">
+<%# Le tag « par l'API » s'explique une fois, sous la liste, et seulement si un flux le porte : le tableau
+    se resserre alors au-dessus de sa note. %>
+<% api_only_listed = api_only_data_streams_listed?(@memberships, api_only_codes: @api_only_data_stream_codes) %>
+<div class="<%= class_names("fr-table fr-table--bordered fr-table--no-caption", "fr-mb-2w" => api_only_listed) %>">
   <div class="fr-table__wrapper">
     <div class="fr-table__container">
       <div class="fr-table__content">
@@ -50,3 +52,6 @@
     </div>
   </div>
 </div>
+<% if api_only_listed %>
+  <p class="fr-text--sm" id="memberships-api-only-hint"><%= t(".api_only_hint") %></p>
+<% end %>
