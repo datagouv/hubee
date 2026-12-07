@@ -15,7 +15,7 @@ module Portail
 
     # Départ vers ProConnect. En POST : couvert par le jeton CSRF de Rails. Pas `authorize` :
     # ce nom est celui de la méthode de Pundit, incluse dans BaseController.
-    def start = depart_for_proconnect(essential_acr: Access::AuthenticationLevels::SECOND_FACTOR)
+    def start = depart_for_proconnect(essential_acr: Access::AuthenticationLevels::SECOND_FACTOR, departure: :sign_in)
 
     def create
       # Même adresse de retour pour la réauthentification d'un agent déjà connecté : une adresse dédiée
@@ -69,7 +69,7 @@ module Portail
       # Lu avant : `terminate_session` détruit l'enregistrement qui le porte.
       id_token = find_session_by_cookie&.provider_id_token
       terminate_session
-      relay_to_proconnect(Portail::ProConnect::Client.logout_url(id_token:))
+      relay_to_proconnect(Portail::ProConnect::Client.logout_url(id_token:), departure: :sign_out)
     rescue Portail::ProConnect::Client::Unavailable
       redirect_to root_path, alert: t(".provider_unavailable")
     end

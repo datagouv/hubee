@@ -49,7 +49,7 @@ RSpec.describe "Portail::Memberships::Reauthentications", type: :request do
 
       post "/agents/nouveau/reauthentification"
 
-      expect(response).to relay_to_proconnect(logout_url)
+      expect(response).to relay_to_proconnect(logout_url, heading: "Vérification de votre identité")
     end
   end
 
@@ -60,7 +60,7 @@ RSpec.describe "Portail::Memberships::Reauthentications", type: :request do
 
     post "/agents/nouveau/reauthentification"
 
-    expect(response).to relay_to_proconnect(logout_url)
+    expect(response).to relay_to_proconnect(logout_url, heading: "Vérification de votre identité")
     expect(session[:reauthentication]).to include("action" => "agent_addition", "purpose" => proof_purpose,
       "return_to" => "/agents/nouveau")
   end

@@ -80,7 +80,7 @@ RSpec.describe Portail::BaseController, type: :controller do
 
     get :index, params: {id: "7"}
 
-    expect(response).to relay_to_proconnect(logout_url)
+    expect(response).to relay_to_proconnect(logout_url, heading: "Vérification de votre identité")
   end
 
   it "departs for a reauthentication when the proof expires within the margin" do
@@ -90,7 +90,7 @@ RSpec.describe Portail::BaseController, type: :controller do
 
     patch :update, params: {id: "7"}
 
-    expect(response).to relay_to_proconnect(logout_url)
+    expect(response).to relay_to_proconnect(logout_url, heading: "Vérification de votre identité")
   end
 
   it "lets the action through with a proof outside the margin" do
@@ -110,7 +110,7 @@ RSpec.describe Portail::BaseController, type: :controller do
 
     expect_logout
     post :create, params: {id: "42"}
-    expect(response).to relay_to_proconnect(logout_url)
+    expect(response).to relay_to_proconnect(logout_url, heading: "Vérification de votre identité")
   end
 
   it "does not let a very sensitive action through on a proof for another subject" do
@@ -119,7 +119,7 @@ RSpec.describe Portail::BaseController, type: :controller do
 
     post :create, params: {id: "42"}
 
-    expect(response).to relay_to_proconnect(logout_url)
+    expect(response).to relay_to_proconnect(logout_url, heading: "Vérification de votre identité")
     expect(provider_session.reload.reauthentication_consumed_at).to be_nil
   end
 

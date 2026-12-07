@@ -17,6 +17,7 @@ module Portail
 
       state = depart_for_proconnect(
         essential_acr: Access::Reauthentication.essential_acr(pending["action"].to_sym),
+        departure: :reauthentication,
         login_hint: current_agent.email,
         siret_hint: current_membership.organization_link.siret,
         # ProConnect injoignable : l'agent, toujours connecté, retrouve sa page.

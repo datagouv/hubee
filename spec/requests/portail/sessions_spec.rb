@@ -300,7 +300,7 @@ RSpec.describe "Portail::Sessions", type: :request do
 
       expect { delete "/logout" }.to change(ProviderSession, :count).by(-1)
 
-      expect(response).to relay_to_proconnect("https://proconnect.test/session/end?id_token_hint=test-id-token")
+      expect(response).to relay_to_proconnect("https://proconnect.test/session/end?id_token_hint=test-id-token", heading: "Déconnexion en cours")
     end
 
     # Les agents de la V1 ne sont pas encore importés : leur demander de se faire déclarer
@@ -493,7 +493,7 @@ RSpec.describe "Portail::Sessions", type: :request do
 
       delete "/logout"
 
-      expect(response).to relay_to_proconnect("https://proconnect.test/session/end?id_token_hint=test-id-token")
+      expect(response).to relay_to_proconnect("https://proconnect.test/session/end?id_token_hint=test-id-token", heading: "Déconnexion en cours")
     end
 
     # La session locale est détruite avant tout appel sortant : une panne de ProConnect ne
@@ -734,7 +734,7 @@ RSpec.describe "Portail::Sessions", type: :request do
 
       post proconnect_authorization_path
 
-      expect(response).to relay_to_proconnect("https://proconnect.test/api/v2/authorize")
+      expect(response).to relay_to_proconnect("https://proconnect.test/api/v2/authorize", heading: "Connexion avec ProConnect")
     end
 
     it "escapes the address of ProConnect in the relay page" do
@@ -744,7 +744,7 @@ RSpec.describe "Portail::Sessions", type: :request do
 
       post proconnect_authorization_path
 
-      expect(response).to relay_to_proconnect(url)
+      expect(response).to relay_to_proconnect(url, heading: "Connexion avec ProConnect")
       expect(response.body).not_to include("<script>alert(1)")
     end
   end

@@ -455,7 +455,7 @@ RSpec.describe "Portail::Memberships", type: :request do
 
         expect { add }.not_to change { written }
 
-        expect(response).to relay_to_proconnect(logout_url)
+        expect(response).to relay_to_proconnect(logout_url, heading: "Vérification de votre identité")
         expect(session[:reauthentication]).to include("action" => "agent_addition", "purpose" => proof_purpose,
           "return_to" => "/agents/nouveau")
       end
@@ -466,7 +466,7 @@ RSpec.describe "Portail::Memberships", type: :request do
 
         expect { add }.not_to change { written }
 
-        expect(response).to relay_to_proconnect(logout_url)
+        expect(response).to relay_to_proconnect(logout_url, heading: "Vérification de votre identité")
       end
 
       # Le motif du refus se lit sous l'adresse, la saisie est conservée. Le formulaire repart en POST :
