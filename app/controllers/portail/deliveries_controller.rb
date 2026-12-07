@@ -69,7 +69,8 @@ module Portail
     def explain_failure(result)
       case result.error
       when :no_habilitation
-        @failure = :no_habilitation
+        # L'administrateur local ne peut se tourner vers personne : la page lui montre où voir les canaux.
+        @failure = current_membership.local_administrator? ? :no_portal_data_stream : :no_habilitation
       when :inverted_period
         @failure = :inverted_period
         @counts_by_state = Access::StatePerimeter::SERVED_STATES.index_with(nil)

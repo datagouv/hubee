@@ -499,8 +499,31 @@ RSpec.describe "Portail::Deliveries", type: :request do
         get "/teledossiers"
 
         expect(response).to have_http_status(:success)
-        expect(Capybara.string(response.body))
-          .to have_text("Vous n'êtes habilité sur aucun flux consultable dans le portail")
+        expect(Capybara.string(response.body)).to have_text("Vous n'êtes habilité sur aucun flux consultable dans " \
+          "le portail ; aucun télédossier ne peut vous être présenté. Rapprochez-vous de l'administrateur local de " \
+          "votre structure.")
+      end
+
+      # Un administrateur local n'a personne vers qui se tourner : la page lui dit où voir le canal
+      # de chaque flux, sans le renvoyer à lui-même. Les deux cas qui l'y mènent.
+      {
+        "habilitated on data streams received through the API alone" => {codes: ["DEMO_API"], subscriptions: {"DEMO_API" => "api"}},
+        "without habilitation, the organisation receiving nothing through the portal" => {codes: [], subscriptions: {"DEMO_API" => "api"}}
+      }.each do |situation, setup|
+        it "points a local administrator #{situation} to the subscriptions, without asking the upstream" do
+          sign_in_local_administrator(data_stream_codes: setup[:codes])
+          expect_organisation_subscriptions(setup[:subscriptions])
+          expect(Portail::HubAPI::Deliveries).not_to receive(:list)
+
+          get "/teledossiers"
+
+          expect(response).to have_http_status(:success)
+          page = Capybara.string(response.body)
+          expect(page).to have_css("p.fr-text--lead", text: "Aucun flux de votre périmètre n'est reçu par le portail ; " \
+            "aucun télédossier ne peut vous être présenté.")
+          expect(page).to have_link("Voir les abonnements de ma structure", href: "/abonnements")
+          expect(page).to have_no_text("Rapprochez-vous")
+        end
       end
 
       # L'amont est un tiers : s'il ignore le filtre, la ligne hors habilitation ne s'affiche

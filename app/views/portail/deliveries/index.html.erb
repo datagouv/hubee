@@ -5,6 +5,9 @@
     la liste. %>
 <% if @failure && @failure != :inverted_period %>
   <p class="fr-text--lead"><%= t(".failures.#{@failure}") %></p>
+  <% if @failure == :no_portal_data_stream %>
+    <p><%= link_to t(".subscriptions_link"), abonnements_path, class: "fr-link fr-icon-arrow-right-line fr-link--icon-right" %></p>
+  <% end %>
 <% else %>
 <div class="fr-grid-row fr-grid-row--gutters">
   <div class="fr-col-12 fr-col-md-4 fr-col-lg-3">

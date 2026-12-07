@@ -57,7 +57,8 @@ RSpec.describe "Agent registered through the internal API", type: :request do
 
   it "lets a local administrator habilitated on a data stream sign in, filtered on it" do
     register(role: "local_administrator", data_stream_codes: ["CERTDC"])
-    expect(Portail::HubAPI::Subscriptions).to receive(:list).and_return(build(:portail_subscription_list))
+    # L'accueil les lit aussi, pour un administrateur local ; sans cache en test, deux lectures.
+    expect(Portail::HubAPI::Subscriptions).to receive(:list).twice.and_return(build(:portail_subscription_list))
     expect(Portail::HubAPI::Deliveries).to receive(:list)
       # Le reste du hash est éprouvé dans le spec de l'étape FetchList.
       .with(hash_including(data_stream_codes: ["CERTDC"]))
@@ -73,7 +74,8 @@ RSpec.describe "Agent registered through the internal API", type: :request do
   # Le cas de hub-api : l'administrateur local déclaré à l'abonnement a accès à tous les flux.
   it "lets a local administrator without habilitation sign in, on every data stream the organisation receives through the portal" do
     register(role: "local_administrator", data_stream_codes: [])
-    expect(Portail::HubAPI::Subscriptions).to receive(:list).and_return(build(:portail_subscription_list))
+    # L'accueil les lit aussi, pour un administrateur local ; sans cache en test, deux lectures.
+    expect(Portail::HubAPI::Subscriptions).to receive(:list).twice.and_return(build(:portail_subscription_list))
     expect(Portail::HubAPI::Deliveries).to receive(:list)
       # Le reste du hash est éprouvé dans le spec de l'étape FetchList.
       .with(hash_including(data_stream_codes: ["CERTDC"]))
