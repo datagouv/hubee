@@ -307,13 +307,23 @@ RSpec.describe "Portail::Memberships", type: :request do
         expect(page).to have_css("label[for='membership_mobile_phone_number']", text: /\A\s*Téléphone mobile\s+Un numéro/)
         expect(page).to have_checked_field("Membre")
         expect(page).to have_unchecked_field("Administrateur local")
-        # Au choix du rôle, là où il se décide : sans flux coché, l'administrateur local voit tout.
-        expect(page).to have_css("label[for='membership_role_local_administrator'] .fr-hint-text",
-          text: "Sans flux coché, il a accès à tous les flux de la structure.")
+        expect(page).not_to have_css("label[for='membership_role_local_administrator'] .fr-hint-text")
+        # L'étendue des flux n'est à choisir que pour l'administrateur local : cachée au membre, rôle par
+        # défaut. Hors du rattachement : le serveur ne lit que le rôle et les codes.
+        expect(page).to have_css("form[data-controller='data-stream-scope']")
+        expect(page).to have_css("#membership-data-stream-scope[hidden]", visible: :hidden)
+        expect(page.all("input[type='radio'][name='data_stream_scope']", visible: :hidden).map { it[:value] })
+          .to eq(["all", "some"])
+        expect(page).to have_css("label[for='data-stream-scope-all']", visible: :hidden,
+          text: /\A\s*Tous les flux de la structure\s+Y compris ceux des abonnements à venir\.\s*\z/)
+        expect(page).to have_field("Tous les flux de la structure", type: "radio", visible: :hidden, checked: false)
+        expect(page).to have_field("Seulement certains flux", type: "radio", visible: :hidden, checked: false)
         expect(page).to have_css("fieldset#membership-role[aria-labelledby='membership-role-legend']:not([role])")
         expect(page.all("input[name='membership[data_stream_codes][]']").map { it[:value] }).to eq(["AEC", "CERTDC"])
-        expect(page).to have_unchecked_field("Certificat de décès électronique")
-        expect(page).to have_unchecked_field("AEC")
+        expect(page).to have_unchecked_field("Certificat de décès électronique", disabled: false)
+        expect(page).to have_unchecked_field("AEC", disabled: false)
+        expect(page.all("input[name='membership[data_stream_codes][]']").map { it["data-data-stream-scope-target"] })
+          .to eq(["code", "code"])
         # Une note au-dessus des cases plutôt qu'un indice dans la légende, qu'on ne lisait pas.
         expect(page).not_to have_css("#membership-data-stream-codes-legend .fr-hint-text")
         # Hors de la légende, la note reste annoncée avec le groupe de cases.
@@ -339,6 +349,10 @@ RSpec.describe "Portail::Memberships", type: :request do
         expect(page).to have_css("label[for='membership_role_member']", text: /\A\s*Membre\s+Indisponible : aucun flux à proposer\.\s*\z/)
         expect(page).to have_checked_field("Administrateur local")
         expect(page).not_to have_css("input[name='membership[data_stream_codes][]']")
+        # Aucun flux à choisir : tous les flux, seul choix possible.
+        expect(page).not_to have_css("#membership-data-stream-scope[hidden]")
+        expect(page).to have_field("Tous les flux de la structure", type: "radio", checked: true, disabled: false)
+        expect(page).to have_field("Seulement certains flux", type: "radio", checked: false, disabled: true)
         expect(page).to have_css("#membership-data-stream-codes .fr-message--info",
           text: "Aucun flux à proposer : seul un administrateur local peut être ajouté.")
         expect(page).to have_css("#membership-data-stream-codes .fr-message--info", text: /\ASeuls sont proposés/)
@@ -524,6 +538,31 @@ RSpec.describe "Portail::Memberships", type: :request do
         expect(page).to have_css("form[action='/agents'][method='post']")
         expect(page).not_to have_css("form[action='/agents'] input[name='_method']", visible: :all)
         expect(Hubee::InviteAgentJob).not_to have_been_enqueued
+      end
+
+      # La saisie revient telle qu'envoyée : sans code, l'administrateur local a tous les flux, et leurs
+      # cases sont cachées ; avec, il est restreint à ceux-là, cochés sous « Seulement certains flux ».
+      {
+        "on every data stream" => {codes: [], all: true, certdc: false, hidden: true},
+        "restricted to a data stream" => {codes: ["CERTDC"], all: false, certdc: true, hidden: false}
+      }.each do |case_name, data|
+        it "shows again a refused local administrator #{case_name}" do
+          sign_in_with_proof
+          stub_organisation_subscriptions
+          create(:membership, agent: create(:agent, email: "alice.martin@ville.fr"), organization_link: local_link)
+
+          expect { add(role: "local_administrator", data_stream_codes: data[:codes]) }.not_to change { written }
+
+          expect(response).to have_http_status(:unprocessable_content)
+          expect(page).to have_checked_field("Administrateur local")
+          expect(page).not_to have_css("#membership-data-stream-scope[hidden]")
+          expect(page).to have_field("Tous les flux de la structure", type: "radio", checked: data[:all])
+          expect(page).to have_field("Seulement certains flux", type: "radio", checked: !data[:all])
+          visibility = data[:hidden] ? :hidden : :visible
+          expect(page).to have_field("Certificat de décès électronique", visible: visibility, checked: data[:certdc],
+            disabled: data[:hidden])
+          expect(page).to have_field("AEC", visible: visibility, checked: false, disabled: data[:hidden])
+        end
       end
 
       it "shows an invalid address under the address field" do

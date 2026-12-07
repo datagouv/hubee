@@ -46,6 +46,34 @@ Fonctionnalité: Les agents de la structure
     Alors il lit "alice.martin@example.gouv.fr a été ajouté à l'organisation."
     Et la liste des agents porte l'adresse "alice.martin@example.gouv.fr"
 
+  # Un administrateur local sans habilitation voit tous les flux de la structure, ceux des abonnements à
+  # venir compris : c'est l'étendue proposée d'office, sans case de flux. « Seulement certains flux » rend
+  # les cases, cochées comme avant ; le membre, toujours habilité, n'a qu'elles.
+  @javascript
+  Scénario: L'administrateur local ajoute un administrateur local sur tous les flux
+    Étant donné il est administrateur local habilité sur le seul flux "CERTDC"
+    Et sa structure reçoit le flux "AEC" par le portail
+    Et il s'est connecté
+    Quand il ouvre les agents depuis le menu
+    Et il clique sur le lien "Ajouter un agent"
+    Et il clique sur "S'identifier avec ProConnect"
+    Et il saisit "alice.martin@example.gouv.fr" dans "Adresse électronique"
+    Et il coche "Certificat de décès électronique"
+    Alors il ne voit pas le choix "Tous les flux de la structure"
+    Quand il choisit "Administrateur local"
+    Alors le choix "Tous les flux de la structure" est retenu
+    Et il ne voit pas la case "Certificat de décès électronique"
+    Quand il choisit "Seulement certains flux"
+    Alors la case "Certificat de décès électronique" est cochée
+    Et la case "AEC" est décochée
+    Quand il choisit "Membre"
+    Alors il ne voit pas le choix "Tous les flux de la structure"
+    Et la case "Certificat de décès électronique" est cochée
+    Quand il choisit "Administrateur local"
+    Et il clique sur "Ajouter l'agent"
+    Alors il lit "alice.martin@example.gouv.fr a été ajouté à l'organisation."
+    Et "alice.martin@example.gouv.fr" est enregistré administrateur local sans habilitation
+
   Scénario: Le membre ne peut pas ajouter d'agent
     Étant donné il est membre habilité sur le seul flux "CERTDC"
     Et il s'est connecté
