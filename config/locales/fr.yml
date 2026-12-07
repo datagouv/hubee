@@ -455,14 +455,9 @@ fr:
         support_html: "Si vous pensez qu'il s'agit d'une erreur ou si vous avez besoin d'aide, écrivez à %{email} en précisant l'heure de votre tentative."
         switch_account_hint: Réessayer avec un autre compte vous déconnectera d'abord de ProConnect.
         switch_account: Essayer avec un autre compte
-        current_portal: Accéder au portail actuel
-        current_portal_link: le portail actuel
         unknown_agent:
           heading: Votre compte n'est pas reconnu
           body: Votre identité est vérifiée, mais aucun compte HubEE ne lui correspond. Demandez à votre administration de vous déclarer, puis reconnectez-vous.
-        unknown_agent_before_v2_opening:
-          heading: Le nouveau portail HubEE ouvre le 7 décembre
-          body_html: Votre identité est bien vérifiée. Si vous utilisez déjà HubEE, vous retrouverez votre compte ici à partir du 7 décembre, sans aucune démarche de votre part. D'ici là, continuez à utiliser %{link}.
         insufficient_authentication_level:
           heading: Votre connexion n'a pas atteint le niveau demandé
           body: Votre compte ProConnect n'a pas pu être protégé par un second facteur d'authentification. Reconnectez-vous et allez au bout de l'étape de double authentification proposée par ProConnect.
