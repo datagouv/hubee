@@ -3,13 +3,11 @@
 module API
   module Internal
     module V1
-      # Le lien d'une organisation, créé au rattachement de son premier agent, par l'enregistrement comme par la
-      # modification d'un agent.
+      # Le lien d'une organisation, créé au rattachement de son premier agent.
       module OrganizationLinks
-        # Deux premiers agents d'une organisation rattachés ensemble créent chacun le lien. Si le premier n'a pas
-        # commité, l'index arrête le second : `find_or_create_by!` crée dans un point de sauvegarde et relit
-        # alors la ligne lui-même. S'il a commité depuis la recherche, c'est la validation d'unicité qui le voit :
-        # le lien est relu ici. Pas de `create_or_find_by!` : cette validation passerait avant l'INSERT et lèverait.
+        # Deux premiers agents d'une organisation rattachés ensemble créent chacun le lien. `find_or_create_by!`
+        # relit lui-même après une collision d'index ; celle que voit la validation d'unicité (l'autre a commité
+        # depuis la recherche) est relue ici. Pas de `create_or_find_by!` : la validation lèverait avant l'INSERT.
         def self.find_or_create!(siret:, insee_code:)
           OrganizationLink.find_or_create_by!(siret:, insee_code:)
         rescue ActiveRecord::RecordInvalid => e

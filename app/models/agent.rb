@@ -6,8 +6,7 @@ class Agent < ApplicationRecord
   EMAIL_MAX_LENGTH = 254
 
   # === Associations ===
-  # Écrits aussi par l'agent (attributs imbriqués), d'un seul enregistrement : un motif désigne le
-  # rattachement par sa position dans les attributs reçus, seul repère d'un rattachement à créer.
+  # Un motif désigne le rattachement par sa position : seul repère d'un rattachement à créer.
   has_many :memberships, dependent: :destroy, index_errors: :nested_attributes_order
   has_many :organization_links, through: :memberships
 
@@ -40,8 +39,7 @@ class Agent < ApplicationRecord
 
   private
 
-  # Sur tous les rattachements, pas seulement ceux que les attributs imbriqués ont chargés : Rails ne lit
-  # que ceux que la demande cite. Le chargement garde les objets en mémoire, et leur marque.
+  # Sur tous les rattachements : les attributs imbriqués ne chargent que ceux que la demande cite.
   def memberships_kept
     return unless association(:memberships).target.any?(&:marked_for_destruction?)
 

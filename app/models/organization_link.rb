@@ -14,8 +14,7 @@ class OrganizationLink < ApplicationRecord
   has_many :agents, through: :memberships
 
   # === Attributs ===
-  # Le couple désigne l'organisation : un autre couple en désigne une autre, sous les rattachements
-  # existants. Une organisation qui change de SIRET est un nouveau lien.
+  # Le couple est l'identité du lien : une organisation qui change de SIRET est un nouveau lien.
   attr_readonly :siret, :insee_code
 
   # === Validations ===

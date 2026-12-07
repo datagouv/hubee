@@ -3,27 +3,15 @@
 module API
   module Internal
     module V1
-      # La demande de modification d'un agent, lue dans le JSON brut. Les règles d'un agent et de ses
-      # rattachements sont celles des modèles : le form leur affecte la demande (attributs imbriqués) et lit
-      # leurs motifs. Il ne porte que ce que Rails ne sait pas exprimer :
-      # - une liste de dix éléments au plus, chacun un objet ;
-      # - `_destroy` sous les seules formes d'un formulaire : Rails ferait de toute autre valeur un retrait,
-      #   ou une ligne sans effet ;
-      # - `active` de même, et sur une modification seulement : Rails ferait de toute autre valeur une
-      #   activation, et un rattachement naît actif ;
-      # - un `id` non nul, d'un rattachement de cet agent, cité une fois : Rails lèverait RecordNotFound,
-      #   ou ferait d'un `id` nul une création ;
-      # - l'organisation d'une création, désignée par SIRET et code INSEE, et immuable ensuite ;
-      # - des codes en liste de chaînes : le modèle lève sur toute autre valeur ;
-      # - la confirmation de tous les flux.
-      #
-      # Un élément refusé n'est pas affecté : ses seuls motifs sont rendus. Le prénom et le nom sont ignorés,
-      # ProConnect les réécrit à chaque connexion. Aucun appel réseau : les référentiels sont lus par les
-      # étapes qui suivent, avec ce que donnent new_memberships et requested_memberships.
+      # La demande de modification d'un agent, lue dans le JSON brut. Le form l'affecte aux modèles (attributs
+      # imbriqués), qui portent les règles, et relaie leurs motifs. Il ne juge que ce que Rails accepterait à
+      # tort : la forme de la liste, `_destroy` et `active` (Rails lirait toute valeur comme un booléen), les
+      # `id` (Rails lèverait, ou créerait sur un `id` nul), l'organisation et la confirmation de tous les flux.
+      # Un élément refusé n'est pas affecté aux modèles.
       class AgentUpdateForm
         include ActiveModel::Validations
 
-        # Une fiche compte une poignée de rattachements : la borne arrête un appel abusif, même interne.
+        # Arrête un appel abusif : une fiche compte une poignée de rattachements.
         MAX_MEMBERSHIPS = 10
         # Les formes d'un booléen dans un formulaire : `_destroy` et `active`.
         FORM_BOOLEANS = [true, false, "true", "false", "1", "0", 1, 0].freeze
@@ -36,7 +24,7 @@ module API
 
         attr_reader :agent, :payload
 
-        # `agent` : rattachements, organisations et flux préchargés ; `payload` : l'agent reçu, sous `agent`.
+        # `agent` : rattachements, organisations et flux préchargés ; `payload` : le contenu de `agent`.
         def initialize(agent:, payload:)
           @agent = agent
           @payload = payload
@@ -64,25 +52,19 @@ module API
         # Rendue en 409 par le refus `email_taken`, pas en motif.
         def email_taken? = agent.errors.of_kind?(:email, :taken)
 
-        # Les rattachements à créer : Shared::CheckOrganizations vérifie leur organisation.
         def new_memberships = @assigned.select { it.membership.new_record? }
 
-        # Les rattachements créés ou modifiés dont les codes sont bien formés : Shared::CheckSubscriptions
-        # confronte leurs codes ajoutés aux abonnements.
         def requested_memberships = @assigned.reject(&:removal?).select { it.valid_on?(:data_stream_codes) }
 
-        # Par position, les codes à confronter aux abonnements : Update::Write vérifie, sous verrou, qu'aucun
-        # ne s'y est ajouté depuis.
+        # Update::Write vérifie, sous verrou, qu'aucun code ne s'y est ajouté depuis.
         def codes_to_verify = requested_memberships.to_h { [it.position, it.data_stream_codes_to_verify] }
 
         def requested_membership_at(position) = @elements.find { it.position == position }
 
-        # L'élément qui a créé, modifié ou retiré ce rattachement ; nil pour un rattachement que la demande ne cite pas.
+        # nil pour un rattachement que la demande ne cite pas.
         def requested_membership_of(membership) = @assigned.find { it.membership.equal?(membership) }
 
-        # Les motifs reprennent l'imbrication de la requête, enveloppe `agent` en moins. Un élément est
-        # désigné par sa position dans la requête, seul repère d'un rattachement à créer ; les motifs de la
-        # liste entière vont sous `base`.
+        # Imbriqués comme la requête : un élément par sa position, les motifs de la liste entière sous `base`.
         def error_details
           details = identity_errors
           list = list_errors
@@ -94,13 +76,14 @@ module API
 
         private
 
+        # Prénom et nom ignorés : ProConnect les réécrit à chaque connexion.
         def assign_identity
           agent.email = payload["email"] if payload.key?("email")
           # Une chaîne vide vaut absence : un appelant peut relayer ainsi un champ non renseigné.
           agent.civility = payload["civility"].presence if payload.key?("civility")
         end
 
-        # Les éléments affectés, dans l'ordre des attributs : l'index d'un motif de Rails désigne l'un d'eux.
+        # @assigned suit l'ordre des attributs : l'index d'un motif de Rails y désigne l'élément.
         def assign_memberships
           list = payload["memberships"]
           return errors.add(:memberships, :not_a_list) unless list.is_a?(Array)
@@ -127,10 +110,9 @@ module API
           attributes
         end
 
-        # Un `id` n'est cherché que parmi les rattachements de cet agent, jamais en base : celui d'un autre
-        # agent est inconnu, sans rien révéler de lui. Le doublon va sur la seconde citation, la ligne à
-        # corriger. L'organisation, admise si elle est celle du rattachement (un formulaire renvoie tout), ne
-        # se modifie pas : ignorée, une demande d'en changer passerait pour faite.
+        # Un `id` n'est cherché que parmi les rattachements de cet agent : celui d'un autre agent reste inconnu,
+        # sans rien révéler de lui. L'organisation renvoyée telle quelle est admise ; changée, elle est refusée
+        # plutôt qu'ignorée, sans quoi la demande passerait pour faite.
         def read_designation(requested, by_id, cited, removal)
           element = requested.element
           id = element["id"]
@@ -151,9 +133,8 @@ module API
           removal ? {"id" => id, "_destroy" => true} : {"id" => id, **membership_attributes(element), **element.slice("active")}
         end
 
-        # Comme à l'enregistrement, une création porte son organisation, son rôle et ses codes : un rôle
-        # absent vaudrait `member` par défaut de la base, une liste absente tous les flux pour un
-        # administrateur local. L'organisation, vérifiée ensuite au référentiel, n'est pas encore écrite.
+        # Rôle et codes obligatoires : un rôle absent vaudrait `member` (défaut de la base), une liste absente
+        # tous les flux pour un administrateur local.
         def read_creation(requested, removal)
           return refuse(requested, :id, :blank) if removal
 
@@ -194,8 +175,7 @@ module API
           nil
         end
 
-        # Chaque motif d'un rattachement va à son élément, sous le nom que lui donne le contrat. Ceux des
-        # habilitations elles-mêmes doublent ceux du rattachement sur `data_stream_codes` : écartés.
+        # Les motifs des habilitations doublent ceux de `data_stream_codes` : écartés.
         def relay_membership_errors
           agent.errors.each do |error|
             match = error.attribute.to_s.match(NESTED_ERROR)
@@ -206,8 +186,7 @@ module API
           end
         end
 
-        # L'organisation désigne le rattachement par son SIRET : les deux motifs du modèle s'y rangent, dans
-        # les mots du contrat (doublon, ou même SIRET sous un autre code INSEE).
+        # Les deux motifs d'organisation du modèle vont sous `siret`, dans les mots du contrat.
         def relay(requested, attribute, error)
           case attribute
           when /\Adata_stream_accesses/ then nil
@@ -217,9 +196,8 @@ module API
           end
         end
 
-        # Donner accès à tous les flux se demande explicitement : décocher le dernier flux d'un administrateur
-        # local restreint, ou n'en cocher aucun à l'ajout d'une organisation, lui ouvrirait tout. Un
-        # administrateur local qui a déjà accès à tous les flux n'a pas à le confirmer de nouveau.
+        # L'accès à tous les flux se confirme : décocher le dernier flux d'un administrateur local lui ouvrirait
+        # tout. Celui qui y a déjà accès n'a pas à le confirmer de nouveau.
         def judge_all_data_streams
           @assigned.reject(&:removal?).each do |requested|
             next unless requested.valid_on?(:role, :data_stream_codes)
@@ -249,7 +227,7 @@ module API
             requested.data_stream_codes_before.empty?
         end
 
-        # Ceux de l'agent, adresse prise exceptée, et ceux posés sur le form (le refus `email_taken`).
+        # L'adresse prise est exceptée : rendue en 409.
         def identity_errors
           details = errors.to_hash.except(:memberships)
           agent.errors.each do |error|
