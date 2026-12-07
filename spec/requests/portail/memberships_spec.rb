@@ -292,7 +292,9 @@ RSpec.describe "Portail::Memberships", type: :request do
         get "/agents/nouveau"
 
         expect(response).to have_http_status(:success)
-        expect(page).to have_css(".fr-alert--success", text: "Vous pouvez ajouter un agent jusqu'à #{deadline}")
+        # Une information, pas un succès : l'ajout n'a pas encore eu lieu.
+        expect(page).to have_css(".fr-alert--info", text: "Vous pouvez ajouter un agent jusqu'à #{deadline}")
+        expect(page).not_to have_css(".fr-alert--success", text: "Vous pouvez ajouter un agent")
         # Hors Turbo : l'envoi peut partir vers ProConnect (preuve périmée), un autre domaine.
         expect(page).to have_css("form[action='/agents'][method='post'][data-turbo='false']")
         expect(page).to have_link("Annuler", href: "/agents", class: "fr-btn--secondary")

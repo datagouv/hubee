@@ -173,14 +173,16 @@ RSpec.describe "Portail::Reauthentications", type: :request do
 
     def granted_session = ProviderSession.granted.sole
 
-    it "returns to the page with a proof, and keeps the session" do
+    # Sans message : la page de retour dit elle-même jusqu'à quand le geste reste ouvert, et un message
+    # de plus le répétait.
+    it "returns to the page with a proof, without a flash, and keeps the session" do
       freeze_time
       mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas1-mfa", amr: ["mfa"])
 
       reauthenticate(from: probe_path)
 
       expect(response).to redirect_to(return_to)
-      expect(flash[:notice]).to eq("Identité vérifiée. Vous pouvez reprendre votre action dans les 5 minutes.")
+      expect(flash[:notice]).to be_nil
       expect(granted_session).to have_attributes(id: session[:provider_session_id], reauthenticated_for: purpose,
         reauthenticated_at: Time.current, provider_id_token: "test-id-token")
       expect(AccessDecision.last).to have_attributes(outcome: "granted", kind: "reauthentication")
@@ -398,14 +400,14 @@ RSpec.describe "Portail::Reauthentications", type: :request do
 
     def granted_session = ProviderSession.granted.sole
 
-    it "returns with a proof when a sensitive reauthentication comes back at eidas0-mfa" do
+    it "returns with a proof, and without a flash, when a sensitive reauthentication comes back at eidas0-mfa" do
       freeze_time
       mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas0-mfa", amr: ["mfa"])
 
       reauthenticate(from: sensitive_probe_path)
 
       expect(response).to redirect_to("/agents/nouveau")
-      expect(flash[:notice]).to eq("Connexion confirmée. Vous pouvez ajouter un agent pendant 15 minutes.")
+      expect(flash[:notice]).to be_nil
       expect(granted_session).to have_attributes(id: session[:provider_session_id],
         reauthenticated_for: sensitive_purpose, reauthenticated_at: Time.current, acr: "eidas0-mfa", amr: ["mfa"])
       expect(AccessDecision.last).to have_attributes(outcome: "granted", kind: "reauthentication", acr: "eidas0-mfa")

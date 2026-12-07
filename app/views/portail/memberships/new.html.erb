@@ -7,7 +7,8 @@
 <%# Deux états, d'après la preuve de réauthentification : le formulaire, ou le bouton qui la demande.
     `@subscriptions` n'est lu que dans le premier. %>
 <% if @addition.unlocked? %>
-  <div class="fr-alert fr-alert--success fr-alert--sm fr-mb-3w">
+  <%# Une information, pas un succès : rien n'est encore ajouté. %>
+  <div class="fr-alert fr-alert--info fr-alert--sm fr-mb-3w">
     <p><%= t(".unlocked", time: l(@addition.unlocked_until, format: :hour)) %></p>
   </div>
   <%= render "form", membership: @membership, grantable_subscriptions: @subscriptions.grantable_subscriptions %>
