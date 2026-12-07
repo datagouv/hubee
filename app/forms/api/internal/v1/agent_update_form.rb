@@ -9,6 +9,8 @@ module API
       # - une liste de dix éléments au plus, chacun un objet ;
       # - `_destroy` sous les seules formes d'un formulaire : Rails ferait de toute autre valeur un retrait,
       #   ou une ligne sans effet ;
+      # - `active` de même, et sur une modification seulement : Rails ferait de toute autre valeur une
+      #   activation, et un rattachement naît actif ;
       # - un `id` non nul, d'un rattachement de cet agent, cité une fois : Rails lèverait RecordNotFound,
       #   ou ferait d'un `id` nul une création ;
       # - l'organisation d'une création, désignée par SIRET et code INSEE, et immuable ensuite ;
@@ -22,7 +24,8 @@ module API
 
         # Une fiche compte une poignée de rattachements : la borne arrête un appel abusif, même interne.
         MAX_MEMBERSHIPS = 10
-        DESTROY_VALUES = [true, false, "true", "false", "1", "0", 1, 0].freeze
+        # Les formes d'un booléen dans un formulaire : `_destroy` et `active`.
+        FORM_BOOLEANS = [true, false, "true", "false", "1", "0", 1, 0].freeze
         REMOVAL_VALUES = [true, "true", "1", 1].freeze
         MEMBERSHIP_ATTRIBUTES = %w[role data_stream_codes job_title phone_number mobile_phone_number].freeze
         # Une chaîne vide les efface : un formulaire envoie ainsi un champ non renseigné.
@@ -112,7 +115,7 @@ module API
           return refuse(requested, :base, :not_an_object) unless element.is_a?(Hash)
 
           destroy = element["_destroy"]
-          return refuse(requested, :_destroy, :inclusion, value: destroy) if element.key?("_destroy") && !DESTROY_VALUES.include?(destroy)
+          return refuse(requested, :_destroy, :inclusion, value: destroy) if element.key?("_destroy") && !FORM_BOOLEANS.include?(destroy)
 
           removal = REMOVAL_VALUES.include?(destroy)
           attributes = element.key?("id") ? read_designation(requested, by_id, cited, removal) : read_creation(requested, removal)
@@ -130,6 +133,8 @@ module API
           return refuse(requested, :id, :blank) if id.nil?
           return refuse(requested, :id, :unknown) unless id.is_a?(String) && by_id.key?(id)
           return refuse(requested, :id, :duplicated) unless cited.add?(id)
+          active = element["active"]
+          return refuse(requested, :active, :inclusion, value: active) if element.key?("active") && !FORM_BOOLEANS.include?(active)
 
           membership = by_id[id]
           link = membership.organization_link
@@ -138,7 +143,7 @@ module API
           return if requested.errors.any?
 
           requested.membership = membership
-          removal ? {"id" => id, "_destroy" => true} : {"id" => id, **membership_attributes(element)}
+          removal ? {"id" => id, "_destroy" => true} : {"id" => id, **membership_attributes(element), **element.slice("active")}
         end
 
         # Comme à l'enregistrement, une création porte son organisation, son rôle et ses codes : un rôle

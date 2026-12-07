@@ -16,7 +16,7 @@ module API
             include TraceOrigin
 
             # Les champs d'un rattachement que trace une modification, ses codes de flux en plus.
-            TRACED_MEMBERSHIP_FIELDS = %w[role job_title phone_number mobile_phone_number].freeze
+            TRACED_MEMBERSHIP_FIELDS = %w[role job_title phone_number mobile_phone_number active].freeze
 
             def call
               ActiveRecord::Base.transaction do
