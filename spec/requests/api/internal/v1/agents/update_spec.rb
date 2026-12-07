@@ -222,20 +222,6 @@ RSpec.describe "PATCH /api/internal/v1/agents/:id", type: :request do
     expect(json).to eq("memberships" => {"1" => {"siret" => ["désigne une organisation à laquelle l'agent est déjà rattaché"]}})
   end
 
-  # Des rattachements antérieurs à la règle partagent un SIRET : seule une création les confronte.
-  it "does not let an inherited shared SIRET block a request" do
-    agent = habilitated_agent
-    paris = agent.memberships.sole
-    other_branch = OrganizationLink.create!(siret: "21750056000016", insee_code: "75101")
-    Membership.insert({agent_id: agent.id, organization_link_id: other_branch.id, role: "local_administrator"})
-
-    modify(agent.id, {agent: {memberships: [{id: paris.id, job_title: "DGS"}]}})
-
-    expect(response).to have_http_status(:ok)
-    expect(json["memberships"].map { it.slice("insee_code", "job_title") })
-      .to contain_exactly({"insee_code" => "75056", "job_title" => "DGS"}, {"insee_code" => "75101", "job_title" => nil})
-  end
-
   it "asks to confirm all data streams for a local administrator left without data stream" do
     agent = habilitated_agent
 

@@ -47,6 +47,7 @@ module API
         validate :send_invitation_boolean
         validate :source_info_well_formed
         validate :data_stream_codes_present
+        validate :data_stream_codes_list
         validate :data_stream_codes_without_blank
         # En dernier : un champ qui a déjà son motif ne reçoit pas celui du modèle.
         validate :membership_rules
@@ -96,7 +97,7 @@ module API
             email:, organization_link: OrganizationLink.find_or_initialize_by(siret:, insee_code:),
             role:, job_title:, phone_number:, mobile_phone_number:
           ).tap do |built|
-            built.data_stream_codes = data_stream_codes if data_stream_codes_given?
+            built.data_stream_codes = data_stream_codes if data_stream_codes_given? && code_list?
             built.agent.assign_attributes(first_name:, last_name:, civility:) if built.agent.new_record?
           end
         end
@@ -136,14 +137,21 @@ module API
           errors.add(:data_stream_codes, :missing) unless data_stream_codes_given?
         end
 
+        def data_stream_codes_list
+          errors.add(:data_stream_codes, :not_a_list) if data_stream_codes_given? && !code_list?
+        end
+
         # Le modèle écarte un code vide, case cachée d'un formulaire. Sans confirmation de tous les flux à
         # l'enregistrement, `[""]` ferait d'un administrateur local un administrateur de tous les flux.
         def data_stream_codes_without_blank
-          codes = data_stream_codes
-          return unless codes.is_a?(Array) && codes.all?(String)
+          return unless code_list?
 
-          codes.select(&:blank?).uniq.each { errors.add(:data_stream_codes, :invalid_code, code: it.strip) }
+          data_stream_codes.select(&:blank?).uniq.each { errors.add(:data_stream_codes, :invalid_code, code: it.strip) }
         end
+
+        # `null` vaudrait une liste vide : tous les flux pour un administrateur local. Le modèle lève sur
+        # toute autre valeur qu'une liste de chaînes.
+        def code_list? = data_stream_codes.is_a?(Array) && data_stream_codes.all?(String)
 
         # Recopiés sous les attributs du form, dans ses mots. Un motif du form sur le même champ prime ; un
         # code vide laisse passer ceux des autres codes, comme quand le form les jugeait tous.

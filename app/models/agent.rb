@@ -35,7 +35,7 @@ class Agent < ApplicationRecord
     format: {with: URI::MailTo::EMAIL_REGEXP, allow_blank: true}, length: {maximum: EMAIL_MAX_LENGTH}
 
   # Un agent garde au moins un rattachement : pour retirer tout accès, on le supprime. Jugé sur un retrait
-  # seulement, pour qu'un agent sans rattachement hérité ne bloque pas une autre écriture.
+  # seulement : un agent nouveau est enregistré avant son premier rattachement (Membership#save_with_agent!).
   validate :memberships_kept
 
   private

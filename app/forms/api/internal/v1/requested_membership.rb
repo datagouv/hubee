@@ -10,14 +10,20 @@ module API
       class RequestedMembership
         include ActiveModel::Validations
 
-        attr_reader :position, :element
-        attr_accessor :membership
+        attr_reader :position, :element, :membership, :data_stream_codes_before
         # Le nom que le référentiel donne à l'organisation, posé par Shared::CheckOrganizations.
         attr_accessor :organization_name
 
         def initialize(position:, element:)
           @position = position
           @element = element
+        end
+
+        # Les codes d'avant la demande se lisent quand le form désigne le rattachement, avant de lui affecter
+        # la demande. Un rattachement à créer n'en a pas.
+        def membership=(membership)
+          @membership = membership
+          @data_stream_codes_before = membership.new_record? ? [] : membership.data_stream_codes
         end
 
         def siret = membership.organization_link.siret
@@ -28,7 +34,7 @@ module API
 
         # Seuls les codes que l'élément ajoute : ceux déjà détenus ont été vérifiés à leur attribution, et un
         # abonnement qui a pris fin ne doit pas bloquer la correction d'un autre champ.
-        def data_stream_codes_to_verify = membership.data_stream_codes - membership.persisted_data_stream_codes
+        def data_stream_codes_to_verify = membership.data_stream_codes - data_stream_codes_before
 
         def removal? = membership.marked_for_destruction?
 

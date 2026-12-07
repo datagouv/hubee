@@ -180,18 +180,17 @@ RSpec.describe Membership, type: :model do
       expect(duplicate.errors.details).to eq(agent_id: [{error: :taken, value: agent.id}])
     end
 
-    # Des rattachements antérieurs à la règle partagent un SIRET : l'organisation d'un rattachement enregistré
-    # ne change pas, seule une création les confronte.
-    it "does not judge an inherited shared SIRET on a saved membership" do
+    # Ni l'agent ni l'organisation d'un rattachement enregistré ne changent : la règle ne peut être cassée qu'à
+    # la création, mais elle est vraie de tout rattachement, et jugée comme telle.
+    it "judges a saved membership too" do
       membership = create(:membership, agent: agent, organization_link: link)
-      twin_link = create(:organization_link, siret: "99999999900001", insee_code: "002")
+      twin_link = create(:organization_link, siret: link.siret, insee_code: "002")
       described_class.insert({agent_id: agent.id, organization_link_id: twin_link.id, role: "local_administrator"})
 
       membership.job_title = "Cheffe de bureau"
 
-      expect(membership).to be_valid
-      expect(agent.memberships.build(organization_link: create(:organization_link, siret: "99999999900001", insee_code: "003"),
-        data_stream_codes: ["CERTDC"])).not_to be_valid
+      expect(membership).not_to be_valid
+      expect(membership.errors.details).to eq(organization_link: [{error: :siret_already_attached}])
     end
   end
 
@@ -522,25 +521,15 @@ RSpec.describe Membership, type: :model do
       expect(membership.data_stream_codes).to eq(["AEC"])
     end
 
-    # `null` deviendrait `[]` : tous les flux pour un administrateur local.
-    it "refuses what is not a list of strings, leaving the accesses untouched" do
+    # `null` deviendrait `[]` : tous les flux pour un administrateur local. Rien ne s'affecte qui n'a été
+    # vérifié par l'appelant : une autre valeur est une erreur de programmation.
+    it "raises on what is not a list of strings, leaving the accesses untouched" do
       membership = create(:membership, data_stream_codes: ["CERTDC"])
 
       [nil, "AEC", [nil], [1], {"code" => "AEC"}].each do |value|
-        membership.data_stream_codes = value
-
-        expect(membership).not_to be_valid
-        expect(membership.errors.details[:data_stream_codes]).to eq([{error: :not_a_list}])
+        expect { membership.data_stream_codes = value }.to raise_error(ArgumentError, "data_stream_codes must be a list of strings")
         expect(membership.data_stream_codes).to eq(["CERTDC"])
       end
-    end
-
-    it "forgets a refused value once given a list" do
-      membership = build(:membership, data_stream_codes: nil)
-
-      membership.data_stream_codes = ["AEC"]
-
-      expect(membership).to be_valid
     end
 
     it "refuses more than 100 codes" do
@@ -558,21 +547,6 @@ RSpec.describe Membership, type: :model do
 
       expect(membership.errors.details[:data_stream_codes]).to eq([{error: :invalid_code, code: "pas un code"}])
       expect(membership.errors.messages[:data_stream_codes]).to eq(["contient un code invalide : « pas un code »"])
-    end
-  end
-
-  describe "#persisted_data_stream_codes" do
-    it "reads the codes in database, whatever the codes given since" do
-      membership = create(:membership, data_stream_codes: ["CERTDC"])
-
-      membership.data_stream_codes = ["AEC"]
-
-      expect(membership.persisted_data_stream_codes).to eq(["CERTDC"])
-      expect(membership.data_stream_codes).to eq(["AEC"])
-    end
-
-    it "is empty for a new membership" do
-      expect(build(:membership, data_stream_codes: ["AEC"]).persisted_data_stream_codes).to eq([])
     end
   end
 end

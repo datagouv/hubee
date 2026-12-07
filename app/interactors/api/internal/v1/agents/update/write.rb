@@ -24,7 +24,7 @@ module API
                 refuse(form) unless form.valid?
                 refuse_codes_added_meanwhile(form)
                 link_new_organizations(form.agent)
-                traces = pending_traces(form.agent)
+                traces = pending_traces(form)
                 save(form)
                 traces.each(&:call)
               end
@@ -63,14 +63,14 @@ module API
             end
 
             # L'état d'avant se lit avant l'écriture, les traces s'écrivent après : l'identité, puis les retraits,
-            # les modifications et les créations.
-            def pending_traces(agent)
-              memberships = agent.memberships.target
+            # les modifications et les créations. Un rattachement que la demande ne cite pas n'a rien à tracer.
+            def pending_traces(form)
+              requested = form.agent.memberships.target.filter_map { form.requested_membership_of(it) }
               [
-                identity_trace(agent),
-                *memberships.select(&:marked_for_destruction?).map { removal_trace(it) },
-                *memberships.select { it.persisted? && !it.marked_for_destruction? }.map { modification_trace(it) },
-                *memberships.select(&:new_record?).map { creation_trace(it) }
+                identity_trace(form.agent),
+                *requested.select(&:removal?).map { removal_trace(it) },
+                *requested.select { it.membership.persisted? && !it.removal? }.map { modification_trace(it) },
+                *requested.reject { it.membership.persisted? }.map { creation_trace(it.membership) }
               ].compact
             end
 
@@ -85,15 +85,17 @@ module API
             # l'accès retiré, lu avant la suppression. Elle désigne le rattachement relu avant l'écriture : celui
             # de l'agent reste marqué pour destruction (`becomes` en garde la marque), et la validation de la
             # trace le tiendrait pour absent.
-            def removal_trace(membership)
-              access = {role: membership.attribute_in_database(:role), data_stream_codes: membership.persisted_data_stream_codes.sort}
+            def removal_trace(requested)
+              membership = requested.membership
+              access = {role: membership.attribute_in_database(:role), data_stream_codes: requested.data_stream_codes_before.sort}
               removed = Membership.find(membership.id)
               -> { trace_membership(removed, "membership.deleted", **access) }
             end
 
-            def modification_trace(membership)
+            def modification_trace(requested)
+              membership = requested.membership
               changes = membership.changes_to_save.slice(*TRACED_MEMBERSHIP_FIELDS)
-              codes = [membership.persisted_data_stream_codes.sort, membership.data_stream_codes.sort]
+              codes = [requested.data_stream_codes_before.sort, membership.data_stream_codes.sort]
               changes["data_stream_codes"] = codes unless codes.first == codes.last
               return if changes.empty?
 
