@@ -27,9 +27,11 @@ Rails.application.config.filter_parameters += [
 #                 un nom d'agent, saisi tel quel.
 #
 # La correspondance est partielle, sauf pour `code` : le code guichet (`insee_code`) et les
-# codes de flux restent lisibles. Ces filtres s'appliquent aussi aux paramètres d'une URL de
-# redirection journalisée.
+# codes de flux restent lisibles ; et pour `message` : rails_semantic_logger applique ces filtres
+# aux clés de toutes les entrées de log, où le message d'une exception (`rescued_exception_message`)
+# et le libellé du statut (`status_message`) doivent rester lisibles. Ces filtres s'appliquent
+# aussi aux paramètres d'une URL de redirection journalisée.
 Rails.application.config.filter_parameters += [
-  /\Acode\z/, :provider_sub, :message, :piece, :nonce, :login_hint, :phone_number,
+  /\Acode\z/, :provider_sub, /\Amessage\z/, :piece, :nonce, :login_hint, :phone_number,
   :first_name, :last_name, :civility, :job_title, :search
 ]

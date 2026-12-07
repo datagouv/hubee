@@ -17,15 +17,16 @@ module RequestLog
   end
 
   # Rails rejoue la requête vers la page d'erreur en GET : on reprend ce qui avait été demandé,
-  # et l'exception qui y a répondu.
+  # et l'exception qui y a répondu. Préfixée : semantic_logger réserve `exception_message` à
+  # l'exception de l'entrée.
   def append_replayed_request(payload)
     exception = request.get_header("action_dispatch.exception")
     return unless exception
 
     payload[:path] = request.original_fullpath
     payload[:method] = request.get_header("action_dispatch.original_request_method")
-    payload[:exception_class] = exception.class.name
-    payload[:exception_message] = exception.message
+    payload[:replayed_exception_class] = exception.class.name
+    payload[:replayed_exception_message] = exception.message
   end
 
   # `filtered_location`, comme la ligne que Rails écrivait : filter_parameters s'applique aux

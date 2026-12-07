@@ -100,8 +100,8 @@ RSpec.describe "Request logging", type: :request do
     expect(response.body).to include("Page introuvable")
     expect(lines_of_the_response(lines)).to contain_exactly(a_string_including(
       %(message="Completed #show"), "status=404", %(path="/inconnue"), %(method="POST"),
-      %(exception_class="ActionController::RoutingError"),
-      %(exception_message="No route matches [POST] \\"/inconnue\\"")
+      %(replayed_exception_class="ActionController::RoutingError"),
+      %(replayed_exception_message="No route matches [POST] \\"/inconnue\\"")
     ))
   end
 
@@ -145,6 +145,12 @@ RSpec.describe "Request logging", type: :request do
         log.exception = exception
       end
     end
+    # Rails Semantic Logger écrit une exception sans pile applicative dans le seul message.
+    partial_entry = ->(exception) do
+      SemanticLogger::Log.new("Rails", :error).tap do |log|
+        log.assign(message: "404 Not Found", exception:, log_exception: :partial)
+      end
+    end
 
     expect(filter.call(entry.call(metric: "rails.controller.process_action"))).to be(true)
     expect(filter.call(entry.call(exception: ActiveRecord::RecordNotFound.new))).to be(true)
@@ -152,6 +158,8 @@ RSpec.describe "Request logging", type: :request do
     expect(filter.call(entry.call(metric: "rails.controller.redirect_to"))).to be(false)
     expect(filter.call(entry.call(metric: "rails.controller.halted_callback"))).to be(false)
     expect(filter.call(entry.call(exception: ActionController::RoutingError.new("No route")))).to be(false)
+    expect(filter.call(partial_entry.call(ActionController::RoutingError.new("No route")))).to be(false)
+    expect(filter.call(partial_entry.call(ActiveRecord::RecordNotFound.new))).to be(true)
     expect(filter.call(entry.call(metric: "rails.controller.rescue_from_callback"))).to be(false)
   end
 end
