@@ -12,4 +12,17 @@ RSpec.describe "filter_parameter_logging" do
       expect(filtered).to eq({"search" => "[FILTERED]", "siret" => "21750056000016", "role" => "member"})
     end
   end
+
+  # Les filtres masquent aussi les clés des entrées de log (rails_semantic_logger).
+  describe "the message joined to a state change, beside the logged exception messages" do
+    let(:parameters) do
+      {"message" => "Dossier de M. Martin", "rescued_exception_message" => "clé absente",
+       "replayed_exception_message" => "No route matches", "status_message" => "Not Found"}
+    end
+
+    it "filters the message and keeps the exception and status messages readable" do
+      expect(filtered).to eq({"message" => "[FILTERED]", "rescued_exception_message" => "clé absente",
+        "replayed_exception_message" => "No route matches", "status_message" => "Not Found"})
+    end
+  end
 end
