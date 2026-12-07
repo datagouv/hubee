@@ -451,10 +451,11 @@ qu'elle cite, et deux modifications simultanées du même champ laissent la dern
 gardant l'avant et l'après de chacune.
 
 **`X-Actor-Id`** : qui, chez le client, demande l'opération : de 1 à 255 caractères parmi les lettres
-ASCII sans accent, les chiffres et `. _ : @ -`, sans rien nettoyer ni tronquer. Un identifiant de personne pour admin-portal ; pour un traitement sans personne derrière,
-une forme `<origine>:<identifiant>` (`datapass:<demande>`, `import:<lot>`, `job:<nom>`). Il est
-recopié tel quel dans les traces, sans être vérifié : il dit qui le client déclare, pas qui s'est
-authentifié.
+ASCII sans accent, les chiffres et `. _ : @ + -`, sans rien nettoyer ni tronquer. Pour admin-portal,
+l'adresse électronique de l'administrateur connecté, sous-adresse comprise (`prenom+alias@ville.fr`) ;
+pour un traitement sans personne derrière, une forme `<origine>:<identifiant>` (`datapass:<demande>`,
+`import:<lot>`, `job:<nom>`). Il est recopié tel quel dans les traces, sans être vérifié : il dit qui le
+client déclare, pas qui s'est authentifié.
 
 **Effets sur le portail.** Un retrait ferme aussitôt les sessions ouvertes sous ce rattachement. Une
 désactivation les ferme à leur requête suivante ; l'agent qui se reconnecte voit le refus d'un agent

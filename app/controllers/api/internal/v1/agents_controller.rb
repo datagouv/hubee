@@ -16,9 +16,10 @@ module API
         }.freeze
 
         # Qui, chez le client, demande l'opération : un identifiant de personne ou de traitement
-        # (`admin:<id>`, `job:<nom>`…), recopié tel quel dans les traces. Un identifiant, pas un texte :
-        # rien n'est nettoyé ni tronqué, la trace porte la valeur exacte ou l'écriture n'a pas lieu.
-        ACTOR_FORMAT = /\A[A-Za-z0-9._:@-]{1,255}\z/
+        # (`admin:<id>`, une adresse, `job:<nom>`…), recopié tel quel dans les traces. Un identifiant, pas un
+        # texte : rien n'est nettoyé ni tronqué, la trace porte la valeur exacte ou l'écriture n'a pas lieu. Le
+        # `+` laisse passer une adresse à sous-adresse (prenom.nom+hubee@…).
+        ACTOR_FORMAT = /\A[A-Za-z0-9._:@+-]{1,255}\z/
 
         # Sans quoi Rails envelopperait lui-même un payload qui a oublié la clé `agent`.
         wrap_parameters false
