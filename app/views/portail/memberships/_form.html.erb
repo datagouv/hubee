@@ -1,4 +1,4 @@
-<%# locals: (membership:, grantable_subscriptions:) -%>
+<%# locals: (membership:, grantable_subscriptions:, data_stream_scope: nil) -%>
 <%# `method: :post` explicite : après un refus, le rattachement garde en mémoire de quoi se croire
     enregistré, et le formulaire ne doit pas passer en PATCH. L'adresse se lit par `email`, dont le champ
     reçoit aussi les refus de l'agent désigné (déjà rattaché, SIRET déjà pris, adresse absente) et ceux du
@@ -17,8 +17,9 @@
 <%# Un administrateur local sans habilitation voit tous les flux de la structure : il choisit d'abord
     l'étendue, tous les flux ou certains. Tous : les cases des flux sont cachées et désactivées, l'envoi ne
     porte aucun code. Le membre, toujours habilité, n'a que les cases. Sans flux à proposer, tous les flux
-    est le seul choix. %>
-<% all_data_streams = local_administrator && membership.data_stream_codes.empty? %>
+    est le seul choix. Après un refus, l'étendue envoyée revient : « certains » sans case cochée reste
+    « certains ». %>
+<% all_data_streams = local_administrator && data_stream_scope != "some" && membership.data_stream_codes.empty? %>
 <%= form_with model: membership, url: agents_path, scope: :membership, method: :post,
       data: {turbo: false, controller: "data-stream-scope"} do |f| %>
   <%= render "input_group", f:, attribute: :email, errors: email_errors, input_type: "email", hint: t(".email_hint"),
@@ -77,9 +78,9 @@
         <p class="fr-message fr-message--info"><%= t(".no_grantable_data_stream") %></p>
       </div>
     <% end %>
-    <%# L'étendue, hors du rattachement : envoyée, elle n'est pas lue. Le serveur ne lit que le rôle et les
-        codes, que « Tous les flux » retire de l'envoi. Un groupe de boutons dans le groupe des cases :
-        l'élément porte le rôle `radiogroup`, la légende des habilitations le nomme. %>
+    <%# L'étendue, hors du rattachement : elle n'est pas un attribut, elle juge seulement les codes. Le serveur
+        refuse « certains » sans case cochée ; « tous » retire les codes de l'envoi. Un groupe de boutons dans
+        le groupe des cases : l'élément porte le rôle `radiogroup`, la légende des habilitations le nomme. %>
     <div class="fr-fieldset__element" id="membership-data-stream-scope" role="radiogroup"
          aria-labelledby="membership-data-stream-codes-legend" data-data-stream-scope-target="scope"
          <% unless local_administrator %>hidden<% end %>>

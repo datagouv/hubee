@@ -11,7 +11,8 @@
   <div class="fr-alert fr-alert--info fr-alert--sm fr-mb-3w">
     <p><%= t(".unlocked", time: l(@addition.unlocked_until, format: :hour)) %></p>
   </div>
-  <%= render "form", membership: @membership, grantable_subscriptions: @subscriptions.grantable_subscriptions %>
+  <%= render "form", membership: @membership, grantable_subscriptions: @subscriptions.grantable_subscriptions,
+        data_stream_scope: @data_stream_scope %>
 <% else %>
   <%= render "reauthentication" %>
 <% end %>

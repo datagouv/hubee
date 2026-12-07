@@ -35,6 +35,34 @@ RSpec.describe Portail::Memberships::Create::ValidateMembership do
       expect(described_class.call(membership:, subscriptions:)).to be_success
     end
 
+    # L'étendue choisie au formulaire : « all », « some », ou rien quand le navigateur ne l'a pas envoyée.
+    # Seul l'administrateur local la choisit ; celle qu'un membre a laissée cochée en changeant de rôle ne
+    # compte pas.
+    {
+      "a local administrator on every data stream" => {role: "local_administrator", codes: [], scope: "all"},
+      "a local administrator restricted to some data streams" => {role: "local_administrator", codes: ["CERTDC"], scope: "some"},
+      "a member left with the scope of every data stream" => {role: "member", codes: ["CERTDC"], scope: "all"}
+    }.each do |case_name, data|
+      it "lets through #{case_name}" do
+        membership = addition(role: data[:role], data_stream_codes: data[:codes])
+
+        expect(described_class.call(membership:, subscriptions:, data_stream_scope: data[:scope])).to be_success
+      end
+    end
+
+    # Sans case cochée, la liste vide donnerait tous les flux : le contraire du choix fait.
+    it "stops a local administrator restricted to some data streams without any" do
+      membership = addition(role: "local_administrator", data_stream_codes: [])
+
+      result = described_class.call(membership:, subscriptions:, data_stream_scope: "some")
+
+      expect(result).to be_failure
+      expect(membership.errors.details).to eq(data_stream_codes: [{error: :required_when_restricted}])
+      expect(membership.errors.full_messages_for(:data_stream_codes)).to eq([
+        "Habilitations doit compter au moins un flux quand seuls certains flux sont choisis"
+      ])
+    end
+
     # Toutes les erreurs ensemble : celles des modèles, l'agent compris, puis chaque code sans abonnement au
     # portail (INCONNU : aucun abonnement ; DEMO : abonnement par l'API, sans dossiers au portail).
     it "stops with every error on the membership, one per code outside the subscriptions through the portal" do
