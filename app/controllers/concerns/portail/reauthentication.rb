@@ -84,7 +84,7 @@ module Portail
         "action" => action.to_s, "purpose" => purpose, "return_to" => return_to,
         "provider_session_id" => Current.provider_session.id, "started_at" => Time.current.to_i
       }
-      relay_to_proconnect(logout_url)
+      relay_to_proconnect(logout_url, departure: :reauthentication)
     end
 
     # Le seul appel qui peut échouer, isolé : nil quand ProConnect ne répond pas.

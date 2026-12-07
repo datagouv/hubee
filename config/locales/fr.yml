@@ -218,9 +218,19 @@ fr:
         license_link_title: Licence etalab - nouvelle fenêtre
         license_html: Sauf mention explicite de propriété intellectuelle détenue par des tiers, les contenus de ce site sont proposés sous %{link}.
       proconnect_relay:
-        title: Redirection vers ProConnect - HubEE
-        heading: Redirection vers ProConnect
-        body: Vous allez être redirigé vers ProConnect. Si rien ne se passe, utilisez le lien ci-dessous.
+        sign_in:
+          title: Connexion avec ProConnect - HubEE
+          heading: Connexion avec ProConnect
+          body: ProConnect s'ouvre pour que vous vous identifiiez.
+        sign_out:
+          title: Déconnexion en cours - HubEE
+          heading: Déconnexion en cours
+          body: Votre session sur le portail est fermée. ProConnect ferme maintenant la sienne.
+        reauthentication:
+          title: Vérification de votre identité - HubEE
+          heading: Vérification de votre identité
+          body: Pour cette action, ProConnect vous demande de vous identifier de nouveau.
+        fallback: Si rien ne se passe, utilisez le lien ci-dessous.
         continue: Continuer vers ProConnect
     dashboard:
       index:

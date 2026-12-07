@@ -348,7 +348,7 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
 
       expect { reveal }.not_to change(Event, :count)
 
-      expect(response).to relay_to_proconnect("https://proconnect.test/api/v2/session/end")
+      expect(response).to relay_to_proconnect("https://proconnect.test/api/v2/session/end", heading: "Vérification de votre identité")
       expect(session[:reauthentication]).to include("action" => "credentials",
         "purpose" => Portail::Access::Reauthentication.purpose(:credentials, id), "return_to" => "/abonnements/#{id}#identifiants")
     end
@@ -364,7 +364,7 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
 
       expect_reauthentication_logout
       reveal
-      expect(response).to relay_to_proconnect("https://proconnect.test/api/v2/session/end")
+      expect(response).to relay_to_proconnect("https://proconnect.test/api/v2/session/end", heading: "Vérification de votre identité")
     end
 
     it "does not take a proof obtained for another subscription" do
@@ -375,7 +375,7 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
 
       reveal
 
-      expect(response).to relay_to_proconnect("https://proconnect.test/api/v2/session/end")
+      expect(response).to relay_to_proconnect("https://proconnect.test/api/v2/session/end", heading: "Vérification de votre identité")
     end
 
     # De bout en bout : le clic, la réauthentification, le retour sur l'abonnement, puis le même clic.

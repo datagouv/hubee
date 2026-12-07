@@ -28,14 +28,15 @@ module Portail
 
     # Un seul chemin vers ProConnect, pour la connexion comme pour la réauthentification. `state`
     # et `nonce` sont posés ici et relus au retour : ce sont eux qui lient la réponse à notre demande.
-    # Rend le `state` de la connexion lancée, nil quand ProConnect ne répond pas.
-    def depart_for_proconnect(essential_acr:, login_hint: nil, siret_hint: nil, unavailable_path: auth_failure_path,
-      unavailable_alert: nil)
+    # Rend le `state` de la connexion lancée, nil quand ProConnect ne répond pas. `departure` : le geste
+    # de l'agent, que la page relais lui rappelle (cf. relay_to_proconnect).
+    def depart_for_proconnect(essential_acr:, departure:, login_hint: nil, siret_hint: nil,
+      unavailable_path: auth_failure_path, unavailable_alert: nil)
       authorization = Portail::ProConnect::Client.authorization(essential_acr:, login_hint:, siret_hint:)
       session[:proconnect_state] = authorization.state
       session[:proconnect_nonce] = authorization.nonce
 
-      relay_to_proconnect(authorization.url)
+      relay_to_proconnect(authorization.url, departure:)
       authorization.state
     rescue Portail::ProConnect::Client::Unavailable => e
       Rails.logger.error("ProConnect indisponible", e)
@@ -46,8 +47,9 @@ module Portail
     # Une page plutôt qu'une redirection : `form-action` vaut pour toute la chaîne de redirections née
     # d'un formulaire, et ProConnect rebondit sans page vers le fournisseur d'identité de l'agent, un
     # domaine qu'on ne peut pas lister. La navigation que lance cette page ne doit rien au formulaire.
-    def relay_to_proconnect(url)
-      render "portail/shared/proconnect_relay", locals: {url:}
+    # `departure` (:sign_in, :sign_out ou :reauthentication) : ce que la page dit si l'attente dure.
+    def relay_to_proconnect(url, departure:)
+      render "portail/shared/proconnect_relay", locals: {url:, departure:}
     end
 
     # À lire avant `adopt_session`, dont le reset_session efface la destination.
