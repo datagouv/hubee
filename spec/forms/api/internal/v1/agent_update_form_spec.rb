@@ -60,6 +60,45 @@ RSpec.describe API::Internal::V1::AgentUpdateForm do
       end
     end
 
+    it "deactivates and reactivates a membership on each form of active" do
+      {false => [false, "false", "0", 0], true => [true, "true", "1", 1]}.each do |state, values|
+        values.each do |value|
+          agent = habilitated_agent(email: "agent-#{value.inspect.hash.abs}@ville.fr")
+          membership = agent.memberships.to_a.sole
+          membership.update!(active: !state)
+
+          expect(form(agent, {"memberships" => [{"id" => membership.id, "active" => value}]})).to be_valid
+          expect(membership.active).to be(state)
+        end
+      end
+    end
+
+    # Rails ferait de "non" ou 2 une activation : un agent désactivé rouvrirait sa session sur une faute de
+    # frappe. null ou "" laisseraient l'état inchangé sans le dire.
+    it "refuses an active a form never sends, assigning nothing" do
+      agent = habilitated_agent
+      membership = agent.memberships.to_a.sole
+      membership.update!(active: false)
+
+      ["non", 2, [], nil, ""].each do |value|
+        submitted = form(agent, {"memberships" => [{"id" => membership.id, "active" => value, "job_title" => "Juriste"}]})
+
+        expect(submitted).not_to be_valid
+        expect(submitted.error_details).to eq(memberships: {"0" => {active: ["doit valoir true ou false, ou \"1\" ou \"0\" comme dans un formulaire"]}})
+        expect(membership).to have_attributes(job_title: nil, active: false)
+      end
+    end
+
+    # Un rattachement naît actif : la clé n'est lue que sur une modification.
+    it "ignores active on a creation" do
+      agent = habilitated_agent
+
+      submitted = form(agent, {"memberships" => [creation.merge("active" => false)]})
+
+      expect(submitted).to be_valid
+      expect(agent.memberships.target.find(&:new_record?).active).to be(true)
+    end
+
     # Rails ferait de "non", 2 ou [] un retrait, irréversible, et de null ou "" une ligne sans effet.
     it "refuses a _destroy a form never sends, assigning nothing" do
       agent = habilitated_agent

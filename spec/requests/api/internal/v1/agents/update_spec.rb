@@ -99,15 +99,15 @@ RSpec.describe "PATCH /api/internal/v1/agents/:id", type: :request do
     ])
   end
 
-  it "refuses an active that is not a JSON boolean, without converting it" do
+  it "refuses an active a form never sends, rather than reading it as an activation" do
     agent = habilitated_agent
 
     expect {
-      modify(agent.id, {agent: {memberships: [{id: agent.memberships.sole.id, active: "false"}]}})
+      modify(agent.id, {agent: {memberships: [{id: agent.memberships.sole.id, active: "oui"}]}})
     }.not_to change { [written, Membership.pluck(:active)] }
 
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json).to eq("memberships" => {"0" => {"active" => ["doit être le booléen JSON true ou false"]}})
+    expect(json).to eq("memberships" => {"0" => {"active" => ["doit valoir true ou false, ou \"1\" ou \"0\" comme dans un formulaire"]}})
   end
 
   it "moves the agent to another organisation of the same SIRET in one call" do

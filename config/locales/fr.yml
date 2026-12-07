@@ -114,7 +114,9 @@ fr:
               unknown: ne désigne aucun rattachement de cet agent
               duplicated: désigne un rattachement déjà cité plus haut dans la liste
             _destroy:
-              inclusion: doit valoir true ou false, ou "1" ou "0" comme dans un formulaire
+              inclusion: &form_boolean doit valoir true ou false, ou "1" ou "0" comme dans un formulaire
+            active:
+              inclusion: *form_boolean
             siret:
               invalid: *siret_invalid
               immutable: &immutable "ne se modifie pas : retirez le rattachement et créez-en un autre"

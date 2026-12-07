@@ -316,6 +316,20 @@ RSpec.describe "API::Internal::V1::Agents", type: :request do
         expect(membership.reload).to have_attributes(role: "member", data_stream_codes: ["CERTDC"])
       end
 
+      # Désactivé, le rattachement existe toujours : un rejeu, d'un import par exemple, ne rouvre pas l'accès
+      # qu'un administrateur a fermé. La réactivation passe par la modification.
+      it "refuses a replay on a deactivated membership, without reactivating it" do
+        membership = attach(email: "alice.martin@ville.fr")
+        membership.update!(active: false)
+        stub_subscribed_data_streams("CERTDC")
+
+        expect { register(payload) }.not_to change { written }
+
+        expect(response).to have_http_status(:conflict)
+        expect(json).to eq("email" => ["désigne un agent déjà rattaché à cette organisation"])
+        expect(membership.reload.active).to be(false)
+      end
+
       it "recognizes the agent whatever the case of the address" do
         attach(email: "alice.martin@ville.fr")
         stub_subscribed_data_streams("CERTDC")

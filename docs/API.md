@@ -191,7 +191,7 @@ des contrôles »).
 | 401 | jeton absent, inconnu, expiré ou révoqué | `{"error": "invalid_token", "message": "…"}` |
 | 403 | client sans le droit `internal:agents:create` | `{"error": "forbidden", "message": "…"}` |
 | 404 | autre méthode que `GET` ou `POST` sur `/agents` | `{"error": "not_found", "message": "…"}` |
-| 409 | agent déjà rattaché à cette organisation, pour **tout** rejeu, identique ou non : rien n'est modifié, et l'état enregistré n'est pas renvoyé | motif sur `email` |
+| 409 | agent déjà rattaché à cette organisation, pour **tout** rejeu, identique ou non, et même si ce rattachement est désactivé : rien n'est modifié (il se réactive par « Modifier un agent »), et l'état enregistré n'est pas renvoyé | motif sur `email` |
 | 409 | agent déjà rattaché à ce SIRET sous un autre code guichet (un seul rattachement par SIRET) | motif sur `membership.insee_code` |
 | 422 | champ manquant ou invalide | motif sur chaque champ concerné |
 | 422 | organisation inconnue du référentiel V1 | motif sur `membership.siret` |
@@ -388,8 +388,9 @@ appel) ne passe donc par aucun état intermédiaire. `PUT` n'existe pas (404).
   une habilitation dont l'abonnement a pris fin ne bloque pas la modification du rattachement ;
 - `"all_data_streams": true` est exigé quand un rattachement devient « administrateur local avec
   `[]` », c'est-à-dire accès à tous les flux, sans l'être déjà ; il est refusé sur tout autre état final ;
-- `_destroy` admet les seules formes d'un formulaire : `true`, `false`, `"true"`, `"false"`, `"1"`, `"0"`,
-  `1`, `0`. Toute autre valeur est refusée : elle ne vaut ni retrait ni modification ;
+- `_destroy` et `active` admettent les seules formes d'un formulaire : `true`, `false`, `"true"`, `"false"`,
+  `"1"`, `"0"`, `1`, `0`. Toute autre valeur est refusée : elle ne vaut ni retrait, ni désactivation, ni
+  réactivation ;
 - les autres valeurs suivent les conversions des modèles Rails : `"job_title": 12` s'enregistre `"12"`,
   un `role` hors de la liste est refusé.
 
