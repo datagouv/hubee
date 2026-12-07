@@ -414,10 +414,8 @@ fr:
         si_comment: Commentaire à destination des SI
         event_attachments: Pièces jointes
     reauthentications:
-      # Par action déclarée (`requires_reauthentication`) ; `default` pour une action sans message propre.
-      verified:
-        default: Identité vérifiée. Vous pouvez reprendre votre action dans les %{minutes} minutes.
-        agent_addition: Connexion confirmée. Vous pouvez ajouter un agent pendant %{minutes} minutes.
+      # Aucun message au retour d'une vérification réussie : chaque page de retour dit elle-même jusqu'à
+      # quand le geste reste ouvert.
       failed: La vérification de votre identité n'a pas abouti. Réessayez.
       # Par motif de Reauthentications::Deny qui garde la session, propre à l'action s'il le faut, sinon
       # commun ; `failed` pour les autres.

@@ -423,7 +423,8 @@ RSpec.describe "Portail::Subscriptions", type: :request do
         expect(response).to have_http_status(:success)
         # La page ne change pas d'elle-même : passé cette heure, ou une fois la preuve utilisée (dans un
         # autre onglet par exemple), le clic repartira vers ProConnect. Le texte le dit, déconnexion comprise.
-        expect(section).to have_css(".fr-alert--success", text: "Identité vérifiée. Vous pouvez obtenir les " \
+        # Une information, pas un succès : rien n'est encore obtenu.
+        expect(section).to have_css(".fr-alert--info", text: "Identité vérifiée. Vous pouvez obtenir les " \
           "identifiants une fois, jusqu'à 14 h 32. Ensuite, il faudra de nouveau confirmer votre identité avec " \
           "ProConnect, ce qui vous déconnectera de vos autres services.")
         expect(section).to have_css("form[method='post'][data-turbo='false'][action='#{consultations_path}'] " \
@@ -444,8 +445,9 @@ RSpec.describe "Portail::Subscriptions", type: :request do
 
         follow_redirect!
 
-        expect(page).to have_css(".fr-alert--success[role='status']", text: "Identité vérifiée.")
-        expect(page).to have_css("section#identifiants .fr-alert--success", text: "Vous pouvez obtenir les identifiants")
+        # Un seul message : le bloc, pas de bandeau qui le répète en haut de page.
+        expect(page).to have_css(".fr-alert", text: "Identité vérifiée.", count: 1)
+        expect(page).to have_css("section#identifiants .fr-alert--info", text: "Vous pouvez obtenir les identifiants")
       end
 
       # Le rôle seul ouvre les identifiants : l'habilitation n'y change rien. Un membre n'atteint pas

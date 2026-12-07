@@ -92,7 +92,8 @@ module Portail
       result = Portail::Reauthentications::Complete.call(code: params[:code], nonce:,
         provider_session: Current.provider_session, purpose: pending["purpose"],
         level: Access::Reauthentication.level(action.to_sym), kind: :reauthentication)
-      return redirect_to(return_to, notice: verified_notice(pending)) if result.success?
+      # Sans message : chaque page de retour dit elle-même jusqu'à quand le geste reste ouvert.
+      return redirect_to(return_to) if result.success?
 
       deny_reauthentication(return_to, action, error: result.error, claims: result.claims,
         email: result.info&.email, siret: result.siret, idp_id: result.idp_id,
@@ -111,15 +112,6 @@ module Portail
     def refusal_alert(reason, action)
       t("portail.reauthentications.refused.#{action}.#{reason}",
         default: [:"portail.reauthentications.refused.#{reason}", :"portail.reauthentications.failed"])
-    end
-
-    # L'agent refait son geste : le message le lui dit, par action, avec le délai que lui laisse la
-    # preuve ; à défaut d'un message propre à l'action, le message commun.
-    def verified_notice(pending)
-      level = Access::Reauthentication.level(pending["action"].to_sym)
-      minutes = Access::Reauthentication::WINDOWS.fetch(level).in_minutes.to_i
-      t("portail.reauthentications.verified.#{pending["action"]}", minutes:,
-        default: :"portail.reauthentications.verified.default")
     end
 
     def reauthentication_callback?(pending)
