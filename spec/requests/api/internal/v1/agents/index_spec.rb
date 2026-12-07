@@ -31,7 +31,8 @@ RSpec.describe "GET /api/internal/v1/agents", type: :request do
           "phone_number" => nil,
           "mobile_phone_number" => nil,
           "data_stream_codes" => membership.data_stream_codes,
-          "last_signed_in_at" => nil
+          "last_signed_in_at" => nil,
+          "active" => membership.active
         }
       end
     }
@@ -89,6 +90,26 @@ RSpec.describe "GET /api/internal/v1/agents", type: :request do
 
     expect(response).to have_http_status(:ok)
     expect(json).to eq([representation(alice, [membership])])
+  end
+
+  it "finds the agents deactivated in an organization, with all their memberships" do
+    alice = create(:agent, provider_sub: nil, email: "alice@ville.fr")
+    bob = create(:agent, email: "bob@ville.fr")
+    deactivated = attach(alice, active: false)
+    elsewhere = attach(alice, siret: "13002526500013", insee_code: "13055", created_at: 1.minute.from_now)
+    attach(bob)
+
+    get "/api/internal/v1/agents", params: {siret: "21750056000016", active: "false"}, headers: bearer(admin_portal)
+
+    expect(response).to have_http_status(:ok)
+    expect(json).to eq([representation(alice, [deactivated, elsewhere])])
+  end
+
+  it "refuses a state other than true or false" do
+    get "/api/internal/v1/agents", params: {active: "oui"}, headers: bearer(admin_portal)
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(json).to eq("active" => ["doit valoir true ou false"])
   end
 
   it "does not run one query per agent" do

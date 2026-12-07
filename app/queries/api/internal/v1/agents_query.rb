@@ -19,9 +19,9 @@ module API
           @relation = relation
         end
 
-        def call(siret: nil, insee_code: nil, role: nil, search: nil)
+        def call(siret: nil, insee_code: nil, role: nil, active: nil, search: nil)
           @relation
-            .then { filter_by_membership(it, siret:, insee_code:, role:) }
+            .then { filter_by_membership(it, siret:, insee_code:, role:, active:) }
             .then { search_text(it, search) }
             .order(:email)
             .preload(memberships: %i[organization_link data_stream_accesses])
@@ -29,10 +29,12 @@ module API
 
         private
 
-        # Les trois critères désignent un même rattachement : un agent membre sur un SIRET et
-        # administrateur sur un autre ne répond pas à « administrateur de ce SIRET ».
-        def filter_by_membership(relation, siret:, insee_code:, role:)
+        # Les critères désignent un même rattachement : un agent membre sur un SIRET et administrateur sur
+        # un autre ne répond pas à « administrateur de ce SIRET », ni un agent désactivé ailleurs à
+        # « désactivé sur ce SIRET ». `active` hors de compact_blank, qui écarterait `false`.
+        def filter_by_membership(relation, siret:, insee_code:, role:, active:)
           criteria = {role:, organization_links: {siret:, insee_code:}.compact_blank}.compact_blank
+          criteria[:active] = active unless active.nil?
           return relation if criteria.empty?
 
           relation.where(id: Membership.joins(:organization_link).where(criteria).select(:agent_id))

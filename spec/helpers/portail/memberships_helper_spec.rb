@@ -19,6 +19,16 @@ RSpec.describe Portail::MembershipsHelper, type: :helper do
       expect(helper.membership_agent_name(build(:membership, agent: build(:agent, first_name: nil, last_name: ""))))
         .to eq("—")
     end
+
+    # Le statut suit le nom : c'est la colonne qu'on parcourt pour repérer quelqu'un, et il concerne l'accès
+    # de la personne, pas son rôle.
+    it "marks a deactivated membership with a badge under the name" do
+      agent = build(:agent, first_name: "Camille", last_name: "Martin")
+      cell = Capybara.string(helper.membership_agent_name(build(:membership, agent:, active: false)))
+
+      expect(cell).to have_text("MARTIN Camille")
+      expect(cell).to have_css("p.fr-badge.fr-badge--error", text: "Désactivé")
+    end
   end
 
   describe "#membership_email" do
@@ -55,6 +65,10 @@ RSpec.describe Portail::MembershipsHelper, type: :helper do
         .to have_css("p.fr-badge", text: "Administrateur local")
       expect(Capybara.string(helper.membership_role(build(:membership))))
         .to have_css("p.fr-badge", text: "Membre")
+    end
+
+    it "names the role alone, whatever the status of the membership" do
+      expect(helper.membership_role(build(:membership, active: false))).to eq(helper.membership_role(build(:membership)))
     end
   end
 

@@ -38,7 +38,8 @@ RSpec.describe "GET /api/internal/v1/agents/:id", type: :request do
           "phone_number" => "+33123456789",
           "mobile_phone_number" => "+33612345678",
           "data_stream_codes" => ["CERTDC"],
-          "last_signed_in_at" => nil
+          "last_signed_in_at" => nil,
+          "active" => true
         },
         {
           "id" => administrator.id,
@@ -49,7 +50,8 @@ RSpec.describe "GET /api/internal/v1/agents/:id", type: :request do
           "phone_number" => nil,
           "mobile_phone_number" => nil,
           "data_stream_codes" => [],
-          "last_signed_in_at" => nil
+          "last_signed_in_at" => nil,
+          "active" => true
         }
       ]
     )

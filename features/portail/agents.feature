@@ -10,16 +10,18 @@ Fonctionnalité: Les agents de la structure
     Et l'API amont nomme le flux "CERTDC" "Certificat de décès électronique"
 
   # Ses habilitations ne restreignent pas la liste. Une habilitation sur un flux auquel la
-  # structure n'est pas abonnée est signalée, pas masquée.
+  # structure n'est pas abonnée est signalée, pas masquée, comme un rattachement désactivé.
   Scénario: L'administrateur local consulte les agents de sa structure
     Étant donné il est administrateur local habilité sur le seul flux "CERTDC"
     Et un collègue membre habilité sur le flux "HORS_ABONNEMENT"
+    Et un collègue désactivé, membre habilité sur le flux "CERTDC"
     Et il s'est connecté
     Quand il ouvre les agents depuis le menu
     Alors les agents listés sont :
-      | Agent         | Rôle                 | Flux habilités                            | Dernière connexion |
-      | BERNARD Alice | Membre               | HORS_ABONNEMENT · non abonné              | Jamais             |
-      | MARTIN Alex   | Administrateur local | Certificat de décès électronique | à sa connexion     |
+      | Agent                    | Rôle                 | Flux habilités                   | Dernière connexion |
+      | BERNARD Alice            | Membre               | HORS_ABONNEMENT · non abonné     | Jamais             |
+      | DURAND Camille Désactivé | Membre               | Certificat de décès électronique | Jamais             |
+      | MARTIN Alex              | Administrateur local | Certificat de décès électronique | à sa connexion     |
 
   Scénario: Le membre n'a pas accès aux agents
     Étant donné il est membre habilité sur le seul flux "CERTDC"

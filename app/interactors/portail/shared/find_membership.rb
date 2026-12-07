@@ -14,6 +14,8 @@ module Portail
           .find_by(organization_links: {siret: context.siret})
 
         context.fail!(error: :organization_mismatch) if context.membership.nil?
+        # Un motif propre pour la trace ; l'agent lit le même refus qu'un rattachement absent.
+        context.fail!(error: :deactivated_membership) unless context.membership.active?
       end
     end
   end

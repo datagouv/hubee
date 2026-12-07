@@ -99,6 +99,9 @@ module Portail
       Current.provider_session = record
       return close_expired_session! if record.expired?
       return close_session_of_former_email! if record.email != record.membership.agent.email
+      # Comme un rattachement retiré : l'accès se ferme dès la requête suivante, sans autre explication
+      # que le refus que l'agent lira en se reconnectant.
+      return close_session_of_deactivated_membership! unless record.membership.active?
 
       record.touch if record.updated_at < TOUCH_THROTTLE.ago
     end
@@ -116,6 +119,11 @@ module Portail
     def close_session_of_former_email!
       terminate_session
       redirect_to root_path, alert: t("portail.sessions.email_changed")
+    end
+
+    def close_session_of_deactivated_membership!
+      terminate_session
+      redirect_to root_path
     end
 
     # Relu à chaque requête plutôt que porté par le cookie : retirer un rattachement ferme

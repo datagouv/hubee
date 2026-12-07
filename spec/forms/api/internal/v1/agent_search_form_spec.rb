@@ -14,7 +14,8 @@ RSpec.describe API::Internal::V1::AgentSearchForm do
     end
 
     it "accepts every criterion" do
-      form = described_class.new(siret: "21750056000016", insee_code: "75056", role: "member", search: "alice mar")
+      form = described_class.new(siret: "21750056000016", insee_code: "75056", role: "member", active: "false",
+        search: "alice mar")
 
       expect(form).to be_valid
     end
@@ -33,6 +34,13 @@ RSpec.describe API::Internal::V1::AgentSearchForm do
 
     it "refuses an unknown role" do
       expect(errors_of(described_class.new(role: "owner"))).to eq(role: [{error: :inclusion, value: "owner"}])
+    end
+
+    # Les seules formes que l'on retrouve dans l'URL : 1, oui ou « False » désigneraient un état au hasard.
+    it "accepts true or false as the state, and nothing else" do
+      expect(%w[true false].map { described_class.new(active: it) }).to all(be_valid)
+      expect(errors_of(described_class.new(active: "1"))).to eq(active: [{error: :inclusion, value: "1"}])
+      expect(errors_of(described_class.new(active: ["false"]))).to eq(active: [{error: :not_a_string}])
     end
 
     it "accepts both roles" do
@@ -107,7 +115,7 @@ RSpec.describe API::Internal::V1::AgentSearchForm do
       )
 
       expect(form).to be_valid
-      expect(form.criteria).to eq(siret: "21750056000016", insee_code: nil, role: "member", search: nil)
+      expect(form.criteria).to eq(siret: "21750056000016", insee_code: nil, role: "member", active: nil, search: nil)
       expect(form.pagination).to eq(page: 2, limit: 20)
     end
 
@@ -122,6 +130,11 @@ RSpec.describe API::Internal::V1::AgentSearchForm do
       form = described_class.new(siret: "21750056000016", search: " alice ", role: "", per_page: "20")
 
       expect(form.pagination_link_params).to eq("siret" => "21750056000016", "search" => "alice", "per_page" => 20)
+    end
+
+    # Tel que reçu : les liens repassent par le même form.
+    it "gives the state as received" do
+      expect(described_class.new(active: "false").pagination_link_params).to eq("active" => "false", "per_page" => 50)
     end
 
     it "gives only the default page size for an empty search" do
@@ -148,11 +161,16 @@ RSpec.describe API::Internal::V1::AgentSearchForm do
     it "strips the criteria and turns blank ones into nil" do
       form = described_class.new(siret: " 21750056000016 ", insee_code: "", role: " ", search: "  alice mar ")
 
-      expect(form.criteria).to eq(siret: "21750056000016", insee_code: nil, role: nil, search: "alice mar")
+      expect(form.criteria).to eq(siret: "21750056000016", insee_code: nil, role: nil, active: nil, search: "alice mar")
+    end
+
+    it "gives the state as a boolean" do
+      expect(described_class.new(active: " false ").criteria).to include(active: false)
+      expect(described_class.new(active: "true").criteria).to include(active: true)
     end
 
     it "is all nil for an empty search" do
-      expect(described_class.new.criteria).to eq(siret: nil, insee_code: nil, role: nil, search: nil)
+      expect(described_class.new.criteria).to eq(siret: nil, insee_code: nil, role: nil, active: nil, search: nil)
     end
   end
 

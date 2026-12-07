@@ -5,9 +5,9 @@ require "rails_helper"
 RSpec.describe API::Internal::V1::AgentsQuery do
   def agent(email:, first_name:, last_name:) = create(:agent, email:, first_name:, last_name:)
 
-  def attach(agent, siret: "21750056000016", insee_code: "75056", role: "member")
+  def attach(agent, siret: "21750056000016", insee_code: "75056", role: "member", active: true)
     link = OrganizationLink.find_or_create_by!(siret:, insee_code:)
-    create(:membership, agent:, organization_link: link, role:)
+    create(:membership, agent:, organization_link: link, role:, active:)
   end
 
   def search(text) = described_class.new.call(search: text).map(&:email)
@@ -91,6 +91,23 @@ RSpec.describe API::Internal::V1::AgentsQuery do
       attach(bob, role: "local_administrator")
 
       expect(described_class.new.call(role: "local_administrator")).to eq([bob])
+    end
+
+    it "finds the agents with a deactivated membership, or an active one" do
+      attach(alice, active: false)
+      attach(bob)
+
+      expect(described_class.new.call(active: false)).to eq([alice])
+      expect(described_class.new.call(active: true)).to eq([bob])
+    end
+
+    # Désactivé ailleurs ne répond pas à « désactivé sur ce SIRET ».
+    it "asks the same membership for the siret and the state" do
+      attach(alice)
+      attach(alice, siret: "13002526500013", insee_code: "13055", active: false)
+      attach(bob, active: false)
+
+      expect(described_class.new.call(siret: "21750056000016", active: false)).to eq([bob])
     end
 
     it "combines the siret with the search" do
