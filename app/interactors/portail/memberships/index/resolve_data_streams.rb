@@ -4,7 +4,8 @@ module Portail
   module Memberships
     class Index
       # Le nom de chaque flux, ceux que l'organisation reçoit, et ceux qu'elle ne reçoit que par l'API : de
-      # quoi signaler une habilitation hors abonnement, ou sans télédossier au portail.
+      # quoi signaler une habilitation hors abonnement, ou sans télédossier au portail. Ceux qu'elle reçoit par
+      # le portail : le périmètre réel d'un administrateur local sans habilitation.
       class ResolveDataStreams
         include Interactor
 
@@ -17,6 +18,7 @@ module Portail
           context.data_stream_names = subscriptions ? subscriptions.data_stream_names : {}
           context.subscribed_data_stream_codes = subscriptions&.data_stream_codes
           context.api_only_data_stream_codes = subscriptions&.api_only_data_stream_codes
+          context.portal_data_stream_codes = subscriptions&.portal_data_stream_codes
         end
       end
     end

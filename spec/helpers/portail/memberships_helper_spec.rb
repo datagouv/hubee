@@ -71,8 +71,8 @@ RSpec.describe Portail::MembershipsHelper, type: :helper do
   describe "#membership_data_streams" do
     def membership_with(*codes, role: "member") = create(:membership, role:, data_stream_codes: codes)
 
-    def cell(membership, names:, subscribed_codes:, api_only_codes: [])
-      Capybara.string(helper.membership_data_streams(membership, names:, subscribed_codes:, api_only_codes:))
+    def cell(membership, names:, subscribed_codes:, api_only_codes: [], portal_codes: nil)
+      Capybara.string(helper.membership_data_streams(membership, names:, subscribed_codes:, api_only_codes:, portal_codes:))
     end
 
     def tags(cell) = cell.all("ul.fr-tags-group li p.fr-tag").map { |tag| tag.text.strip }
@@ -135,14 +135,65 @@ RSpec.describe Portail::MembershipsHelper, type: :helper do
       expect(rendered).not_to have_css(".membership-data-streams__unsubscribed")
     end
 
-    # Une règle et non une liste : elle vaut aussi pour les abonnements à venir. Le lien répond à
-    # « lesquels ? », et son nom accessible dit où il mène.
-    it "says an administrator without habilitation reaches every data stream, linking to the subscriptions" do
-      rendered = cell(membership_with(role: "local_administrator"), names: {}, subscribed_codes: [])
+    # Son périmètre réel, celui du filtre de ses télédossiers : les flux reçus par le portail. Un flux reçu
+    # par l'API ne lui ouvre rien, il n'est pas listé.
+    it "lists the portal data streams of an administrator without habilitation" do
+      rendered = cell(membership_with(role: "local_administrator"),
+        names: {"CERTDC" => "Certificat de décès électronique", "DEMO_API" => "Démonstration"},
+        subscribed_codes: ["CERTDC", "DEMO_API"], api_only_codes: ["DEMO_API"], portal_codes: ["CERTDC"])
+
+      expect(tags(rendered)).to eq(["Certificat de décès électronique"])
+      expect(rendered).not_to have_text("Tous les flux")
+    end
+
+    # Rien de vérifié : la règle, et le lien qui répond à « lesquels ? », son nom accessible disant où il mène.
+    it "says an administrator without habilitation reaches every data stream when the subscriptions are unknown" do
+      rendered = cell(membership_with(role: "local_administrator"), names: {}, subscribed_codes: nil, portal_codes: nil)
 
       expect(rendered).to have_link("Tous les flux", href: "/abonnements")
       expect(rendered).to have_css("a[aria-label='Tous les flux, voir les abonnements de la structure']")
       expect(rendered).not_to have_css(".fr-tag")
+    end
+
+    it "says an administrator without habilitation reaches none when nothing is received through the portal" do
+      rendered = cell(membership_with(role: "local_administrator"), names: {}, subscribed_codes: ["DEMO_API"],
+        api_only_codes: ["DEMO_API"], portal_codes: [])
+
+      expect(rendered).to have_text("Aucun flux")
+      expect(rendered).not_to have_css(".fr-tag")
+    end
+
+    # Une cellule de douze tags étirait la ligne de l'agent : les cinq premiers, le reste sur demande.
+    it "shows five data streams and folds the rest behind a toggle" do
+      codes = %w[A1 A2 A3 A4 A5 A6]
+      membership = membership_with(*codes)
+      rendered = cell(membership, names: {}, subscribed_codes: codes)
+
+      expect(rendered.first("ul.fr-tags-group").all("li").map { it.text.strip }).to eq(%w[A1 A2 A3 A4 A5])
+      toggle = rendered.find("button[aria-expanded='false']")
+      expect(toggle[:"aria-controls"]).to eq("membership-data-streams-more-#{membership.id}")
+      expect(rendered.find(".fr-collapse##{toggle[:"aria-controls"]}", visible: :all)).to have_css("li", text: "A6", visible: :all)
+      # Le libellé suit l'état que le DSFR porte sur `aria-expanded` (application.css) : déplié, le bouton
+      # propose de réduire. Sous la liste entière, les flux dépliés suivent les cinq premiers.
+      expect(toggle).to have_css(".membership-data-streams__more", exact_text: "Voir 1 autre flux")
+      expect(toggle).to have_css(".membership-data-streams__less", exact_text: "Réduire")
+      expect(rendered).to have_xpath("//div[contains(@class, 'fr-collapse')]/following-sibling::button", visible: :all)
+    end
+
+    it "counts the folded data streams" do
+      codes = %w[A1 A2 A3 A4 A5 A6 A7]
+      rendered = cell(membership_with(*codes), names: {}, subscribed_codes: codes)
+
+      expect(rendered).to have_button("Voir les 2 autres flux")
+    end
+
+    it "shows no toggle up to five data streams" do
+      codes = %w[A1 A2 A3 A4 A5]
+      rendered = cell(membership_with(*codes), names: {}, subscribed_codes: codes)
+
+      expect(tags(rendered)).to eq(codes)
+      expect(rendered).not_to have_css("button")
+      expect(rendered).not_to have_css(".fr-collapse")
     end
 
     # Un membre enregistré a toujours une habilitation (Membership#member_habilitated) : la défense

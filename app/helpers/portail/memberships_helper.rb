@@ -39,26 +39,62 @@ module Portail
       l(membership.last_signed_in_at, format: :long)
     end
 
-    # La liste vide se lit selon le rôle, comme le périmètre réel : tout pour l'administrateur,
-    # rien pour un membre (cas qui ne s'enregistre pas, gardé en défense). « Tous les flux » est une
-    # règle et non une liste : elle vaut aussi pour les abonnements à venir, et le lien vers les
-    # abonnements dit lesquels. `subscribed_codes` nil : les abonnements n'ont pas pu être lus, et on
-    # n'accuse pas une habilitation qu'on n'a pas vérifiée. Des tags au nom seul : une douzaine passent
-    # à la ligne dans la cellule au lieu d'étirer la ligne, et les flux se répètent d'un agent à l'autre.
-    def membership_data_streams(membership, names:, subscribed_codes:, api_only_codes:)
+    # Au-delà, le reste se déplie : une cellule de douze tags étirait la ligne de l'agent.
+    VISIBLE_DATA_STREAMS = 5
+
+    # Un administrateur local sans habilitation voit les flux que l'organisation reçoit par le portail,
+    # comme le filtre de ses télédossiers : son périmètre réel, sans les flux par l'API, qui ne lui
+    # ouvrent rien. `portal_codes` nil : les abonnements n'ont pas pu être lus, la règle reste dite, et
+    # le lien vers les abonnements dit lesquels. Un membre sans habilitation ne voit rien (cas qui ne
+    # s'enregistre pas, gardé en défense). `subscribed_codes` nil : on n'accuse pas une habilitation
+    # qu'on n'a pas vérifiée. Des tags au nom seul : ils passent à la ligne dans la cellule au lieu
+    # d'étirer la ligne, et les flux se répètent d'un agent à l'autre.
+    def membership_data_streams(membership, names:, subscribed_codes:, api_only_codes:, portal_codes:)
       if Access::DataStreamPerimeter.unrestricted?(membership)
-        return link_to(t("portail.memberships.data_streams.all"), abonnements_path,
-          class: "fr-link fr-link--sm", aria: {label: t("portail.memberships.data_streams.all_label")})
+        return all_data_streams_link if portal_codes.nil?
+        return t("portail.memberships.data_streams.none") if portal_codes.empty?
+
+        return data_stream_tags(membership, portal_codes, names) { |name, _code| tag.p(name, class: "fr-tag") }
       end
       return t("portail.memberships.data_streams.none") if Access::DataStreamPerimeter.none?(membership)
 
-      codes = membership.data_stream_codes.sort_by { |code| I18n.transliterate(data_stream_name(code, names[code])).downcase }
-      tag.ul(class: "fr-tags-group fr-tags-group--sm membership-data-streams") do
-        safe_join(codes.map { |code| tag.li(data_stream_tag(data_stream_name(code, names[code]), code, subscribed_codes, api_only_codes)) })
+      data_stream_tags(membership, membership.data_stream_codes, names) do |name, code|
+        data_stream_tag(name, code, subscribed_codes, api_only_codes)
       end
     end
 
     private
+
+    def all_data_streams_link
+      link_to(t("portail.memberships.data_streams.all"), abonnements_path,
+        class: "fr-link fr-link--sm", aria: {label: t("portail.memberships.data_streams.all_label")})
+    end
+
+    # Rangés par nom, sans accent ni casse ; au-delà de VISIBLE_DATA_STREAMS, le reste dans un repli DSFR
+    # que son bouton déplie. Un identifiant par rattachement : plusieurs replis sur la page. Le bouton
+    # sous la liste entière, pour que les flux dépliés suivent les cinq premiers ; ses deux libellés, et
+    # celui que montre l'état porté par `aria-expanded` (application.css) : déplié, il propose de réduire.
+    def data_stream_tags(membership, codes, names)
+      named = codes.map { |code| [code, data_stream_name(code, names[code])] }
+        .sort_by { |_code, name| I18n.transliterate(name).downcase }
+      items = named.map { |code, name| tag.li(yield(name, code)) }
+      visible, folded = items.first(VISIBLE_DATA_STREAMS), items.drop(VISIBLE_DATA_STREAMS)
+      list = tag.ul(safe_join(visible), class: "fr-tags-group fr-tags-group--sm membership-data-streams")
+      return list if folded.empty?
+
+      id = "membership-data-streams-more-#{membership.id}"
+      labels = safe_join([
+        tag.span(t("portail.memberships.data_streams.more", count: folded.size), class: "membership-data-streams__more"),
+        tag.span(t("portail.memberships.data_streams.less"), class: "membership-data-streams__less")
+      ])
+      safe_join([
+        list,
+        tag.div(tag.ul(safe_join(folded), class: "fr-tags-group fr-tags-group--sm membership-data-streams"),
+          id:, class: "fr-collapse"),
+        tag.button(labels, type: "button", class: "fr-btn fr-btn--tertiary-no-outline fr-btn--sm membership-data-streams__toggle",
+          aria: {expanded: "false", controls: id})
+      ])
+    end
 
     # Hors abonnement, ou abonné seulement par l'API, le tag lui-même change d'allure : un badge à côté se
     # perdait parmi douze tags. Le texte le dit aussi, la couleur seule ne suffit pas. Par l'API, une

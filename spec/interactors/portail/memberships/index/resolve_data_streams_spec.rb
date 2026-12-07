@@ -22,6 +22,7 @@ RSpec.describe Portail::Memberships::Index::ResolveDataStreams do
     expect(result.data_stream_names).to eq({"CERTDC" => "Certificat de décès électronique"})
     expect(result.subscribed_data_stream_codes).to eq(%w[CERTDC SANS_NOM DEMO_API])
     expect(result.api_only_data_stream_codes).to eq(%w[DEMO_API])
+    expect(result.portal_data_stream_codes).to eq(%w[CERTDC SANS_NOM])
   end
 
   # nil et non une liste vide : rien n'a été vérifié, aucune habilitation ne doit passer pour
@@ -35,5 +36,6 @@ RSpec.describe Portail::Memberships::Index::ResolveDataStreams do
     expect(result.data_stream_names).to eq({})
     expect(result.subscribed_data_stream_codes).to be_nil
     expect(result.api_only_data_stream_codes).to be_nil
+    expect(result.portal_data_stream_codes).to be_nil
   end
 end
