@@ -40,8 +40,9 @@ module Portail
       authorize [:portail, @membership]
       return unless read_subscriptions
 
+      @data_stream_scope = data_stream_scope
       result = Memberships::Create.call(membership: @membership, subscriptions: @subscriptions,
-        actor: current_agent, request_id: request.request_id)
+        data_stream_scope: @data_stream_scope, actor: current_agent, request_id: request.request_id)
       return redirect_to(agents_path, notice: t(".added", email: @membership.email)) if result.success?
 
       # Les erreurs sont sur le rattachement, que le formulaire ré-affiche avec la saisie.
@@ -54,6 +55,10 @@ module Portail
     def membership_params
       params.expect(membership: [:email, :role, :job_title, :phone_number, :mobile_phone_number, data_stream_codes: []])
     end
+
+    # L'étendue des flux d'un administrateur local, hors du rattachement : ce n'est pas un attribut, elle juge
+    # seulement les codes. Absente quand le navigateur ne l'envoie pas ; toute autre valeur aussi.
+    def data_stream_scope = params[:data_stream_scope].presence_in(%w[all some])
 
     # Les flux proposés, et ceux que l'envoi accepte, sont ceux de l'organisation : relus à chaque requête.
     # Faux quand l'amont ne répond pas : la page d'indisponibilité est rendue, rien n'est écrit.

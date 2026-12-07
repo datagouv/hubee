@@ -14,6 +14,7 @@ module Portail
           membership.validate
           relay_new_agent_email_errors
           unsubscribed_codes.each { membership.errors.add(:data_stream_codes, :not_subscribed, code: it) }
+          membership.errors.add(:data_stream_codes, :required_when_restricted) if restricted_without_data_stream?
           context.fail! if membership.errors.any?
         end
 
@@ -36,6 +37,12 @@ module Portail
         # Quoi que le navigateur ait posté, ou qu'un abonnement ait disparu depuis l'affichage : les cases ne
         # proposent que les flux abonnés hors API.
         def unsubscribed_codes = membership.data_stream_codes - context.subscriptions.grantable_data_stream_codes
+
+        # « Seulement certains flux » sans case cochée : la liste vide donnerait tous les flux à l'administrateur
+        # local, le contraire de son choix. Un membre n'a pas d'étendue, celle qu'il a laissée cochée ne compte pas.
+        def restricted_without_data_stream?
+          context.data_stream_scope == "some" && membership.local_administrator? && membership.data_stream_codes.empty?
+        end
       end
     end
   end

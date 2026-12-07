@@ -54,6 +54,7 @@ fr:
               siret_already_attached: désigne un SIRET auquel l'agent est déjà rattaché
             data_stream_codes:
               required_for_member: doit compter au moins un flux pour un membre
+              required_when_restricted: doit compter au moins un flux quand seuls certains flux sont choisis
               not_subscribed: "contient un flux auquel l'organisation n'est pas abonnée par le portail : « %{code} »"
               too_many: "ne peut pas compter plus de %{count} codes distincts"
               invalid_code: "contient un code invalide : « %{code} »"

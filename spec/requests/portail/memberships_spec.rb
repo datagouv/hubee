@@ -206,8 +206,8 @@ RSpec.describe "Portail::Memberships", type: :request do
       end
     end
 
-    def add(email: "alice.martin@ville.fr", role: "member", data_stream_codes: ["CERTDC"], **details)
-      post "/agents", params: {membership: {email:, role:, data_stream_codes:, **details}}
+    def add(email: "alice.martin@ville.fr", role: "member", data_stream_codes: ["CERTDC"], data_stream_scope: nil, **details)
+      post "/agents", params: {membership: {email:, role:, data_stream_codes:, **details}, data_stream_scope:}.compact
     end
 
     def written = [Agent.count, Membership.count, DataStreamAccess.count, Event.count]
@@ -309,7 +309,7 @@ RSpec.describe "Portail::Memberships", type: :request do
         expect(page).to have_unchecked_field("Administrateur local")
         expect(page).not_to have_css("label[for='membership_role_local_administrator'] .fr-hint-text")
         # L'étendue des flux n'est à choisir que pour l'administrateur local : cachée au membre, rôle par
-        # défaut. Hors du rattachement : le serveur ne lit que le rôle et les codes.
+        # défaut. Hors du rattachement : ce n'est pas un attribut.
         expect(page).to have_css("form[data-controller='data-stream-scope']")
         expect(page).to have_css("#membership-data-stream-scope[hidden]", visible: :hidden)
         expect(page.all("input[type='radio'][name='data_stream_scope']", visible: :hidden).map { it[:value] })
@@ -485,6 +485,45 @@ RSpec.describe "Portail::Memberships", type: :request do
         expect(response).to redirect_to("/agents")
         expect(Membership.joins(:agent).find_by!(agents: {email: "alice.martin@ville.fr"}))
           .to have_attributes(role: "local_administrator", data_stream_codes: [])
+      end
+
+      # « Seulement certains flux » sans case cochée : la liste vide donnerait tous les flux. Le choix reste
+      # affiché, les cases avec lui, et le motif sous les habilitations.
+      it "refuses a local administrator restricted to some data streams without any" do
+        sign_in_with_proof
+        stub_organisation_subscriptions
+
+        expect { add(role: "local_administrator", data_stream_codes: [], data_stream_scope: "some") }.not_to change { written }
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(page).to have_css("#membership-data-stream-codes-messages .fr-message--error",
+          text: "Habilitations doit compter au moins un flux quand seuls certains flux sont choisis")
+        expect(page).to have_field("Seulement certains flux", type: "radio", checked: true)
+        expect(page).to have_field("Certificat de décès électronique", checked: false, disabled: false)
+        expect(page).to have_field("AEC", checked: false, disabled: false)
+      end
+
+      it "adds a local administrator restricted to some data streams" do
+        sign_in_with_proof
+        stub_organisation_subscriptions
+
+        add(role: "local_administrator", data_stream_codes: ["CERTDC"], data_stream_scope: "some")
+
+        expect(response).to redirect_to("/agents")
+        expect(Membership.joins(:agent).find_by!(agents: {email: "alice.martin@ville.fr"}))
+          .to have_attributes(role: "local_administrator", data_stream_codes: ["CERTDC"])
+      end
+
+      # Le choix d'étendue reste coché quand on revient au membre : il ne compte pas pour lui.
+      it "adds a member with his data streams whatever the scope left checked" do
+        sign_in_with_proof
+        stub_organisation_subscriptions
+
+        add(data_stream_codes: ["CERTDC"], data_stream_scope: "all")
+
+        expect(response).to redirect_to("/agents")
+        expect(Membership.joins(:agent).find_by!(agents: {email: "alice.martin@ville.fr"}))
+          .to have_attributes(role: "member", data_stream_codes: ["CERTDC"])
       end
 
       it "adds the agent when the proof is 14 minutes old" do

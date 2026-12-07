@@ -4,7 +4,7 @@ import { Controller } from "@hotwired/stimulus"
 // désactivées, le navigateur n'en envoie aucune, et un administrateur local sans habilitation voit tous les
 // flux. Certains : elles reviennent, en retrait, cochées comme avant. Choisir l'administrateur local propose
 // tous les flux ; le membre, qui a toujours une habilitation, n'a que les cases. Le serveur reste l'autorité :
-// il ne lit que le rôle et les codes.
+// il refuse « certains » sans case cochée.
 export default class extends Controller {
   static targets = ["role", "scope", "all", "some", "code", "statuses"]
 
