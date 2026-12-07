@@ -76,4 +76,19 @@ RSpec.describe Portail::Delivery::Criteria do
       expect(described_class.from_params({tri: "updated_at"})).not_to be_filtered
     end
   end
+
+  # La seule vérification locale : l'amont refuserait la période sous un motif générique. Une date
+  # illisible reste son affaire.
+  describe "#inverted_period?" do
+    it "is true only when both dates parse and the end precedes the start" do
+      expect(described_class.from_params({du: "2026-06-10", au: "2026-06-01"})).to be_inverted_period
+      expect(described_class.from_params({du: "2026-06-01", au: "2026-06-01"})).not_to be_inverted_period
+      expect(described_class.from_params({du: "2026-06-01", au: "2026-06-10"})).not_to be_inverted_period
+      expect(described_class.from_params({du: "2026-06-10"})).not_to be_inverted_period
+      expect(described_class.from_params({au: "2026-06-01"})).not_to be_inverted_period
+      expect(described_class.from_params({du: "abc", au: "2026-06-01"})).not_to be_inverted_period
+      # Au-delà de 128 caractères, Date.iso8601 lève une ArgumentError et non une Date::Error.
+      expect(described_class.from_params({du: "2" * 129, au: "2026-06-01"})).not_to be_inverted_period
+    end
+  end
 end

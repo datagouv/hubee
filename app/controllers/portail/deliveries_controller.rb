@@ -3,8 +3,8 @@
 module Portail
   class DeliveriesController < Portail::BaseController
     def index
-      # Ce que l'URL demande, relu par la vue pour réécrire chaque lien. Aucune validation :
-      # l'amont tranche, et son refus est affiché plutôt que corrigé en douce.
+      # Ce que l'URL demande, relu par la vue pour réécrire chaque lien. L'amont tranche, et son
+      # refus est affiché plutôt que corrigé en douce ; seule la période inversée est refusée ici.
       @criteria = Delivery::Criteria.from_params(params)
 
       result = Deliveries::Index.call(
@@ -14,7 +14,7 @@ module Portail
       unless result.success?
         # Rien à borner : aucune page n'a été lue.
         skip_policy_scope
-        return explain_failure(result.error)
+        return explain_failure(result)
       end
 
       # Les flux que le formulaire propose : le périmètre, borné plus haut. Leurs intitulés, pour
@@ -26,6 +26,7 @@ module Portail
       # réellement servi, sans lui faire confiance. La policy est nommée : Pundit ne la
       # déduirait pas d'un tableau. La liste brute reste ici : la vue ne voit que le borné.
       @page = result.list.page
+      @counts_by_state = @page.counts_by_state
       @deliveries = policy_scope(result.list.deliveries, policy_scope_class: DeliveryPolicy::Scope)
 
       # L'amont n'a pas tenu son contrat : signalé, pas refusé en bloc. Un filtre non respecté
@@ -61,13 +62,22 @@ module Portail
     end
 
     # Toujours 200, sur la page de la liste. Deux familles : le portail refuse de lui-même, ou
-    # l'amont a échoué, et la vue ne dit alors que la conséquence, le flash portant le motif.
-    def explain_failure(error)
-      if error == :no_habilitation
+    # l'amont a échoué, et la vue ne dit alors que la conséquence, le flash portant le motif. Une
+    # période inversée garde la page et le formulaire, qui porte l'erreur et permet de la corriger :
+    # les flux proposés sont déjà résolus ; le menu, les états servis sans compteurs, que seul l'amont
+    # donne.
+    def explain_failure(result)
+      case result.error
+      when :no_habilitation
         @failure = :no_habilitation
+      when :inverted_period
+        @failure = :inverted_period
+        @counts_by_state = Access::StatePerimeter::SERVED_STATES.index_with(nil)
+        @selectable_data_streams = result.selectable_data_streams
+        @data_stream_names = result.data_stream_names
       else
         @failure = :upstream
-        flash.now[:alert] = t("portail.deliveries.errors.#{error}")
+        flash.now[:alert] = t("portail.deliveries.errors.#{result.error}")
       end
     end
 

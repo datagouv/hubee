@@ -4,7 +4,8 @@ module Portail
   class Delivery
     # Ce que l'agent demande à la liste, lu dans l'URL et réécrit dans chaque lien de la page : le
     # filtre et le tri survivent au changement d'état et de page. Les valeurs restent des chaînes :
-    # aucune validation ici, l'amont tranche et son refus est affiché plutôt que corrigé en douce.
+    # l'amont tranche et son refus est affiché plutôt que corrigé en douce. Une exception, la période
+    # inversée : l'amont la refuserait sous un motif générique, le portail la refuse sous le sien.
     class Criteria < Data.define(
       :state, :data_stream_codes, :number, :transmitted_from, :transmitted_to, :sort, :direction
     )
@@ -57,6 +58,17 @@ module Portail
       end
 
       def filtered? = FILTERS.any? { |member| public_send(member).present? }
+
+      # Une date illisible n'est pas une période inversée : elle reste l'affaire de l'amont.
+      # ArgumentError et non Date::Error, qui en hérite : au-delà de 128 caractères, Date.iso8601
+      # lève la première.
+      def inverted_period?
+        return false unless transmitted_from && transmitted_to
+
+        Date.iso8601(transmitted_to) < Date.iso8601(transmitted_from)
+      rescue ArgumentError
+        false
+      end
     end
   end
 end

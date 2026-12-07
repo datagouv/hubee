@@ -16,6 +16,9 @@ module Portail
           # Avant l'appel : l'amont sert cet état, et la policy viderait la page en silence.
           context.fail!(error: :invalid_request) unless Access::StatePerimeter.covers?(criteria.state)
 
+          # Avant l'appel : l'amont la refuserait sous un motif générique, que l'agent ne saurait corriger.
+          context.fail!(error: :inverted_period) if criteria.inverted_period?
+
           context.list = fetch
         end
 

@@ -55,6 +55,17 @@ RSpec.describe Portail::Deliveries::Index::FetchList do
     expect(result.error).to eq(:no_habilitation)
   end
 
+  # L'amont refuserait la période sous un motif générique : le portail la refuse avant, sous le sien.
+  it "fails with an inverted period without calling the upstream when the end precedes the start" do
+    expect(Portail::HubAPI::Deliveries).not_to receive(:list)
+
+    result = described_class.call(membership: membership, criteria: criteria(du: "2026-06-10", au: "2026-06-01"),
+      requested_data_streams: ["CERTDC"], page: 1)
+
+    expect(result).to be_failure
+    expect(result.error).to eq(:inverted_period)
+  end
+
   # L'amont accepterait cet état : le refus est celui du portail, avant tout appel, et il se
   # lit comme un refus amont, même erreur.
   it "fails as an invalid request without calling the upstream for a state the portal does not serve" do

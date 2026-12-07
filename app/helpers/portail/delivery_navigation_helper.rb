@@ -9,14 +9,14 @@ module Portail
     # compteur est du texte, pas un badge : le DSFR réserve le badge à un usage non cliquable.
     # Le filtre et le tri suivent d'un état à l'autre : seul l'état change dans le lien.
     # Le lien est une boîte flex : la marge automatique renvoie le compteur au bord, et le
-    # retrait garde un blanc quand le libellé est long.
+    # retrait garde un blanc quand le libellé est long. Un compte nil, inconnu, ne s'affiche pas.
     def delivery_state_menu_link(state, count, criteria:)
       link_to(teledossiers_path(**criteria.with(state: state).link_params), class: "fr-sidemenu__link",
         "aria-current": ("page" if state == criteria.state)) do
         safe_join([
           delivery_state_label(state),
-          tag.span(count, class: "fr-text--sm fr-text-mention--grey fr-ml-auto fr-pl-1w")
-        ], " ")
+          (tag.span(count, class: "fr-text--sm fr-text-mention--grey fr-ml-auto fr-pl-1w") unless count.nil?)
+        ].compact, " ")
       end
     end
 
