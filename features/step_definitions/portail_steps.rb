@@ -250,6 +250,17 @@ Quand("il filtre sur les télédossiers transmis jusqu'au {string}") do |date|
   click_button "Filtrer"
 end
 
+# Le bouton attendu d'abord : dans un navigateur, la connexion peut ne pas avoir fini d'arriver sur la liste.
+Quand("il saisit le début de période {string}") do |date|
+  find("button.fr-accordion__btn[aria-controls='delivery-filters']")
+  open_filters
+  fill_in "À partir du", with: Date.parse(date)
+end
+
+Alors("la fin de période ne peut pas précéder le {string}") do |date|
+  expect(page).to have_field("Jusqu'au") { |field| field[:min] == date }
+end
+
 Quand("il cherche le numéro {string}") do |number|
   open_filters
   fill_in "Numéro de télédossier", with: number

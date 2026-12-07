@@ -563,10 +563,10 @@ RSpec.describe "Portail::Deliveries", type: :request do
 
         expect(response).to have_http_status(:success)
 
-        # Le panneau est ouvert : un filtre est posé, il doit se voir.
+        # Le panneau reste replié : les tags des filtres actifs disent déjà ce qui restreint la liste.
         expect(Capybara.string(response.body))
-          .to have_css("section.fr-accordion button[aria-controls='delivery-filters'][aria-expanded='true']")
-        form = Capybara.string(response.body).find("form[action='/teledossiers'][method='get']")
+          .to have_css("section.fr-accordion button[aria-controls='delivery-filters'][aria-expanded='false']")
+        form = Capybara.string(response.body).find("form[action='/teledossiers'][method='get']", visible: :all)
         # Un groupe de cases, pas un select : nhube permettait plusieurs flux à la fois.
         expect(form).to have_css("fieldset legend", text: "Flux")
         expect(form).to have_checked_field("AEC")
@@ -574,7 +574,8 @@ RSpec.describe "Portail::Deliveries", type: :request do
         expect(form).to have_field("À partir du", with: "2026-08-01", type: "date")
         expect(form).to have_field("Jusqu'au", with: "2026-08-31", type: "date")
         # Rien n'est transmis dans le futur : le sélecteur s'arrête à aujourd'hui.
-        expect(form).to have_css("input[type='date'][max='2026-09-08']", count: 2)
+        expect(form).to have_css("input[type='date'][name='au'][max='2026-09-08']")
+        expect(form).to have_css("input[type='date'][name='du'][max='2026-09-08']")
         expect(form).to have_field("statut", type: "hidden", with: "done")
         # Le tri aussi voyage en champs cachés : filtrer ne doit pas remettre l'ordre par défaut.
         expect(form).to have_field("tri", type: "hidden", with: "updated_at")
@@ -685,6 +686,136 @@ RSpec.describe "Portail::Deliveries", type: :request do
         expect(Capybara.string(response.body)).to have_button("Filtrer")
       end
 
+      # Les tags des filtres actifs disent ce qui restreint la liste : le panneau, refermé, ne se rouvre
+      # ni après l'envoi ni d'un état à l'autre.
+      it "keeps the filter panel folded once a filter is applied" do
+        sign_in_member
+        expect(Portail::HubAPI::Deliveries).to receive(:list).and_return(upstream_list)
+
+        get "/teledossiers", params: {flux: "CERTDC"}
+
+        expect(Capybara.string(response.body))
+          .to have_css("section.fr-accordion button[aria-controls='delivery-filters'][aria-expanded='false']")
+        expect(Capybara.string(response.body)).to have_no_css("#delivery-filters.fr-collapse--expanded")
+      end
+
+      # L'amont refuserait la période sous un motif générique, et la page perdait le formulaire qui
+      # permet de la corriger.
+      it "shows the filters open with the period error, and no list, when the end precedes the start" do
+        sign_in_member
+        expect(Portail::HubAPI::Deliveries).not_to receive(:list)
+
+        get "/teledossiers", params: {du: "2026-06-10", au: "2026-06-01"}
+
+        expect(response).to have_http_status(:success)
+        page = Capybara.string(response.body)
+        expect(page).to have_css("section.fr-accordion button[aria-controls='delivery-filters'][aria-expanded='true']")
+        expect(page).to have_css("#delivery-period.fr-fieldset--error .fr-message--error",
+          text: "La date de fin doit être égale ou postérieure à la date de début.")
+        expect(page).to have_field("À partir du", with: "2026-06-10")
+        expect(page).to have_field("Jusqu'au", with: "2026-06-01")
+        expect(page).to have_text("Corrigez la période de transmission pour afficher les télédossiers.")
+        expect(page).to have_no_css("table")
+        expect(page).to have_no_css(".fr-alert--error")
+        # La page garde sa mise en page : le menu des états, sans compteurs, que seul l'amont donne, et
+        # dont chaque lien garde la période à corriger. Le message tient la place de la liste.
+        menu = page.find("nav.fr-sidemenu")
+        expect(menu.all("a.fr-sidemenu__link").map { it.text.strip })
+          .to eq(["Nouveau", "Reçu", "En cours", "En attente de compléments", "Traité", "Refusé", "Clos"])
+        expect(menu).to have_css("a[aria-current='page']", exact_text: "Nouveau")
+        expect(menu).to have_css("a[href*='statut=done'][href*='du=2026-06-10'][href*='au=2026-06-01']", exact_text: "Traité")
+        expect(page.find(".fr-col-md-8")).to have_css("p.fr-text--lead", text: "Corrigez la période de transmission")
+        # Annoncé dès le titre, que le lecteur d'écran lit au chargement.
+        expect(page).to have_title("Erreur - Mes télédossiers - HubEE", exact: true)
+      end
+
+      # La matrice rôle × habilitation : le formulaire réaffiché propose les flux du périmètre de chacun.
+      it "offers a habilitated local administrator only their data streams with the period error" do
+        sign_in_local_administrator(data_stream_codes: ["CERTDC"])
+        expect(Portail::HubAPI::Deliveries).not_to receive(:list)
+
+        get "/teledossiers", params: {du: "2026-06-10", au: "2026-06-01"}
+
+        page = Capybara.string(response.body)
+        expect(page).to have_css("#delivery-period.fr-fieldset--error")
+        expect(page.all("input[name='flux[]']").map { it[:value] }).to eq(["CERTDC"])
+      end
+
+      it "offers a local administrator without habilitation every portal data stream with the period error" do
+        sign_in_local_administrator
+        expect(Portail::HubAPI::Deliveries).not_to receive(:list)
+
+        get "/teledossiers", params: {du: "2026-06-10", au: "2026-06-01"}
+
+        page = Capybara.string(response.body)
+        expect(page).to have_css("#delivery-period.fr-fieldset--error")
+        expect(page.all("input[name='flux[]']").map { it[:value] }).to eq(["AEC", "CERTDC"])
+      end
+
+      it "offers a habilitated member only their data streams with the period error" do
+        sign_in_member(data_stream_codes: ["AEC"])
+        expect(Portail::HubAPI::Deliveries).not_to receive(:list)
+
+        get "/teledossiers", params: {du: "2026-06-10", au: "2026-06-01"}
+
+        page = Capybara.string(response.body)
+        expect(page).to have_css("#delivery-period.fr-fieldset--error")
+        expect(page.all("input[name='flux[]']").map { it[:value] }).to eq(["AEC"])
+      end
+
+      # Au-delà de 128 caractères, la date fait lever Date.iso8601 autrement : l'amont la refuse comme une
+      # autre, sans erreur serveur.
+      it "leaves an overlong date to the upstream, whose refusal is shown" do
+        sign_in_member
+        expect(Portail::HubAPI::Deliveries).to receive(:list)
+          .and_raise(Portail::HubAPI::InvalidRequest, "transmitted_from is invalid")
+
+        get "/teledossiers", params: {du: "2" * 129, au: "2026-06-01"}
+
+        expect(response).to have_http_status(:success)
+        expect(Capybara.string(response.body)).to have_css(".fr-alert--error", text: "L'état, le filtre ou la page demandés n'existent pas.")
+      end
+
+      # Une date illisible reste l'affaire de l'amont, qui la refuse : ce n'est pas une période inversée.
+      it "leaves an unreadable date to the upstream, whose refusal is shown" do
+        sign_in_member
+        expect(Portail::HubAPI::Deliveries).to receive(:list)
+          .and_raise(Portail::HubAPI::InvalidRequest, "transmitted_from is invalid")
+
+        get "/teledossiers", params: {du: "abc", au: "2026-06-01"}
+
+        expect(response).to have_http_status(:success)
+        expect(Capybara.string(response.body)).to have_css(".fr-alert--error", text: "L'état, le filtre ou la page demandés n'existent pas.")
+      end
+
+      # Les bornes croisées sont posées par le navigateur seul (period_controller.js) : rendues ici, elles
+      # empêcheraient, sans JavaScript, de déplacer une date au-delà de l'autre en un envoi. Le serveur
+      # refuse la période inversée de toute façon.
+      it "bounds both dates by today alone, leaving the cross bounds to the browser" do
+        travel_to Time.zone.local(2026, 9, 8, 12)
+        sign_in_member
+        expect(Portail::HubAPI::Deliveries).to receive(:list).and_return(upstream_list)
+
+        get "/teledossiers", params: {du: "2026-06-01", au: "2026-06-10"}
+
+        page = Capybara.string(response.body)
+        expect(page).to have_css("input[name='du'][max='2026-09-08']:not([min])", visible: :all)
+        expect(page).to have_css("input[name='au'][max='2026-09-08']:not([min])", visible: :all)
+        expect(page).to have_css("fieldset#delivery-period[data-controller='period'][data-period-today-value='2026-09-08']", visible: :all)
+      end
+
+      it "explains that only the portal deliveries of active subscriptions are listed" do
+        sign_in_member
+        expect(Portail::HubAPI::Deliveries).to receive(:list).and_return(upstream_list)
+
+        get "/teledossiers"
+
+        expect(Capybara.string(response.body)).to have_text(
+          "Seuls les télédossiers des abonnements actifs reçus par le portail s'affichent ici. " \
+          "Ceux des abonnements reçus par l'API sont traités dans le logiciel métier de votre structure."
+        )
+      end
+
       # Le formulaire reste sur la liste vide : c'est lui qui permet de lever le filtre.
       it "keeps the filter form and says so when nothing matches the filters" do
         sign_in_member
@@ -793,8 +924,6 @@ RSpec.describe "Portail::Deliveries", type: :request do
         get "/teledossiers", params: {statut: "done", numero: "ID22026", flux: "AEC", ordre: "asc"}
 
         expect(response).to have_http_status(:success)
-        expect(Capybara.string(response.body))
-          .to have_css("section.fr-accordion button[aria-controls='delivery-filters'][aria-expanded='true']")
         form = Capybara.string(response.body).find("form[action='/teledossiers'][method='get']")
         # Un champ seul : un libellé avec sa description, pas une légende.
         expect(form.first("fieldset, .fr-input-group")).to have_field("Numéro de télédossier", type: "search", with: "ID22026")

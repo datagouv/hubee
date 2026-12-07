@@ -271,6 +271,13 @@ Fonctionnalité: Les télédossiers de l'organisation
     Quand il filtre sur les télédossiers transmis jusqu'au "2026-08-31"
     Alors il ne voit que le télédossier "DGS-CERTDC-0000000000003-01"
 
+  # Le calendrier suit la saisie : la fin ne peut pas précéder le début. Le serveur refuse de toute façon.
+  @javascript
+  Scénario: L'agent ne peut pas choisir une fin de période avant son début
+    Étant donné il s'est connecté
+    Quand il saisit le début de période "2026-08-20"
+    Alors la fin de période ne peut pas précéder le "2026-08-20"
+
   # Les plus récentes d'abord par défaut : un clic sur l'en-tête inverse l'ordre.
   Scénario: L'agent inverse l'ordre de transmission
     Étant donné l'API amont sert aussi un télédossier "DGS-CERTDC-0000000000003-01" transmis le "2026-08-20"
