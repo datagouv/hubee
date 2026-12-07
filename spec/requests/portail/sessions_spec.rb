@@ -123,6 +123,27 @@ RSpec.describe "Portail::Sessions", type: :request do
       end
     end
 
+    # Le refus d'un rattachement absent : l'agent n'apprend pas que son accès est désactivé, la trace
+    # le dit au support.
+    context "when the membership of the organisation is deactivated" do
+      it "refuses access as if the agent were not attached, and records why" do
+        agent = create(:agent, provider_sub: "sub-known")
+        link = OrganizationLink.find_or_create_by!(siret: ProConnectTestHelper::TEST_SIRET, insee_code: "00001")
+        create(:membership, agent:, organization_link: link, active: false)
+        mock_proconnect(sub: "sub-known", email: agent.email, organization_label: "Commune de Clamart")
+
+        expect { proconnect_callback }.not_to change(ProviderSession.granted, :count)
+
+        expect(response).to redirect_to(denied_path)
+        follow_redirect!
+        expect(response).to have_http_status(:forbidden)
+        expect(Capybara.string(response.body)).to have_text("Vous n'êtes pas autorisé au titre de cette organisation")
+        expect(Capybara.string(response.body)).to have_text("Commune de Clamart")
+        expect(AccessDecision.last).to have_attributes(outcome: "denied",
+          reason: "deactivated_membership", agent_id: agent.id)
+      end
+    end
+
     context "when the sub is known but the email does not match" do
       it "refuses access and explains why" do
         create(:agent, provider_sub: "sub-known", email: "enrolled@example.gouv.fr")

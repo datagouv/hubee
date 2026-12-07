@@ -18,8 +18,8 @@ RSpec.describe Portail::BaseController, type: :controller do
     end
   end
 
-  def sign_in(created_at: Time.current, updated_at: Time.current)
-    provider_session = create(:provider_session, membership: create(:membership),
+  def sign_in(created_at: Time.current, updated_at: Time.current, membership: create(:membership))
+    provider_session = create(:provider_session, membership:,
       created_at:, updated_at:)
     session[:provider_session_id] = provider_session.id
   end
@@ -80,6 +80,17 @@ RSpec.describe Portail::BaseController, type: :controller do
       sign_in(updated_at: 31.minutes.ago)
 
       expect { get :index }.to change(ProviderSession, :count).by(-1)
+    end
+
+    # Désactiver un rattachement ferme l'accès dès la requête suivante, comme le retirer.
+    it "closes the session of a membership deactivated since it opened" do
+      membership = create(:membership)
+      sign_in(membership:)
+      membership.update!(active: false)
+
+      expect { get :index }.to change(ProviderSession, :count).by(-1)
+      expect(response).to redirect_to(root_path)
+      expect(session[:provider_session_id]).to be_nil
     end
 
     # Une écriture par requête serait inutilement coûteuse.

@@ -39,6 +39,13 @@ RSpec.describe API::Internal::V1::MembershipUpdate do
       )
     end
 
+    it "refuses an active that is not the JSON boolean true or false" do
+      membership = habilitated_member
+
+      expect(errors_of(update(membership, {"active" => "false"}))).to eq(active: [{error: :inclusion, value: "false"}])
+      expect(update(membership, {"active" => false})).to be_valid
+    end
+
     it "refuses a member left without any code" do
       expect(errors_of(update(habilitated_member, {"data_stream_codes" => []})))
         .to eq(data_stream_codes: [{error: :required_for_member}])
@@ -89,7 +96,7 @@ RSpec.describe API::Internal::V1::MembershipUpdate do
 
       expect(element.final_state).to eq(
         role: "local_administrator", data_stream_codes: ["CERTDC"], job_title: "Officier d'état civil",
-        phone_number: "+33123456789", mobile_phone_number: nil
+        phone_number: "+33123456789", mobile_phone_number: nil, active: true
       )
     end
 
@@ -99,12 +106,17 @@ RSpec.describe API::Internal::V1::MembershipUpdate do
       element = update(membership, {"job_title" => "", "phone_number" => nil})
 
       expect(element.final_state).to eq(
-        role: "member", data_stream_codes: ["CERTDC"], job_title: nil, phone_number: nil, mobile_phone_number: nil
+        role: "member", data_stream_codes: ["CERTDC"], job_title: nil, phone_number: nil, mobile_phone_number: nil,
+        active: true
       )
     end
   end
 
   describe "#changes" do
+    it "gives a deactivation, before and after" do
+      expect(update(habilitated_member, {"active" => false}).changes).to eq(active: [true, false])
+    end
+
     it "gives each changed field, before and after" do
       element = update(habilitated_member, {"data_stream_codes" => ["DECES", "CERTDC"], "role" => "member"})
 

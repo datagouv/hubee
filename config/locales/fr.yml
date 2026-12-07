@@ -65,6 +65,9 @@ fr:
               not_a_string: *not_a_string
             role:
               not_a_string: *not_a_string
+            active:
+              inclusion: doit valoir true ou false
+              not_a_string: *not_a_string
             search:
               not_a_string: *not_a_string
         api/internal/v1/agent_create_form:
@@ -141,6 +144,8 @@ fr:
               inconsistent: ne s'applique qu'à un administrateur local sans flux sélectionné
         api/internal/v1/membership_update:
           attributes:
+            active:
+              inclusion: doit être le booléen JSON true ou false
             siret:
               immutable: &immutable "ne se modifie pas : retirez le rattachement et créez-en un autre"
             insee_code:
@@ -444,12 +449,14 @@ fr:
           heading: Votre connexion n'a pas atteint le niveau demandé
           body: Votre compte ProConnect n'a pas pu être protégé par un second facteur d'authentification. Reconnectez-vous et allez au bout de l'étape de double authentification proposée par ProConnect.
         unnamed_organization: l'organisation que vous avez choisie
-        organization_mismatch:
+        organization_mismatch: &organization_mismatch
           heading: Vous n'êtes pas autorisé au titre de cette organisation
           body: "Aucun rattachement ne vous autorise à entrer au titre de %{organization}. Si vous appartenez à plusieurs organisations, réessayez avec une autre ; sinon, contactez votre administration."
         second_factor_required:
           heading: Un second facteur d'authentification est obligatoire
           body: HubEE demande un second facteur d'authentification à tous les agents, et votre connexion n'a pas pu en être protégée. Reconnectez-vous et allez au bout de l'étape proposée par ProConnect, qui prend en charge son installation.
+        # Un rattachement désactivé se lit comme un rattachement absent : seule la trace les distingue.
+        deactivated_membership: *organization_mismatch
         email_mismatch:
           heading: Votre adresse ne correspond pas à votre compte
           body: "L'adresse de votre compte ProConnect n'est plus celle enregistrée par HubEE. Par précaution, l'accès est suspendu : demandez sa mise à jour à votre administration, puis reconnectez-vous."
@@ -462,6 +469,7 @@ fr:
       roles:
         local_administrator: Administrateur local
         member: Membre
+      deactivated: Désactivé
       data_streams:
         all: Tous les flux
         all_label: Tous les flux, voir les abonnements de la structure

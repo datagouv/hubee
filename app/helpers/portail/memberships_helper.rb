@@ -7,9 +7,18 @@ module Portail
 
     # Le nom de famille d'abord, comme le tri, et en capitales pour qu'on ne le prenne pas pour
     # un prénom. Les capitales ne valent qu'à l'affichage : la donnée garde sa casse.
+    #
+    # Un rattachement désactivé reste listé, un badge sous le nom : l'administrateur local sait pourquoi
+    # l'agent n'entre plus, et pourquoi il ne peut pas l'ajouter de nouveau. Sous le nom plutôt qu'à côté
+    # du rôle : c'est la colonne qu'on parcourt, et le statut ne se lit pas comme un second rôle.
     def membership_agent_name(membership)
       agent = membership.agent
-      [agent.last_name&.upcase, agent.first_name].compact_blank.join(" ").presence || MISSING
+      name = [agent.last_name&.upcase, agent.first_name].compact_blank.join(" ").presence || MISSING
+      return name if membership.active?
+
+      # Un saut de ligne : le badge du DSFR est en ligne, et collerait au nom.
+      safe_join([name, tag.br, tag.p(t("portail.memberships.deactivated"),
+        class: "fr-badge fr-badge--sm fr-badge--error fr-badge--no-icon fr-mt-1v")])
     end
 
     # Sans repli : l'adresse est obligatoire, c'est elle qui résout l'agent à la connexion.

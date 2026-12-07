@@ -744,6 +744,12 @@ end
     organization_link: Membership.find_by!(agent: @agent).organization_link)
 end
 
+Étantdonné("un collègue désactivé, membre habilité sur le flux {string}") do |code|
+  colleague = create(:agent, first_name: "Camille", last_name: "Durand")
+  create(:membership, agent: colleague, data_stream_codes: [code], active: false,
+    organization_link: Membership.find_by!(agent: @agent).organization_link)
+end
+
 Quand("il ouvre les agents depuis le menu") do
   within("nav.fr-nav") { click_link "Agents" }
 end

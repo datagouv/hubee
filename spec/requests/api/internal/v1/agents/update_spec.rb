@@ -78,6 +78,38 @@ RSpec.describe "PATCH /api/internal/v1/agents/:id", type: :request do
     expect(Membership.exists?(lyon.id)).to be(false)
   end
 
+  # Désactivé, le rattachement reste, habilitations comprises : il n'ouvre plus de session, et se réactive.
+  it "deactivates a membership, then reactivates it, keeping its habilitations" do
+    agent = habilitated_agent
+    membership = agent.memberships.sole
+
+    modify(agent.id, {agent: {memberships: [{id: membership.id, active: false}]}})
+
+    expect(response).to have_http_status(:ok)
+    expect(json["memberships"].sole).to include("id" => membership.id, "active" => false, "data_stream_codes" => ["CERTDC"])
+    expect(membership.reload.active).to be(false)
+
+    modify(agent.id, {agent: {memberships: [{id: membership.id, active: true}]}})
+
+    expect(response).to have_http_status(:ok)
+    expect(membership.reload.active).to be(true)
+    expect(Event.where(event_type: "membership.updated").order(:created_at).map { it.metadata.slice("before", "after") }).to eq([
+      {"before" => {"active" => true}, "after" => {"active" => false}},
+      {"before" => {"active" => false}, "after" => {"active" => true}}
+    ])
+  end
+
+  it "refuses an active that is not a JSON boolean, without converting it" do
+    agent = habilitated_agent
+
+    expect {
+      modify(agent.id, {agent: {memberships: [{id: agent.memberships.sole.id, active: "false"}]}})
+    }.not_to change { [written, Membership.pluck(:active)] }
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(json).to eq("memberships" => {"0" => {"active" => ["doit être le booléen JSON true ou false"]}})
+  end
+
   it "moves the agent to another organisation of the same SIRET in one call" do
     agent = habilitated_agent
     stub_hub_api_organization_found(siret: "21750056000016", type: "SI", branch_code: "75101")

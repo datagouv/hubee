@@ -157,7 +157,8 @@ Le rattachement a la même représentation que dans la liste des agents.
     "phone_number": "+33123456789",
     "mobile_phone_number": "+33612345678",
     "data_stream_codes": ["CERTDC"],
-    "last_signed_in_at": null
+    "last_signed_in_at": null,
+    "active": true
   }
 }
 ```
@@ -238,7 +239,8 @@ Même corps pour un élément de la liste et la consultation d'un agent.
       "phone_number": "+33123456789",
       "mobile_phone_number": "+33612345678",
       "data_stream_codes": ["CERTDC"],
-      "last_signed_in_at": "2026-11-10T09:00:00.000+01:00"
+      "last_signed_in_at": "2026-11-10T09:00:00.000+01:00",
+      "active": true
     }
   ]
 }
@@ -249,6 +251,8 @@ Même corps pour un élément de la liste et la consultation d'un agent.
 - Les dates sont en ISO 8601, dans le fuseau de l'application (Paris), avec leur décalage (`+01:00`
   l'hiver, `+02:00` l'été), jamais en `Z`. `last_signed_in_at` vaut `null` tant que l'agent ne s'est
   jamais connecté sous ce rattachement.
+- `active` vaut `false` pour un rattachement désactivé (voir « Modifier un agent ») : il garde ses
+  habilitations, mais n'ouvre plus de session sur le portail.
 - `first_name` et `last_name` sont ceux de ProConnect : l'API ne les modifie pas.
 - `memberships` est **imbriqué**, en écart assumé à la « Nesting Policy » : un agent a peu de
   rattachements (au plus un par SIRET), et lister les agents avec leurs rattachements et leurs rôles
@@ -263,7 +267,7 @@ Même corps pour un élément de la liste et la consultation d'un agent.
 
 ```http
 GET /api/internal/v1/agents        # droit internal:agents:read
-GET /api/internal/v1/agents?siret=21750056000016&insee_code=75056&role=member&search=alice%20mar&page=1&per_page=50
+GET /api/internal/v1/agents?siret=21750056000016&insee_code=75056&role=member&active=false&search=alice%20mar&page=1&per_page=50
 ```
 
 Tous les agents, ordonnés par adresse, sans appel au référentiel. Chaque critère présent restreint
@@ -274,6 +278,7 @@ la liste ; sans aucun critère, c'est tout le stock, paginé.
 | `siret` | 14 chiffres : les agents qui ont un rattachement sur ce SIRET |
 | `insee_code` | le code guichet, **seulement avec `siret`** (422 sinon) : restreint à ce rattachement |
 | `role` | `member` ou `local_administrator` |
+| `active` | `true` ou `false`, rien d'autre (`1`, `oui`, `False` sont refusés) : les agents qui ont un rattachement actif, ou désactivé |
 | `search` | recherche texte, 255 caractères au plus, voir ci-dessous |
 | `page` | entier de 1 à 1000, défaut 1 |
 | `per_page` | entier de 1 à 100, défaut 50 |
@@ -282,12 +287,14 @@ la liste ; sans aucun critère, c'est tout le stock, paginé.
 - Un critère vide, ou réduit à des espaces, vaut un critère absent. Un paramètre inconnu est ignoré.
   Un critère qui n'est pas une chaîne (`role[]=member`, `siret[a]=…`) est refusé (422) sur son
   champ : `["doit être une chaîne, pas une liste ni un objet"]` ; l'écarter rendrait tout le stock.
-- `siret`, `insee_code` et `role` désignent le **même** rattachement : un agent membre sur un SIRET
-  et administrateur sur un autre ne répond pas à « administrateur de ce SIRET ».
+- `siret`, `insee_code`, `role` et `active` désignent le **même** rattachement : un agent membre sur un
+  SIRET et administrateur sur un autre ne répond pas à « administrateur de ce SIRET », ni un agent
+  désactivé sur un autre SIRET à « désactivé sur ce SIRET ».
 - Un critère ne réduit que la liste : chaque agent est rendu avec **tous** ses rattachements.
 - Un paramètre invalide refuse la demande (422), tous les motifs à la fois, à plat par paramètre :
   `{"siret": ["doit comporter 14 chiffres"]}`, `{"insee_code": ["ne s'emploie qu'avec un SIRET"]}`,
-  `{"role": ["n'est pas inclus(e) dans la liste"]}`, `{"search": ["est trop long (pas plus de 255
+  `{"role": ["n'est pas inclus(e) dans la liste"]}`, `{"active": ["doit valoir true ou false"]}`,
+  `{"search": ["est trop long (pas plus de 255
   caractères)"]}`.
 
 **`search`** : la saisie entière, espaces en bord retirés (elle n'est pas découpée en mots), doit
@@ -349,6 +356,7 @@ appel) ne passe donc par aucun état intermédiaire. `PUT` n'existe pas (404).
     "email": "alice.martin@ville.fr",
     "memberships": [
       {"id": "0199…", "data_stream_codes": ["CERTDC", "DECES"]},
+      {"id": "0199…", "active": false},
       {"id": "0199…", "_destroy": true},
       {"siret": "21750056000016", "insee_code": "75101", "role": "local_administrator",
        "data_stream_codes": [], "all_data_streams": true}
@@ -366,6 +374,9 @@ appel) ne passe donc par aucun état intermédiaire. `PUT` n'existe pas (404).
 - **avec `id`** : modification partielle de `role`, `data_stream_codes`, `job_title`, `phone_number`,
   `mobile_phone_number`. `siret` et `insee_code` sont admis s'ils sont ceux du rattachement, refusés
   sinon : l'organisation ne se modifie pas, on retire le rattachement et on en crée un autre ;
+- **avec `id` et `"active": false`** : désactivation. Le rattachement reste, avec ses habilitations et
+  ses traces, mais n'ouvre plus de session sur le portail. `"active": true` le réactive. Un rattachement
+  se crée toujours actif : `active` n'est lu que sur une modification ;
 - **avec `id` et `"_destroy": true`** : retrait. Les habilitations et les sessions ouvertes sur ce
   rattachement disparaissent avec lui ;
 - **sans `id`** : création. `siret`, `insee_code`, `role` et `data_stream_codes` sont obligatoires,
@@ -377,7 +388,8 @@ appel) ne passe donc par aucun état intermédiaire. `PUT` n'existe pas (404).
   une habilitation dont l'abonnement a pris fin ne bloque pas la modification du rattachement ;
 - `"all_data_streams": true` est exigé quand un rattachement devient « administrateur local avec
   `[]` », c'est-à-dire accès à tous les flux, sans l'être déjà ; il est refusé sur tout autre état final ;
-- les valeurs sont lues telles quelles : une valeur du mauvais type (`"role": 1`, `"_destroy": "true"`)
+- les valeurs sont lues telles quelles : une valeur du mauvais type (`"role": 1`, `"_destroy": "true"`,
+  `"active": "false"`)
   est refusée, jamais convertie.
 
 Règles de l'agent, sur l'état final : au moins un rattachement (retirer le dernier est refusé : pour
@@ -438,7 +450,10 @@ une forme `<origine>:<identifiant>` (`datapass:<demande>`, `import:<lot>`, `job:
 recopié tel quel dans les traces, sans être vérifié : il dit qui le client déclare, pas qui s'est
 authentifié.
 
-**Effets sur le portail.** Un retrait ferme aussitôt les sessions ouvertes sous ce rattachement. Un
+**Effets sur le portail.** Un retrait ferme aussitôt les sessions ouvertes sous ce rattachement. Une
+désactivation les ferme à leur requête suivante ; l'agent qui se reconnecte voit le refus d'un agent
+non rattaché à cette organisation, sans mention de la désactivation (la trace d'accès porte le motif
+`deactivated_membership`). Un
 agent passé administrateur local se voit demander le second facteur dès sa requête suivante. Un agent
 dont l'adresse change voit sa session fermée à sa requête suivante, et doit se reconnecter avec la
 nouvelle adresse : l'ancienne est refusée.

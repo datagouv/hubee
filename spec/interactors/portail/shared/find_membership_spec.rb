@@ -17,6 +17,18 @@ RSpec.describe Portail::Shared::FindMembership do
     end
   end
 
+  # Le rattachement est trouvé, mais désactivé : un motif propre pour la trace, la même page de refus
+  # pour l'agent.
+  context "when the membership of the organisation is deactivated" do
+    it "fails with deactivated_membership" do
+      link = create(:organization_link, siret: "99999999911111")
+      create(:membership, agent: agent, organization_link: link, active: false)
+
+      expect(result).to be_failure
+      expect(result.error).to eq(:deactivated_membership)
+    end
+  end
+
   context "when the agent has no membership at all" do
     it "fails with organization_mismatch" do
       expect(result).to be_failure
