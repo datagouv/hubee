@@ -114,8 +114,9 @@ RSpec.describe "Portail::Memberships", type: :request do
       expect(rows).to eq([
         ["BERNARD Alice", "alice.bernard@example.gouv.fr", "Juriste", "+33123456789", "+33612345678", "Membre",
           "Certificat de décès électronique", "Jamais"],
+        # Sans habilitation, l'administrateur local lit ce que la structure reçoit par le portail.
         ["MARTIN Alex", administrator.email, "—", "—", "—", "Administrateur local",
-          "Tous les flux", I18n.l(signed_in_at, format: :long)]
+          "AECCertificat de décès électronique", I18n.l(signed_in_at, format: :long)]
       ])
     end
 

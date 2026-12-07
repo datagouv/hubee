@@ -40,7 +40,7 @@
                 <td><%= membership_mobile_phone_number(membership) %></td>
                 <td><%= membership_role(membership) %></td>
                 <td><%= membership_data_streams(membership, names: @data_stream_names, subscribed_codes: @subscribed_data_stream_codes,
-                      api_only_codes: @api_only_data_stream_codes) %></td>
+                      api_only_codes: @api_only_data_stream_codes, portal_codes: @portal_data_stream_codes) %></td>
                 <td><%= membership_last_signed_in_at(membership) %></td>
               </tr>
             <% end %>

@@ -224,6 +224,14 @@
   margin: 0.125rem 0.25rem;
 }
 
+/* membership-data-streams__toggle : le bouton qui déplie les flux d'un agent au-delà des cinq premiers
+   (Portail::MembershipsHelper). Le DSFR met à jour `aria-expanded` : le libellé le suit, sans script.
+   `display: none` retire aussi le libellé masqué de ce que lit le lecteur d'écran. */
+.membership-data-streams__toggle[aria-expanded="true"] .membership-data-streams__more,
+.membership-data-streams__toggle:not([aria-expanded="true"]) .membership-data-streams__less {
+  display: none;
+}
+
 /* Hors abonnement : les couleurs du badge d'avertissement DSFR, le DSFR n'ayant pas de tag
    d'avertissement. Les variables suivent le thème, sombre compris. */
 .membership-data-streams .membership-data-streams__unsubscribed {

@@ -481,6 +481,10 @@ fr:
         none: Aucun flux
         unsubscribed: "%{name} · non abonné"
         api_only: "%{name} · par l'API"
+        more:
+          one: Voir 1 autre flux
+          other: "Voir les %{count} autres flux"
+        less: Réduire
       never_signed_in: Jamais
       index:
         title: Agents - HubEE
