@@ -29,6 +29,19 @@ RSpec.describe OrganizationLink, type: :model do
     end
   end
 
+  # Le couple désigne l'organisation : le changer en désignerait une autre, sous les rattachements existants,
+  # et pourrait donner à un agent deux rattachements sur un même SIRET sans qu'aucun ne soit créé.
+  describe "identity" do
+    it "refuses to change the SIRET or the INSEE code of a saved link, leaving it untouched" do
+      link = create(:organization_link, siret: "99999999900001", insee_code: "001")
+
+      expect { link.siret = "99999999900002" }.to raise_error(ActiveRecord::ReadonlyAttributeError, /siret/)
+      expect { link.insee_code = "002" }.to raise_error(ActiveRecord::ReadonlyAttributeError, /insee_code/)
+
+      expect(link.reload).to have_attributes(siret: "99999999900001", insee_code: "001")
+    end
+  end
+
   describe "associations" do
     subject { build(:organization_link) }
 

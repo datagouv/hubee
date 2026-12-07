@@ -398,9 +398,8 @@ Règles de l'agent, sur l'état final : au moins un rattachement (retirer le der
 retirer tout accès, supprimer l'agent), au plus un rattachement par SIRET, un même `id` cité une
 seule fois, et seulement les `id` des rattachements de cet agent. Au plus 10 éléments par liste.
 
-La règle du SIRET ne juge que les créations : des rattachements antérieurs à la règle qui partagent un
-SIRET ne bloquent pas la modification d'un autre champ. Retirer un rattachement et recréer la même
-organisation dans le même appel est refusé : c'est une modification du rattachement.
+Retirer un rattachement et recréer la même organisation dans le même appel est refusé : c'est une
+modification du rattachement.
 
 Le motif d'un SIRET déjà présent dit quoi corriger : une ligne qui reprend une organisation déjà
 présente est un doublon ; une ligne sur le même SIRET avec un autre code INSEE demande de retirer

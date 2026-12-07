@@ -217,16 +217,29 @@ RSpec.describe API::Internal::V1::AgentUpdateForm do
       })
     end
 
-    # Seule la liste change sur ce rattachement : sans autre changement, Rails ne le validerait pas.
-    it "refuses codes that are not a list of strings on a membership changed in nothing else" do
+    # `null` vaudrait une liste vide : tous les flux pour un administrateur local. Rien n'est affecté.
+    it "refuses codes that are not a list of strings, on a modification as on a creation" do
       agent = habilitated_agent
       id = agent.memberships.to_a.sole.id
 
-      refused = [nil, "CERTDC", ["CERTDC", 1], {"a" => "CERTDC"}].map do |codes|
-        form(Agent.find(agent.id), {"memberships" => [{"id" => id, "data_stream_codes" => codes}]}).tap(&:validate).error_details
+      refused = [nil, "CERTDC", ["CERTDC", 1], {"a" => "CERTDC"}].flat_map do |codes|
+        [{"id" => id, "data_stream_codes" => codes}, creation(role: "local_administrator", codes:)].map do |element|
+          form(Agent.find(agent.id), {"memberships" => [element]}).tap(&:validate).error_details
+        end
       end
 
       expect(refused).to all(eq(memberships: {"0" => {data_stream_codes: ["doit être une liste de codes"]}}))
+      expect(agent.reload.memberships.sole.data_stream_codes).to eq(["CERTDC"])
+    end
+
+    it "gives a malformed code list with the other reasons of a creation" do
+      submitted = form(habilitated_agent, {"memberships" => [creation(siret: "123", codes: nil)]})
+
+      expect(submitted).not_to be_valid
+      expect(submitted.error_details).to eq(memberships: {"0" => {
+        siret: ["doit comporter 14 chiffres"],
+        data_stream_codes: ["doit être une liste de codes"]
+      }})
     end
 
     # Un formulaire envoie un champ non renseigné en chaîne vide : elle efface, et renvoyée telle quelle, ne change rien.

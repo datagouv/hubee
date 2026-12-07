@@ -14,6 +14,7 @@ module API
       # - un `id` non nul, d'un rattachement de cet agent, cité une fois : Rails lèverait RecordNotFound,
       #   ou ferait d'un `id` nul une création ;
       # - l'organisation d'une création, désignée par SIRET et code INSEE, et immuable ensuite ;
+      # - des codes en liste de chaînes : le modèle lève sur toute autre valeur ;
       # - la confirmation de tous les flux.
       #
       # Un élément refusé n'est pas affecté : ses seuls motifs sont rendus. Le prénom et le nom sont ignorés,
@@ -75,6 +76,9 @@ module API
         def codes_to_verify = requested_memberships.to_h { [it.position, it.data_stream_codes_to_verify] }
 
         def requested_membership_at(position) = @elements.find { it.position == position }
+
+        # L'élément qui a créé, modifié ou retiré ce rattachement ; nil pour un rattachement que la demande ne cite pas.
+        def requested_membership_of(membership) = @assigned.find { it.membership.equal?(membership) }
 
         # Les motifs reprennent l'imbrication de la requête, enveloppe `agent` en moins. Un élément est
         # désigné par sa position dans la requête, seul repère d'un rattachement à créer ; les motifs de la
@@ -140,6 +144,7 @@ module API
           link = membership.organization_link
           requested.errors.add(:siret, :immutable) if element.key?("siret") && element["siret"] != link.siret
           requested.errors.add(:insee_code, :immutable) if element.key?("insee_code") && element["insee_code"] != link.insee_code
+          refuse_malformed_codes(requested) unless removal
           return if requested.errors.any?
 
           requested.membership = membership
@@ -162,10 +167,16 @@ module API
           insee_code = element["insee_code"]
           requested.errors.add(:insee_code, :blank) unless insee_code.is_a?(String) && insee_code.present?
           requested.errors.add(:role, :blank) if element["role"].blank?
-          requested.errors.add(:data_stream_codes, :missing) unless element.key?("data_stream_codes")
+          element.key?("data_stream_codes") ? refuse_malformed_codes(requested) : requested.errors.add(:data_stream_codes, :missing)
           return if requested.errors.any?
 
           {"organization_link" => OrganizationLink.find_or_initialize_by(siret:, insee_code:), **membership_attributes(element)}
+        end
+
+        # `null` vaudrait une liste vide : tous les flux pour un administrateur local.
+        def refuse_malformed_codes(requested)
+          codes = requested.element.fetch("data_stream_codes", [])
+          requested.errors.add(:data_stream_codes, :not_a_list) unless codes.is_a?(Array) && codes.all?(String)
         end
 
         def membership_attributes(element)
@@ -225,16 +236,17 @@ module API
 
           if element.key?("all_data_streams") && ![true, false].include?(value)
             requested.errors.add(:all_data_streams, :inclusion, value:)
-          elsif unrestricted && !already_unrestricted?(membership) && value != true
+          elsif unrestricted && !already_unrestricted?(requested) && value != true
             requested.errors.add(:all_data_streams, :required)
           elsif value == true && !unrestricted
             requested.errors.add(:all_data_streams, :inconsistent)
           end
         end
 
-        def already_unrestricted?(membership)
+        def already_unrestricted?(requested)
+          membership = requested.membership
           membership.persisted? && membership.attribute_in_database(:role) == "local_administrator" &&
-            membership.persisted_data_stream_codes.empty?
+            requested.data_stream_codes_before.empty?
         end
 
         # Ceux de l'agent, adresse prise exceptée, et ceux posés sur le form (le refus `email_taken`).

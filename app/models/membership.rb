@@ -36,10 +36,8 @@ class Membership < ApplicationRecord
   validates :job_title, length: {maximum: 255}
 
   # L'invariant traverse une jointure, aucun index ne peut le tenir : validation seule, sous le verrou de
-  # l'agent (voir les callbacks), sans quoi deux rattachements simultanés ne se verraient pas. Jugé à la
-  # création seulement : l'organisation d'un rattachement enregistré ne change pas, et des rattachements
-  # antérieurs à la règle qui partagent un SIRET ne bloquent pas la modification d'un autre champ.
-  validate :one_membership_per_siret, on: :create
+  # l'agent à la création (voir les callbacks), sans quoi deux rattachements simultanés ne se verraient pas.
+  validate :one_membership_per_siret
 
   # Un membre a toujours au moins une habilitation : aucun chemin de la V2 n'en laisse un sans. Un
   # administrateur local sans habilitation voit tous les flux.
@@ -84,30 +82,22 @@ class Membership < ApplicationRecord
   # vient de retirer. `map` et non `pluck` : lit l'association si elle est préchargée.
   def data_stream_codes = data_stream_accesses.reject(&:marked_for_destruction?).map(&:data_stream_code)
 
-  # Les codes enregistrés, ceux que data_stream_codes= retire compris : l'état avant une modification.
-  def persisted_data_stream_codes = data_stream_accesses.select(&:persisted?).map(&:data_stream_code)
-
   # Remplace les habilitations, comme les `*_ids=` de Rails mais par différence : les accès conservés
   # restent, les retirés sont détruits (oubliés s'ils n'étaient pas encore écrits) et les ajoutés créés à
   # l'enregistrement du rattachement, qui juge
   # le rôle sur les codes finaux. Normalisés avant le dédoublonnage : deux formes d'un même code
   # passeraient sinon la validation d'unicité, qui ne compare qu'à la base, et heurteraient l'index.
   # Une chaîne vide est la case cachée d'un formulaire, écartée. Ce qui n'est pas une liste de chaînes
-  # est refusé à la validation plutôt que converti : `nil` deviendrait `[]`, tous les flux pour un
-  # administrateur local.
+  # lève plutôt que d'être converti : `nil` deviendrait `[]`, tous les flux pour un administrateur local.
+  # L'appelant qui reçoit la liste d'un tiers la vérifie avant de l'affecter.
   def data_stream_codes=(codes)
-    @refused_data_stream_codes = !(codes.is_a?(Array) && codes.all?(String))
-    return if @refused_data_stream_codes
+    raise ArgumentError, "data_stream_codes must be a list of strings" unless codes.is_a?(Array) && codes.all?(String)
 
     wanted = codes.compact_blank.map { DataStreamAccess.normalize_value_for(:data_stream_code, it) }.uniq
     unwanted = data_stream_accesses.reject { wanted.include?(it.data_stream_code) }
     unwanted.each { it.new_record? ? data_stream_accesses.delete(it) : it.mark_for_destruction }
     (wanted - data_stream_accesses.map(&:data_stream_code)).each { data_stream_accesses.build(data_stream_code: it) }
   end
-
-  # Une liste refusée ne change rien en mémoire : sans quoi l'agent, qui n'examine que ses rattachements
-  # changés, ne validerait pas celui-ci, et la demande passerait sans son motif.
-  def changed_for_autosave? = super || @refused_data_stream_codes == true
 
   private
 
@@ -117,17 +107,13 @@ class Membership < ApplicationRecord
   def lock_agent = Agent.lock.select(:id).find(agent_id)
 
   def member_habilitated
-    return if @refused_data_stream_codes
-
     errors.add(:data_stream_codes, :required_for_member) if member? && data_stream_codes.empty?
   end
 
   # Au-delà de la borne, les codes ne sont pas examinés un à un : le motif ne les cite pas tous.
   def data_stream_codes_well_formed
     codes = data_stream_codes
-    if @refused_data_stream_codes
-      errors.add(:data_stream_codes, :not_a_list)
-    elsif codes.size > MAX_DATA_STREAM_CODES
+    if codes.size > MAX_DATA_STREAM_CODES
       errors.add(:data_stream_codes, :too_many, count: MAX_DATA_STREAM_CODES)
     else
       codes.grep_v(DataStreamCode::FORMAT).each { errors.add(:data_stream_codes, :invalid_code, code: it) }
