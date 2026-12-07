@@ -12,12 +12,12 @@
     choix du membre reste affiché, désactivé, pour dire pourquoi il manque ; le serveur le refuse de toute
     façon. %>
 <% member_available = grantable_subscriptions.any? %>
-<% selected_role = member_available ? membership.role : Membership.roles[:local_administrator] %>
+<% local_administrator = !member_available || membership.local_administrator? %>
+<% selected_role = local_administrator ? Membership.roles[:local_administrator] : membership.role %>
 <%# Un administrateur local sans habilitation voit tous les flux de la structure : il choisit d'abord
     l'étendue, tous les flux ou certains. Tous : les cases des flux sont cachées et désactivées, l'envoi ne
     porte aucun code. Le membre, toujours habilité, n'a que les cases. Sans flux à proposer, tous les flux
     est le seul choix. %>
-<% local_administrator = selected_role == Membership.roles[:local_administrator] %>
 <% all_data_streams = local_administrator && membership.data_stream_codes.empty? %>
 <%= form_with model: membership, url: agents_path, scope: :membership, method: :post,
       data: {turbo: false, controller: "data-stream-scope"} do |f| %>
