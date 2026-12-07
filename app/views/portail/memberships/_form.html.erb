@@ -13,8 +13,14 @@
     façon. %>
 <% member_available = grantable_subscriptions.any? %>
 <% selected_role = member_available ? membership.role : Membership.roles[:local_administrator] %>
+<%# Un administrateur local sans habilitation voit tous les flux de la structure : il choisit d'abord
+    l'étendue, tous les flux ou certains. Tous : les cases des flux sont cachées et désactivées, l'envoi ne
+    porte aucun code. Le membre, toujours habilité, n'a que les cases. Sans flux à proposer, tous les flux
+    est le seul choix. %>
+<% local_administrator = selected_role == Membership.roles[:local_administrator] %>
+<% all_data_streams = local_administrator && membership.data_stream_codes.empty? %>
 <%= form_with model: membership, url: agents_path, scope: :membership, method: :post,
-      data: {turbo: false} do |f| %>
+      data: {turbo: false, controller: "data-stream-scope"} do |f| %>
   <%= render "input_group", f:, attribute: :email, errors: email_errors, input_type: "email", hint: t(".email_hint"),
         input_options: {required: true, autocomplete: "off", spellcheck: false} %>
 
@@ -36,11 +42,11 @@
       <div class="fr-fieldset__element">
         <div class="fr-radio-group">
           <% unavailable = role == Membership.roles[:member] && !member_available %>
-          <%= f.radio_button :role, role, checked: selected_role == role, disabled: unavailable %>
+          <%= f.radio_button :role, role, checked: selected_role == role, disabled: unavailable,
+                data: {data_stream_scope_target: "role", action: "data-stream-scope#pickRole"} %>
           <%= f.label :role, value: role, class: "fr-label" do %>
             <%= t("portail.memberships.roles.#{role}") %>
             <% if unavailable %><span class="fr-hint-text"><%= t(".member_unavailable") %></span><% end %>
-            <% if role == Membership.roles[:local_administrator] %><span class="fr-hint-text"><%= t(".local_administrator_hint") %></span><% end %>
           <% end %>
         </div>
       </div>
@@ -71,11 +77,34 @@
         <p class="fr-message fr-message--info"><%= t(".no_grantable_data_stream") %></p>
       </div>
     <% end %>
+    <%# L'étendue, hors du rattachement : envoyée, elle n'est pas lue. Le serveur ne lit que le rôle et les
+        codes, que « Tous les flux » retire de l'envoi. Un groupe de boutons dans le groupe des cases :
+        l'élément porte le rôle `radiogroup`, la légende des habilitations le nomme. %>
+    <div class="fr-fieldset__element" id="membership-data-stream-scope" role="radiogroup"
+         aria-labelledby="membership-data-stream-codes-legend" data-data-stream-scope-target="scope"
+         <% unless local_administrator %>hidden<% end %>>
+      <% {all: all_data_streams, some: local_administrator && !all_data_streams}.each do |scope, checked| %>
+        <%# L'écart de deux éléments du fieldset entre les deux choix, comme ceux du rôle. %>
+        <div class="<%= class_names("fr-radio-group", "fr-mb-2w" => scope == :all) %>">
+          <%= radio_button_tag "data_stream_scope", scope, checked, id: "data-stream-scope-#{scope}",
+                disabled: scope == :some && !member_available,
+                data: {data_stream_scope_target: scope, action: "data-stream-scope#pickScope"} %>
+          <%= label_tag "data-stream-scope-#{scope}", class: "fr-label" do %>
+            <%= t(".data_stream_scopes.#{scope}") %>
+            <% if scope == :all %><span class="fr-hint-text"><%= t(".data_stream_scopes.all_hint") %></span><% end %>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+    <%# Sous « Seulement certains flux », en retrait ; cachés et désactivés pour tous les flux. %>
     <% grantable_subscriptions.each_with_index do |subscription, index| %>
-      <div class="fr-fieldset__element">
+      <div class="<%= class_names("fr-fieldset__element", "fr-ml-4w" => local_administrator) %>"
+           <% if all_data_streams %>hidden<% end %>>
         <div class="fr-checkbox-group">
           <%= check_box_tag "membership[data_stream_codes][]", subscription.data_stream_code,
-                membership.data_stream_codes.include?(subscription.data_stream_code), id: "membership-data-stream-codes-#{index}" %>
+                membership.data_stream_codes.include?(subscription.data_stream_code),
+                id: "membership-data-stream-codes-#{index}", disabled: all_data_streams,
+                data: {data_stream_scope_target: "code"} %>
           <%# Le statut en badge neutre et petit, sur la ligne du nom : la case garde sa hauteur. %>
           <%= label_tag "membership-data-stream-codes-#{index}", class: "fr-label" do %>
             <%= subscription.data_stream_display_name %>
@@ -93,7 +122,8 @@
     <% statuses = [(:channel_undecided if grantable_subscriptions.any?(&:channel_undecided?)),
                    (:not_in_force if grantable_subscriptions.any? { !it.channel_undecided? && !it.read_package })].compact %>
     <% if statuses.any? %>
-      <div class="fr-fieldset__element" id="membership-data-stream-codes-statuses">
+      <div class="fr-fieldset__element" id="membership-data-stream-codes-statuses" data-data-stream-scope-target="statuses"
+           <% if all_data_streams %>hidden<% end %>>
         <% statuses.each do |status| %>
           <p class="fr-message"><%= data_stream_status_badge(status) %> <%= t(".data_stream_#{status}") %></p>
         <% end %>

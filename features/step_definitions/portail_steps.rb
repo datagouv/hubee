@@ -783,8 +783,39 @@ Quand("il saisit {string} dans {string}") do |value, label|
   fill_in label, with: value
 end
 
+# Le DSFR masque la case derrière son libellé : dans Chrome, on clique sur celui-ci.
 Quand("il coche {string}") do |label|
-  check label
+  check label, allow_label_click: true
+end
+
+Quand("il choisit {string}") do |label|
+  choose label, allow_label_click: true
+end
+
+# Le libellé, seul visible d'une case ou d'un bouton DSFR, disparaît avec eux.
+Alors(/^il ne voit pas (?:la case|le choix) "([^"]*)"$/) do |label|
+  expect(page).not_to have_css("label", text: label)
+end
+
+Alors("le choix {string} est retenu") do |label|
+  expect(page).to have_field(label, type: "radio", checked: true, visible: :all)
+end
+
+# L'état se lit sur la case, que le DSFR masque derrière son libellé ; cochée ou non, elle reste modifiable.
+Alors("la case {string} est cochée") do |label|
+  expect(page).to have_field(label, checked: true, disabled: false, visible: :all)
+end
+
+Alors("la case {string} est décochée") do |label|
+  expect(page).to have_field(label, checked: false, disabled: false, visible: :all)
+end
+
+# Lu en base : la liste montre les flux portail d'un administrateur local sans habilitation, sans le
+# distinguer d'un administrateur restreint à ces mêmes flux.
+Alors("{string} est enregistré administrateur local sans habilitation") do |email|
+  expect(page).to have_css("table tbody td", text: email)
+  expect(Membership.joins(:agent).find_by!(agents: {email:}))
+    .to have_attributes(role: "local_administrator", data_stream_codes: [])
 end
 
 Alors("la liste des agents porte l'adresse {string}") do |email|
