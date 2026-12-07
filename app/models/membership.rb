@@ -4,14 +4,14 @@
 # externe (API) ou par un administrateur local (portail).
 class Membership < ApplicationRecord
   # === Constants ===
-  # 51 codes en production au 26/10/2026 : la borne arrête un appel abusif.
+  # Arrête un appel abusif : la production compte une cinquantaine de codes.
   MAX_DATA_STREAM_CODES = 100
 
   # === Associations ===
   belongs_to :agent
   belongs_to :organization_link
-  # Pas de `dependent:` — la cascade est portée par la base. `autosave` : les habilitations remplacées
-  # (data_stream_codes=) s'écrivent avec le rattachement, les retirées comprises.
+  # Pas de `dependent:` — la cascade est portée par la base. `autosave` : data_stream_codes= s'écrit avec
+  # le rattachement.
   has_many :data_stream_accesses, autosave: true
 
   # === Attributs ===
@@ -74,22 +74,16 @@ class Membership < ApplicationRecord
     end
   end
 
-  # Ce qui désigne le rattachement dans une trace, même après la suppression de l'agent : l'adresse et
-  # l'organisation.
+  # Désigne le rattachement dans une trace, même après la suppression de l'agent.
   def event_subject = {email: agent.email, siret: organization_link.siret, insee_code: organization_link.insee_code}
 
-  # Les codes des flux habilités, tels que le rattachement les écrira : sans ceux que data_stream_codes=
-  # vient de retirer. `map` et non `pluck` : lit l'association si elle est préchargée.
+  # Sans les codes retirés par data_stream_codes=. `map` et non `pluck` : lit l'association préchargée.
   def data_stream_codes = data_stream_accesses.reject(&:marked_for_destruction?).map(&:data_stream_code)
 
-  # Remplace les habilitations, comme les `*_ids=` de Rails mais par différence : les accès conservés
-  # restent, les retirés sont détruits (oubliés s'ils n'étaient pas encore écrits) et les ajoutés créés à
-  # l'enregistrement du rattachement, qui juge
-  # le rôle sur les codes finaux. Normalisés avant le dédoublonnage : deux formes d'un même code
-  # passeraient sinon la validation d'unicité, qui ne compare qu'à la base, et heurteraient l'index.
-  # Une chaîne vide est la case cachée d'un formulaire, écartée. Ce qui n'est pas une liste de chaînes
-  # lève plutôt que d'être converti : `nil` deviendrait `[]`, tous les flux pour un administrateur local.
-  # L'appelant qui reçoit la liste d'un tiers la vérifie avant de l'affecter.
+  # Remplace les habilitations par différence, écrites à l'enregistrement du rattachement. Normalisés avant
+  # le dédoublonnage : deux formes d'un même code heurteraient sinon l'index. La chaîne vide (case cachée
+  # d'un formulaire) est écartée. Lève sur ce qui n'est pas une liste de chaînes : `nil` deviendrait `[]`,
+  # tous les flux pour un administrateur local.
   def data_stream_codes=(codes)
     raise ArgumentError, "data_stream_codes must be a list of strings" unless codes.is_a?(Array) && codes.all?(String)
 
@@ -101,16 +95,13 @@ class Membership < ApplicationRecord
 
   private
 
-  # Une requête à part, jamais `agent.lock!`, qui relirait l'agent : écrit par l'agent (attributs
-  # imbriqués), il porte des changements en mémoire que la relecture effacerait. Un agent supprimé
-  # entre-temps lève RecordNotFound, comme la relecture.
+  # Pas `agent.lock!` : la relecture effacerait les changements en mémoire des attributs imbriqués.
   def lock_agent = Agent.lock.select(:id).find(agent_id)
 
   def member_habilitated
     errors.add(:data_stream_codes, :required_for_member) if member? && data_stream_codes.empty?
   end
 
-  # Au-delà de la borne, les codes ne sont pas examinés un à un : le motif ne les cite pas tous.
   def data_stream_codes_well_formed
     codes = data_stream_codes
     if codes.size > MAX_DATA_STREAM_CODES
@@ -130,11 +121,8 @@ class Membership < ApplicationRecord
   end
 
   # ProConnect n'atteste que le SIRET : deux rattachements le partageant seraient
-  # indépartageables à la connexion. La même organisation relève de l'unicité : un seul motif.
-  #
-  # Écrits par l'agent (attributs imbriqués), les rattachements d'une même écriture se jugent sur son
-  # état final : un rattachement qu'elle retire ne compte plus, et deux qu'elle crée, que la base ne voit
-  # pas encore, se comparent entre eux, le motif allant au second.
+  # indépartageables à la connexion. La même organisation relève de l'unicité : un seul motif. Jugé sur
+  # l'état final de l'écriture : un rattachement retiré ne compte plus, deux créés se comparent entre eux.
   def one_membership_per_siret
     return if agent_id.blank? || organization_link.nil? || errors.of_kind?(:agent_id, :taken)
 
@@ -159,7 +147,7 @@ class Membership < ApplicationRecord
     end
   end
 
-  # Les rattachements de l'agent tels que l'écriture en cours les tient en mémoire.
+  # En mémoire, sans charger les autres.
   def siblings = agent.association(:memberships).target
 
   def leaving_siblings = siblings.select(&:marked_for_destruction?)

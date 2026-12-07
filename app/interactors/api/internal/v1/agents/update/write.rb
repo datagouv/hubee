@@ -5,17 +5,14 @@ module API
     module V1
       module Agents
         class Update
-          # Une écriture sans sa trace n'a pas lieu : tout se fait dans une seule transaction.
-          #
-          # L'agent est verrouillé, comme par tout écrivain de ses rattachements (cf. Membership), et la demande
-          # est rejugée sur l'état verrouillé : un autre appel a pu retirer, modifier ou ajouter un rattachement
-          # depuis la validation. `agent.save!` écrit le tout, retraits d'abord : un changement d'organisation
-          # sous le même SIRET libère le SIRET avant de le reprendre.
+          # Une écriture sans sa trace n'a pas lieu : une seule transaction. La demande est rejugée sous le
+          # verrou de l'agent : un autre appel a pu changer ses rattachements depuis la validation. Retraits
+          # d'abord : changer d'organisation sous le même SIRET libère le SIRET avant de le reprendre.
           class Write
             include Interactor
             include TraceOrigin
 
-            # Les champs d'un rattachement que trace une modification, ses codes de flux en plus.
+            # Les codes de flux se tracent à part.
             TRACED_MEMBERSHIP_FIELDS = %w[role job_title phone_number mobile_phone_number active].freeze
 
             def call
@@ -62,8 +59,7 @@ module API
               end
             end
 
-            # L'état d'avant se lit avant l'écriture, les traces s'écrivent après : l'identité, puis les retraits,
-            # les modifications et les créations. Un rattachement que la demande ne cite pas n'a rien à tracer.
+            # L'état d'avant se lit avant l'écriture, les traces s'écrivent après.
             def pending_traces(form)
               requested = form.agent.memberships.target.filter_map { form.requested_membership_of(it) }
               [
@@ -81,10 +77,8 @@ module API
               -> { trace(agent, "agent.updated", email: agent.email, **before_after(changes)) }
             end
 
-            # Les habilitations et les sessions ouvertes sur ce rattachement suivent, par la base. La trace dit
-            # l'accès retiré, lu avant la suppression. Elle désigne le rattachement relu avant l'écriture : celui
-            # de l'agent reste marqué pour destruction (`becomes` en garde la marque), et la validation de la
-            # trace le tiendrait pour absent.
+            # Relu en base : celui de l'agent reste marqué pour destruction (`becomes` garde la marque), et la
+            # validation de la trace le tiendrait pour absent.
             def removal_trace(requested)
               membership = requested.membership
               access = {role: membership.attribute_in_database(:role), data_stream_codes: requested.data_stream_codes_before.sort}
@@ -109,9 +103,8 @@ module API
 
             def before_after(changes) = {before: changes.transform_values(&:first), after: changes.transform_values(&:last)}
 
-            # Sous le verrou de l'agent, le rejugement a vu tout rattachement présent : une collision sur
-            # l'index des rattachements trahirait un invariant cassé, et remonte en 500. Seule l'adresse peut
-            # être prise par un appel simultané non encore commité, que l'index seul voit.
+            # Sous le verrou, une collision sur les rattachements trahirait un invariant cassé : 500. Seule
+            # l'adresse peut être prise par un appel simultané non commité, que l'index seul voit.
             def save(form)
               form.agent.save!
             rescue ActiveRecord::RecordNotUnique => e

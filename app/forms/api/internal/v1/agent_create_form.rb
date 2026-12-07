@@ -3,19 +3,16 @@
 module API
   module Internal
     module V1
-      # La demande d'enregistrement d'un agent : identité et un seul rattachement. Les règles du rattachement
-      # sont celles du modèle : le form construit en mémoire le rattachement à créer et recopie ses motifs. Il
-      # ne porte que ce que le modèle ne juge pas : l'identité (posée sur un agent nouveau seulement, mais
-      # jugée pour tous), l'organisation, un rôle et une liste de codes obligatoires, et les champs propres
-      # à la route (`send_invitation`, `source_info`).
+      # La demande d'enregistrement d'un agent : identité et un seul rattachement. Le form construit le
+      # rattachement en mémoire et relaie les motifs du modèle ; il ne juge que l'identité (pour tout agent,
+      # même connu), l'organisation, la présence du rôle et des codes, et les champs propres à la route.
       class AgentCreateForm
         include ActiveModel::Model
         include ActiveModel::Attributes
         include ActiveModel::Attributes::Normalization
 
         MEMBERSHIP_ATTRIBUTES = %i[siret insee_code role job_title phone_number mobile_phone_number data_stream_codes].freeze
-        # Les motifs du rattachement que le form recopie. Ceux de l'agent et de l'organisation (déjà rattaché,
-        # même SIRET) sont l'affaire de CheckMemberships, en 409.
+        # Agent ou SIRET déjà rattaché relèvent de CheckMemberships, en 409.
         MEMBERSHIP_RULES = %i[role data_stream_codes job_title phone_number mobile_phone_number].freeze
 
         attribute :email, :string
@@ -88,10 +85,7 @@ module API
 
         def valid_on?(*attributes) = attributes.none? { errors.include?(it) }
 
-        # Le rattachement à créer, construit une fois, que Create::Register enregistre. L'identité n'est posée
-        # que sur un agent nouveau : celle d'un agent connu, rafraîchie par ProConnect à la connexion, n'est
-        # jamais corrigée par l'enregistrement. L'organisation, vérifiée ensuite au référentiel, n'est pas
-        # encore écrite.
+        # Enregistré par Create::Register. L'identité d'un agent connu vient de ProConnect : jamais corrigée ici.
         def membership
           @membership ||= Membership.new(
             email:, organization_link: OrganizationLink.find_or_initialize_by(siret:, insee_code:),
@@ -141,20 +135,18 @@ module API
           errors.add(:data_stream_codes, :not_a_list) if data_stream_codes_given? && !code_list?
         end
 
-        # Le modèle écarte un code vide, case cachée d'un formulaire. Sans confirmation de tous les flux à
-        # l'enregistrement, `[""]` ferait d'un administrateur local un administrateur de tous les flux.
+        # Le modèle écarte un code vide ; sans confirmation de tous les flux à l'enregistrement, `[""]`
+        # ouvrirait tout à un administrateur local.
         def data_stream_codes_without_blank
           return unless code_list?
 
           data_stream_codes.select(&:blank?).uniq.each { errors.add(:data_stream_codes, :invalid_code, code: it.strip) }
         end
 
-        # `null` vaudrait une liste vide : tous les flux pour un administrateur local. Le modèle lève sur
-        # toute autre valeur qu'une liste de chaînes.
+        # `null` vaudrait `[]` : tous les flux pour un administrateur local.
         def code_list? = data_stream_codes.is_a?(Array) && data_stream_codes.all?(String)
 
-        # Recopiés sous les attributs du form, dans ses mots. Un motif du form sur le même champ prime ; un
-        # code vide laisse passer ceux des autres codes, comme quand le form les jugeait tous.
+        # Un motif du form sur le même champ prime, sauf un code vide qui laisse passer ceux des autres codes.
         def membership_rules
           judged = MEMBERSHIP_RULES.select { valid_on?(it) }
           judged_codes = blank_codes_only? ? %i[invalid_code too_many] : []

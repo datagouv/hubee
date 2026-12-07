@@ -37,8 +37,7 @@ module API
 
             def agent = membership.agent
 
-            # Le rattachement que le form a construit et jugé. Une organisation sans lien n'en a qu'un, même
-            # rattachée à deux agents en même temps.
+            # Une organisation sans lien n'en a qu'un, même rattachée à deux agents en même temps.
             def build_membership
               built = form.membership
               link = built.organization_link

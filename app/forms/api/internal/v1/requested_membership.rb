@@ -3,10 +3,8 @@
 module API
   module Internal
     module V1
-      # Un élément de `memberships` d'une modification d'agent, à sa position dans la requête : ses motifs, et
-      # le rattachement qu'il crée, modifie ou retire quand le form l'a affecté à l'agent. Les étapes partagées
-      # avec l'enregistrement (Shared::CheckOrganizations, Shared::CheckSubscriptions) le lisent comme le form
-      # de l'enregistrement, et y rangent leurs refus.
+      # Un élément de `memberships` d'une modification, à sa position dans la requête. Les étapes partagées
+      # avec l'enregistrement le lisent comme le form de l'enregistrement, et y rangent leurs refus.
       class RequestedMembership
         include ActiveModel::Validations
 
@@ -19,8 +17,7 @@ module API
           @element = element
         end
 
-        # Les codes d'avant la demande se lisent quand le form désigne le rattachement, avant de lui affecter
-        # la demande. Un rattachement à créer n'en a pas.
+        # Lus avant que le form n'affecte la demande au rattachement.
         def membership=(membership)
           @membership = membership
           @data_stream_codes_before = membership.new_record? ? [] : membership.data_stream_codes
@@ -32,8 +29,7 @@ module API
 
         def valid_on?(*attributes) = attributes.none? { errors.include?(it) }
 
-        # Seuls les codes que l'élément ajoute : ceux déjà détenus ont été vérifiés à leur attribution, et un
-        # abonnement qui a pris fin ne doit pas bloquer la correction d'un autre champ.
+        # Seuls les codes ajoutés : un abonnement terminé ne doit pas bloquer la correction d'un autre champ.
         def data_stream_codes_to_verify = membership.data_stream_codes - data_stream_codes_before
 
         def removal? = membership.marked_for_destruction?
