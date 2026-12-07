@@ -44,6 +44,7 @@ end
 Étantdonné("il s'est connecté") do
   visit "/"
   click_button "S'identifier avec ProConnect"
+  follow_proconnect_relays
 end
 
 Quand("il se rend sur l'accueil") do
@@ -52,6 +53,7 @@ end
 
 Quand("il clique sur {string}") do |label|
   click_button label
+  follow_proconnect_relays
 end
 
 Alors("il est connecté au portail") do

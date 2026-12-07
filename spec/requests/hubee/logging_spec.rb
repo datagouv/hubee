@@ -75,15 +75,14 @@ RSpec.describe "Request logging", type: :request do
     ))
   end
 
+  # La connexion ramène à la page demandée avant elle : ses paramètres reviennent dans la redirection.
   it "masks the parameters of a redirect location, as Rails did" do
-    sign_in_via_proconnect(agent: create(:agent))
-    expect(Portail::ProConnect::Client).to receive(:logout_url)
-      .and_return("https://proconnect.test/session/end?id_token_hint=jeton-d-identite")
+    get "/teledossiers?email=agent%40exemple.gouv.fr"
 
-    events = capture_semantic_logger_events { delete "/logout" }
+    events = capture_semantic_logger_events { sign_in_via_proconnect(agent: create(:agent)) }
 
-    expect(events).to include(be_a_semantic_logger_event(message: "Completed #destroy",
-      payload_includes: {location: "https://proconnect.test/session/end?id_token_hint=[FILTERED]"}))
+    expect(events).to include(be_a_semantic_logger_event(message: "Completed #create",
+      payload_includes: {location: "http://www.example.com/teledossiers?email=[FILTERED]"}))
   end
 
   it "logs an unknown route as a single completed line with the requested path, method and error" do

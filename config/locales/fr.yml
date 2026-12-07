@@ -217,6 +217,11 @@ fr:
         license_link: licence etalab-2.0
         license_link_title: Licence etalab - nouvelle fenêtre
         license_html: Sauf mention explicite de propriété intellectuelle détenue par des tiers, les contenus de ce site sont proposés sous %{link}.
+      proconnect_relay:
+        title: Redirection vers ProConnect - HubEE
+        heading: Redirection vers ProConnect
+        body: Vous allez être redirigé vers ProConnect. Si rien ne se passe, utilisez le lien ci-dessous.
+        continue: Continuer vers ProConnect
     dashboard:
       index:
         title: Portail HubEE

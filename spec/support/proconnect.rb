@@ -93,3 +93,20 @@ end
 RSpec.configure do |config|
   config.include ProConnectTestHelper, type: :request
 end
+
+# Le départ vers ProConnect, par la page relais plutôt qu'une redirection : un 200 hors cache, qui
+# part aussitôt vers `url` par son rafraîchissement, et par son lien si celui-ci ne part pas.
+RSpec::Matchers.define :relay_to_proconnect do |url|
+  match do |response|
+    page = Capybara.string(response.body)
+    @actual = {
+      status: response.status,
+      cache_control: response.headers["Cache-Control"],
+      refresh: page.all("meta[http-equiv='refresh']", visible: false).map { it[:content] },
+      links: page.all(:link, "Continuer vers ProConnect").map { it[:href] }
+    }
+    values_match?({status: 200, cache_control: "no-store", refresh: ["0;url=#{url}"], links: [url]}, @actual)
+  end
+
+  failure_message { "expected a relay page to #{url}, got #{@actual}" }
+end

@@ -2,9 +2,9 @@
 <%# `method: :post` explicite : après un refus, le rattachement garde en mémoire de quoi se croire
     enregistré, et le formulaire ne doit pas passer en PATCH. L'adresse se lit par `email`, dont le champ
     reçoit aussi les refus de l'agent désigné (déjà rattaché, SIRET déjà pris, adresse absente) et ceux du
-    formulaire entier, et les flux par les habilitations. Hors Turbo : l'envoi part vers ProConnect quand la
-    preuve de réauthentification a expiré, un autre domaine que Turbo ne suit pas ; un refus (422) se
-    ré-affiche sans lui. %>
+    formulaire entier, et les flux par les habilitations. Hors Turbo : l'envoi répond par la page relais vers
+    ProConnect quand la preuve de réauthentification a expiré, une réponse 200 que Turbo n'afficherait pas ;
+    un refus (422) se ré-affiche sans lui. %>
 <% email_errors = [:email, :agent, :agent_id, :organization_link, :base].flat_map { membership.errors.full_messages_for(it) } %>
 <% role_errors = membership.errors.full_messages_for(:role) %>
 <% codes_errors = membership.errors.full_messages_for(:data_stream_codes) %>

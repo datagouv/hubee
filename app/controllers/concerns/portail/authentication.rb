@@ -35,12 +35,19 @@ module Portail
       session[:proconnect_state] = authorization.state
       session[:proconnect_nonce] = authorization.nonce
 
-      redirect_to authorization.url, allow_other_host: true
+      relay_to_proconnect(authorization.url)
       authorization.state
     rescue Portail::ProConnect::Client::Unavailable => e
       Rails.logger.error("ProConnect indisponible", e)
       redirect_to unavailable_path, alert: unavailable_alert
       nil
+    end
+
+    # Une page plutôt qu'une redirection : `form-action` vaut pour toute la chaîne de redirections née
+    # d'un formulaire, et ProConnect rebondit sans page vers le fournisseur d'identité de l'agent, un
+    # domaine qu'on ne peut pas lister. La navigation que lance cette page ne doit rien au formulaire.
+    def relay_to_proconnect(url)
+      render "portail/shared/proconnect_relay", locals: {url:}
     end
 
     # À lire avant `adopt_session`, dont le reset_session efface la destination.

@@ -69,7 +69,7 @@ module Portail
       # Lu avant : `terminate_session` détruit l'enregistrement qui le porte.
       id_token = find_session_by_cookie&.provider_id_token
       terminate_session
-      redirect_to Portail::ProConnect::Client.logout_url(id_token:), allow_other_host: true
+      relay_to_proconnect(Portail::ProConnect::Client.logout_url(id_token:))
     rescue Portail::ProConnect::Client::Unavailable
       redirect_to root_path, alert: t(".provider_unavailable")
     end

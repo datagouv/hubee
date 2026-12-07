@@ -33,3 +33,25 @@ module DeliveryWorld
 end
 
 World(DeliveryWorld)
+
+# Les départs vers ProConnect passent par une page relais, qui y part d'elle-même par son
+# rafraîchissement : dans Chrome, la suite du scénario vérifie qu'elle est partie. rack_test ne suit
+# pas ce rafraîchissement : on suit le lien de la page, après avoir vérifié qu'il mène au même endroit.
+# Une réauthentification en enchaîne deux : la déconnexion, puis la connexion.
+module ProConnectRelayWorld
+  MAX_RELAYS = 2
+
+  def follow_proconnect_relays
+    return unless Capybara.current_driver == :rack_test
+
+    MAX_RELAYS.times do
+      break unless page.has_css?("meta[http-equiv='refresh']", visible: false, wait: 0)
+
+      link = page.find_link("Continuer vers ProConnect")
+      expect(page.find("meta[http-equiv='refresh']", visible: false)[:content]).to eq("0;url=#{link[:href]}")
+      link.click
+    end
+  end
+end
+
+World(ProConnectRelayWorld)
