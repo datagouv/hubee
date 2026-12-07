@@ -376,6 +376,7 @@ RSpec.describe "PATCH /api/internal/v1/agents/:id", type: :request do
     "without X-Actor-Id" => {actor: nil, error: "missing_actor"},
     "with an empty X-Actor-Id" => {actor: "", error: "missing_actor"},
     "with an X-Actor-Id holding a space" => {actor: "admin 42", error: "invalid_actor"},
+    "with an X-Actor-Id holding an accented letter" => {actor: "élodie@ville.fr", error: "invalid_actor"},
     "with an X-Actor-Id holding a character outside the identifier set" => {actor: "admin<42>", error: "invalid_actor"},
     "with an X-Actor-Id longer than 255 characters" => {actor: "a" * 256, error: "invalid_actor"}
   }.each do |case_name, data|
@@ -399,7 +400,7 @@ RSpec.describe "PATCH /api/internal/v1/agents/:id", type: :request do
     expect(response).to have_http_status(:bad_request)
     expect(missing).to eq("La demande doit désigner dans l'en-tête X-Actor-Id la personne ou le traitement qui agit.")
     expect(json["message"]).to eq(
-      "L'en-tête X-Actor-Id ne doit contenir que des lettres ASCII sans accent, des chiffres et les caractères . _ : @ - " \
+      "L'en-tête X-Actor-Id ne doit contenir que des lettres ASCII sans accent, des chiffres et les caractères . _ : @ + - " \
       "(de 1 à 255 caractères)."
     )
   end
@@ -411,6 +412,17 @@ RSpec.describe "PATCH /api/internal/v1/agents/:id", type: :request do
 
     expect(response).to have_http_status(:ok)
     expect(Event.sole.metadata["declared_actor"]).to eq("job:purge_2026-11.v2@admin-portal")
+  end
+
+  # admin-portal déclare l'adresse de l'administrateur connecté, sous-adresse comprise : le `+`, qu'un
+  # en-tête ne décode pas en espace, est recopié tel quel.
+  it "accepts an X-Actor-Id holding an address with a sub-address" do
+    agent = habilitated_agent
+
+    modify(agent.id, {agent: {civility: "ms"}}, actor: "prenom+alias@ville.fr")
+
+    expect(response).to have_http_status(:ok)
+    expect(Event.sole.metadata["declared_actor"]).to eq("prenom+alias@ville.fr")
   end
 
   # L'ordre des contrôles fait partie du contrat : l'en-tête est jugé avant la recherche de l'agent.

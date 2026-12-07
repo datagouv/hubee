@@ -146,7 +146,7 @@ fr:
         agents:
           missing_envelope: La demande doit porter l'agent sous la clé « agent ».
           missing_actor: La demande doit désigner dans l'en-tête X-Actor-Id la personne ou le traitement qui agit.
-          invalid_actor: "L'en-tête X-Actor-Id ne doit contenir que des lettres ASCII sans accent, des chiffres et les caractères . _ : @ - (de 1 à 255 caractères)."
+          invalid_actor: "L'en-tête X-Actor-Id ne doit contenir que des lettres ASCII sans accent, des chiffres et les caractères . _ : @ + - (de 1 à 255 caractères)."
           unavailable: Le référentiel V1 ne répond pas. Réessayez dans quelques instants.
 
   hubee:
