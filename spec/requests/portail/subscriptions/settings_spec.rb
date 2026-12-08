@@ -124,7 +124,7 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
 
       get edit_path
 
-      expect(page).to have_text("Identité vérifiée jusqu'à 10 h 05")
+      expect(page).to have_text("Identité vérifiée jusqu'à 10 h 15")
       expect(page).to have_css("form[autocomplete='off'][action='#{subscription_path}'] input[name='_method'][value='patch']",
         visible: :all)
       expect(page).to have_field("Active dès aujourd'hui", type: "radio")
@@ -233,7 +233,8 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
     it "departs for a reauthentication without writing when another send took the proof meanwhile" do
       sign_in_with_proof(data_stream_codes: ["CERTDC"])
       expect(Portail::HubAPI::Subscriptions).to receive(:find) do
-        Portail::Access::Reauthentication.consume!(ProviderSession.granted.sole, purpose: "subscription_settings:#{id}")
+        Portail::Access::Reauthentication.consume!(ProviderSession.granted.sole, action: :subscription_settings,
+          subject_id: id)
         build(:portail_subscription_detail, subscription: new_subscription)
       end
       expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
