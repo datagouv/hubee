@@ -629,6 +629,8 @@ fr:
       settings_reauthentication:
         explanation: "Modifier un abonnement demande de confirmer votre identité avec ProConnect : vous serez déconnecté de ProConnect, y compris de vos autres services, puis invité à vous reconnecter."
       settings_form:
+        activation_hint: À partir de quand la structure reçoit les télédossiers de ce flux.
+        access_mode_hint: "Par où les télédossiers arrivent : dans le portail ou par l'API."
         activations:
           reading: Active dès aujourd'hui
           read: Active

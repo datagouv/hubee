@@ -10,14 +10,17 @@
 <% access_mode_errors = settings.errors.full_messages_for(:access_mode) %>
 <%= form_with scope: :subscription, url: abonnement_path(settings.subscription.id), method: :patch,
       html: {autocomplete: "off"}, data: {turbo: false} do |f| %>
+  <%# Deux questions qui se suivent : chacune sous une légende en gras, avec sa phrase d'aide, et 24 px entre
+      elles, l'écart que le DSFR met entre deux groupes. La graisse normale du DSFR vaut pour un groupe seul. %>
   <%# Le jour se grise tant que « Active à partir du » n'est pas coché (contrôleur activation-date), là
       seulement où l'option existe. %>
   <% schedulable = settings.activation_options.include?("scheduled") %>
-  <fieldset class="<%= class_names("fr-fieldset", "fr-fieldset--error" => activation_errors.any?) %>" id="subscription-activation"
+  <fieldset class="<%= class_names("fr-fieldset fr-mb-3w", "fr-fieldset--error" => activation_errors.any?) %>" id="subscription-activation"
             <% if schedulable %>data-controller="activation-date" data-action="change->activation-date#toggle" <% end %>
             <% if activation_errors.any? %>role="group" <% end %>aria-labelledby="<%= token_list("subscription-activation-legend", "subscription-activation-messages" => activation_errors.any?) %>">
-    <legend class="fr-fieldset__legend--regular fr-fieldset__legend" id="subscription-activation-legend">
+    <legend class="fr-fieldset__legend" id="subscription-activation-legend">
       <%= Portail::SubscriptionSettingsForm.human_attribute_name(:activation) %>
+      <span class="fr-hint-text"><%= t(".activation_hint") %></span>
     </legend>
     <% settings.activation_options.each do |activation| %>
       <% label = (activation == "reading" && settings.subscription.read_package) ? t(".activations.read") : t(".activations.#{activation}") %>
@@ -63,10 +66,11 @@
 
   <%# Sans option vide : un canal choisi ne se retire pas, un abonnement sans canal peut le rester tant
       qu'il ne lit pas. %>
-  <fieldset class="<%= class_names("fr-fieldset", "fr-fieldset--error" => access_mode_errors.any?) %>" id="subscription-access-mode"
+  <fieldset class="<%= class_names("fr-fieldset fr-mb-3w", "fr-fieldset--error" => access_mode_errors.any?) %>" id="subscription-access-mode"
             <% if access_mode_errors.any? %>role="group" <% end %>aria-labelledby="<%= token_list("subscription-access-mode-legend", "subscription-access-mode-messages" => access_mode_errors.any?) %>">
-    <legend class="fr-fieldset__legend--regular fr-fieldset__legend" id="subscription-access-mode-legend">
+    <legend class="fr-fieldset__legend" id="subscription-access-mode-legend">
       <%= Portail::SubscriptionSettingsForm.human_attribute_name(:access_mode) %>
+      <span class="fr-hint-text"><%= t(".access_mode_hint") %></span>
     </legend>
     <% Portail::Subscription::ACCESS_MODES.each do |access_mode| %>
       <div class="fr-fieldset__element">
