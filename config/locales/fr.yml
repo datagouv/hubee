@@ -656,6 +656,7 @@ fr:
           another_active_subscription: "Un autre abonnement de votre structure reçoit déjà ce flux : celui-ci ne peut pas être activé. Aucun réglage n'a changé."
           access_mode_required: "Choisissez le portail ou l'API : la réception ne s'active pas sans mode d'accès. Aucun réglage n'a changé."
           not_allowed: Cette modification n'est pas permise pour cet abonnement. Aucun réglage n'a changé.
+          activation_date_passed: "Le jour choisi est arrivé entre-temps : choisissez un jour après aujourd'hui, ou « Active dès aujourd'hui ». Aucun réglage n'a changé."
           unknown: La modification a été refusée. Aucun réglage n'a changé.
     errors:
       back_home: Retour à l'accueil

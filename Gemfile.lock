@@ -1,7 +1,7 @@
 GIT
   remote: https://gitlab.hubee.numerique.gouv.fr/hubee/v2/hub-api-v1.git
-  revision: 3c1e2f32d826eb313453284a9d45b9af70fe85d3
-  branch: feat/1224-subscription-settings
+  revision: 8af07578d62337cb3d03ee85ee6b62b1e0630a84
+  tag: 6.1.0
   specs:
     hub-api-v1 (6.1.0)
       activesupport (>= 7.0, < 10)
