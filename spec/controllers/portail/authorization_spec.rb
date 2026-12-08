@@ -41,6 +41,34 @@ RSpec.describe Portail::BaseController, type: :controller do
     end
   end
 
+  # Le chargement d'une ressource en `before_action` : introuvable, la page d'erreur arrête la requête avant
+  # l'action, et `verify_authorized`, un `after_action`, ne tourne pas — rien n'a été servi, il n'y a rien
+  # à autoriser. Trouvée, l'action tourne et doit autoriser comme toute autre. Ce contrat, que Rails tient
+  # (`skip_after_callbacks_if_terminated`), dispense ces contrôleurs de `skip_authorization`.
+  context "on a controller that loads its resource before the action" do
+    controller do
+      before_action :set_resource
+
+      def show = head(:ok)
+
+      private
+
+      def set_resource
+        not_found if params[:id] == "missing"
+      end
+    end
+
+    it "renders the not found page without requiring an authorization when the resource is missing" do
+      get :show, params: {id: "missing"}
+
+      expect(response).to have_http_status(:not_found)
+    end
+
+    it "still refuses an action that authorized nothing once the resource is found" do
+      expect { get :show, params: {id: "1"} }.to raise_error(Pundit::AuthorizationNotPerformedError)
+    end
+  end
+
   # La déclaration qui ouvre un contrôleur aux visiteurs lève aussi les deux gardes. Éprouvé
   # avec un agent connecté : c'est lui que l'accueil redirige, et l'ouverture ne l'exempte pas
   # de l'authentification, seulement de la vérification.
