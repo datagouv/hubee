@@ -66,7 +66,9 @@ module Portail
     private
 
     # Relu à chaque requête, borné sur le rattachement : la policy juge ensuite le rôle et l'organisation
-    # servie, comme pour un télédossier. Introuvable ou amont en panne : la page d'erreur arrête la requête.
+    # servie, comme pour un télédossier. Introuvable ou amont en panne : la page d'erreur arrête la requête
+    # avant l'action. Rien n'est servi, et `verify_authorized`, un `after_action`, ne tourne pas : pas de
+    # `skip_authorization` ici, chaque action autorise ce qu'elle sert.
     def set_subscription
       result = Subscriptions::Show.call(membership: current_membership, id: params[:id])
 
