@@ -35,10 +35,11 @@
 
   <%# Un fieldset en erreur se relie à son message, comme l'écrit le DSFR. Les radios par les helpers
       `*_tag`, pas par le builder : en erreur, Rails envelopperait l'input et le label chacun dans un
-      `field_with_errors`, et le DSFR, qui dessine le radio par `input ~ label`, ne le dessinerait plus. %>
-  <fieldset class="<%= class_names("fr-fieldset", "fr-fieldset--error" => role_errors.any?) %>" id="membership-role"
+      `field_with_errors`, et le DSFR, qui dessine le radio par `input ~ label`, ne le dessinerait plus.
+      Le rôle et les flux, deux questions qui se suivent : légendes en gras, 24 px entre elles. %>
+  <fieldset class="<%= class_names("fr-fieldset fr-mb-3w", "fr-fieldset--error" => role_errors.any?) %>" id="membership-role"
             <% if role_errors.any? %>role="group" <% end %>aria-labelledby="<%= token_list("membership-role-legend", "membership-role-messages" => role_errors.any?) %>">
-    <legend class="fr-fieldset__legend--regular fr-fieldset__legend" id="membership-role-legend">
+    <legend class="fr-fieldset__legend" id="membership-role-legend">
       <%= Membership.human_attribute_name(:role) %>
     </legend>
     <% Membership.roles.each_key do |role| %>
@@ -65,10 +66,10 @@
 
   <%# Un fieldset en erreur se relie à son message, comme l'écrit le DSFR. La note des flux proposés,
       hors de la légende, lui est reliée par `aria-describedby` : elle reste annoncée avec le groupe. %>
-  <fieldset class="<%= class_names("fr-fieldset", "fr-fieldset--error" => codes_errors.any?) %>"
+  <fieldset class="<%= class_names("fr-fieldset fr-mb-3w", "fr-fieldset--error" => codes_errors.any?) %>"
             id="membership-data-stream-codes" aria-describedby="membership-data-stream-codes-hint"
             <% if codes_errors.any? %>role="group" aria-labelledby="membership-data-stream-codes-legend membership-data-stream-codes-messages"<% else %>aria-labelledby="membership-data-stream-codes-legend"<% end %>>
-    <legend class="fr-fieldset__legend--regular fr-fieldset__legend" id="membership-data-stream-codes-legend">
+    <legend class="fr-fieldset__legend" id="membership-data-stream-codes-legend">
       <%= Membership.human_attribute_name(:data_stream_codes) %>
     </legend>
     <%# Au-dessus des cases plutôt que dans la légende, où elle passait inaperçue. %>

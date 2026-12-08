@@ -130,6 +130,12 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       expect(page).to have_field("Active dès aujourd'hui", type: "radio")
       expect(page).to have_field("Active à partir du", type: "radio")
       expect(page).to have_field("Inactive", type: "radio", checked: true)
+      # Deux questions qui se suivent : chacune sous une légende en gras, avec sa phrase d'aide.
+      expect(page).to have_css("legend.fr-fieldset__legend:not(.fr-fieldset__legend--regular)", count: 2)
+      expect(page).to have_css("#subscription-activation-legend .fr-hint-text",
+        text: "À partir de quand la structure reçoit les télédossiers de ce flux.")
+      expect(page).to have_css("#subscription-access-mode-legend .fr-hint-text",
+        text: "Par où les télédossiers arrivent : dans le portail ou par l'API.")
       expect(page).to have_css("input[type='date'][name='subscription[activation_date]'][min='2026-12-06']")
       expect(page).to have_text("La structure cesse de recevoir les télédossiers de ce flux dès l'enregistrement.")
       expect(page).to have_text("Les télédossiers arriveront dans le portail.")
