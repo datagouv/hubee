@@ -458,9 +458,13 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
         "Choisissez le portail ou l'API : la réception ne s'active pas sans mode d'accès. Aucun réglage n'a changé.",
       Portail::HubAPI::SubscriptionUpdateRefused.new("refused", reason: :not_allowed) =>
         "Cette modification n'est pas permise pour cet abonnement. Aucun réglage n'a changé.",
+      # Minuit passé entre la saisie et l'envoi : le jour choisi n'est plus futur.
+      Portail::HubAPI::SubscriptionUpdateRefused.new("refused", reason: :activation_date_passed) =>
+        "Le jour choisi est arrivé entre-temps : choisissez un jour après aujourd'hui, ou « Active dès aujourd'hui ». Aucun réglage n'a changé.",
       Portail::HubAPI::SubscriptionUpdateRefused.new("refused", reason: :a_reason_yet_unknown) =>
         "La modification a été refusée. Aucun réglage n'a changé.",
-      Portail::HubAPI::InvalidRequest.new("read_package: false cannot have a past read_package_from") =>
+      # Un réglage que la gem refuse avant l'appel : un bug d'appel, rien n'est écrit.
+      Portail::HubAPI::InvalidRequest.new("read_package_from requires read_package") =>
         "La modification a été refusée. Aucun réglage n'a changé."
     }.each do |error, message|
       reason = error.try(:reason) || error.class.name.demodulize

@@ -339,7 +339,8 @@ RSpec.describe Portail::HubAPI::Subscriptions do
       }.to raise_error(Portail::HubAPI::NotFound)
     end
 
-    it "raises InvalidRequest, not reported, on a setting the gem refuses" do
+    # Minuit passé entre la saisie et l'envoi : la gem refuse avant l'appel, avec son motif.
+    it "raises SubscriptionUpdateRefused, not reported, on an activation date no longer in the future" do
       client = HubApiV1::Testing::FakeClient.new
       client.add_subscription(build_v2_subscription(read_package: false))
       expect(Rails.error).not_to receive(:report)
@@ -347,6 +348,18 @@ RSpec.describe Portail::HubAPI::Subscriptions do
       expect {
         described_class.update(id: id, siret: siret, insee_code: insee_code, client: client,
           read_package: false, read_package_from: 2.days.ago)
+      }.to raise_error(Portail::HubAPI::SubscriptionUpdateRefused) { |error| expect(error.reason).to eq(:activation_date_passed) }
+    end
+
+    # Un réglage mal formé est un bug d'appel : le formulaire ne l'envoie pas.
+    it "raises InvalidRequest, not reported, on a malformed setting" do
+      client = HubApiV1::Testing::FakeClient.new
+      client.add_subscription(build_v2_subscription(read_package: false))
+      expect(Rails.error).not_to receive(:report)
+
+      expect {
+        described_class.update(id: id, siret: siret, insee_code: insee_code, client: client,
+          read_package_from: 2.days.from_now)
       }.to raise_error(Portail::HubAPI::InvalidRequest)
     end
 

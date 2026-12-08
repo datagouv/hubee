@@ -20,8 +20,9 @@ module Portail
         rescue HubAPI::SubscriptionUpdateRefused => e
           refused(e.reason)
         rescue HubAPI::InvalidRequest
-          # La saisie a été validée : un argument que la gem refuse encore (minuit passé entre la
-          # saisie et l'envoi) n'a rien écrit. Un refus, pas une panne à réessayer.
+          # La saisie a été validée : un réglage que la gem refuse encore avant l'appel serait un bug
+          # d'appel. Rien n'est écrit : un refus, pas une panne à réessayer. Minuit passé entre la
+          # saisie et l'envoi n'en est pas un, la gem le refuse avec son motif (`activation_date_passed`).
           refused(:unknown)
         rescue HubAPI::Error
           # La panne est déjà signalée par Portail::HubAPI. Un délai dépassé a peut-être abouti en

@@ -66,8 +66,8 @@ RSpec.describe Portail::Subscriptions::Update::UpdateSubscription do
     ))
   end
 
-  # Le formulaire a validé la saisie : un argument que la gem refuse encore (minuit passé entre la
-  # saisie et l'envoi) n'est pas une panne, et rien n'a été écrit.
+  # Le formulaire a validé la saisie : un argument que la gem refuse encore serait un bug d'appel. Ce
+  # n'est pas une panne, et rien n'a été écrit.
   it "fails as refused for an unknown reason when the gem refuses an argument" do
     expect(Portail::HubAPI::Subscriptions).to receive(:update).and_raise(Portail::HubAPI::InvalidRequest)
 
