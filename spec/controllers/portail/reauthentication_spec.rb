@@ -55,7 +55,10 @@ RSpec.describe Portail::BaseController, type: :controller do
 
   # Une action fictive, classée le temps des exemples : le garde s'éprouve sans dépendre d'une page.
   before do
-    stub_const("Portail::Access::Reauthentication::ACTIONS", {export: :sensitive, credentials: :very_sensitive})
+    stub_const("Portail::Access::Reauthentication::ACTIONS", {
+      export: Portail::Access::Reauthentication::Action.new(level: :sensitive, window: 15.minutes),
+      credentials: Portail::Access::Reauthentication::Action.new(level: :very_sensitive, window: 5.minutes)
+    })
     freeze_time
     session[:provider_session_id] = provider_session.id
   end
@@ -143,7 +146,7 @@ RSpec.describe Portail::BaseController, type: :controller do
 
   it "departs for a reauthentication when the proof of an action guarded without consuming is already used" do
     prove("credentials:42")
-    Portail::Access::Reauthentication.consume!(provider_session, purpose: "credentials:42")
+    Portail::Access::Reauthentication.consume!(provider_session, action: :credentials, subject_id: "42")
     expect_logout
 
     get :edit, params: {id: "42"}

@@ -34,11 +34,11 @@ module Portail
       # niveau est lu à chaque requête : une action non classée échoue à son premier appel.
       def requires_reauthentication(action, subject:, return_to:, margin: 0.seconds, consume: true, **)
         before_action(**) do
-          level = Access::Reauthentication.level(action)
-          purpose = Access::Reauthentication.purpose(action, instance_exec(&subject))
-          next if reauthenticated?(level, purpose, margin:, consume:)
+          subject_id = instance_exec(&subject)
+          next if reauthenticated?(action, subject_id, margin:, consume:)
 
-          start_reauthentication(action:, purpose:, return_to: instance_exec(&return_to))
+          start_reauthentication(action:, purpose: Access::Reauthentication.purpose(action, subject_id),
+            return_to: instance_exec(&return_to))
         end
       end
     end
@@ -70,17 +70,16 @@ module Portail
     # d'être consommée, faux si un autre envoi l'a prise entre le garde et ici. Une seule écriture par
     # preuve, quoi qu'il arrive ensuite : un refus ou une panne amont la laissent consommée.
     def consume_reauthentication!(action, subject_id)
-      Access::Reauthentication.consume!(Current.provider_session,
-        purpose: Access::Reauthentication.purpose(action, subject_id))
+      Access::Reauthentication.consume!(Current.provider_session, action:, subject_id:)
     end
 
     # Très sensible : la preuve est consommée ici, avant l'action, sauf `consume: false`. Si l'action
     # échoue ensuite, l'agent se réauthentifie de nouveau — la sécurité prime sur le confort.
-    def reauthenticated?(level, purpose, margin:, consume:)
-      if level == :very_sensitive && consume
-        Access::Reauthentication.consume!(Current.provider_session, purpose:)
+    def reauthenticated?(action, subject_id, margin:, consume:)
+      if Access::Reauthentication.level(action) == :very_sensitive && consume
+        Access::Reauthentication.consume!(Current.provider_session, action:, subject_id:)
       else
-        Access::Reauthentication.satisfied?(Current.provider_session, level:, purpose:, margin:)
+        Access::Reauthentication.satisfied?(Current.provider_session, action:, subject_id:, margin:)
       end
     end
 

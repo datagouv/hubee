@@ -8,13 +8,20 @@ module Portail
     # jamais celle de la session déjà ouverte. La règle ne peut pas vivre sur ProviderSession : un
     # modèle AR de `::` ne porte pas de logique d'un seul module.
     module Reauthentication
-      # Très sensible : faite juste avant, pour cette action sur cet objet, et une seule fois.
-      WINDOWS = {sensitive: 15.minutes, very_sensitive: 5.minutes}.freeze
+      # Ce que demande une action sensible : son niveau (ce que la reconnexion exige, et si la preuve
+      # vaut pour cette action sur cet objet, une seule fois) et la durée de sa preuve.
+      Action = Data.define(:level, :window)
 
-      # Les actions sensibles du portail, chacune classée une seule fois : le garde qui la protège et
-      # la page qui la propose en tirent son niveau, sans le réécrire.
-      # Les réglages d'un abonnement ouvrent à l'organisation les télédossiers d'un flux : très sensibles.
-      ACTIONS = {credentials: :very_sensitive, subscription_settings: :very_sensitive, agent_addition: :sensitive}.freeze
+      # Les actions sensibles du portail, chacune déclarée une seule fois : le garde qui la protège et
+      # la page qui la propose en tirent niveau et durée, sans les réécrire.
+      ACTIONS = {
+        # Un clic : la preuve faite juste avant suffit.
+        credentials: Action.new(level: :very_sensitive, window: 5.minutes),
+        # Ouvrent à l'organisation les télédossiers d'un flux, autant que les identifiants. Un formulaire
+        # se remplit : avec 5 minutes, l'envoi repartirait vers ProConnect, la saisie perdue.
+        subscription_settings: Action.new(level: :very_sensitive, window: 15.minutes),
+        agent_addition: Action.new(level: :sensitive, window: 15.minutes)
+      }.freeze
 
       # Ce que la reconnexion demande à ProConnect. Sensible : le second facteur, comme à la connexion.
       # Très sensible : l'identité vérifiée.
@@ -30,7 +37,9 @@ module Portail
       end
 
       class << self
-        def level(action) = ACTIONS.fetch(action) { raise ArgumentError, "action sensible inconnue : #{action.inspect}" }
+        def level(action) = declared(action).level
+
+        def window(action) = declared(action).window
 
         def purpose(action, subject_id) = "#{action}:#{subject_id}"
 
@@ -39,9 +48,8 @@ module Portail
         # Pour l'affichage seulement : il n'ouvre rien, le garde reste seul à décider et à consommer.
         # Débloquée selon la marge, mais l'échéance dite est celle de la preuve.
         def status(provider_session, action:, subject_id:, margin: 0.seconds)
-          level = level(action)
-          unlocked = satisfied?(provider_session, level:, purpose: purpose(action, subject_id), margin:)
-          Status.new(unlocked_until: (provider_session.reauthenticated_at + WINDOWS.fetch(level) if unlocked))
+          unlocked = satisfied?(provider_session, action:, subject_id:, margin:)
+          Status.new(unlocked_until: (provider_session.reauthenticated_at + window(action) if unlocked))
         end
 
         # Le nouvel id_token remplace l'ancien : celui-ci correspond à une session ProConnect fermée
@@ -59,7 +67,8 @@ module Portail
         # sensible passe par `consume!`. `margin` : la preuve doit valoir encore au moins ce temps-là, pour
         # laisser à l'agent celui de remplir un formulaire. Refusée au niveau très sensible, dont la preuve
         # est consommée par l'action même : ignorée, elle laisserait croire à une protection.
-        def satisfied?(provider_session, level:, purpose:, margin: 0.seconds)
+        def satisfied?(provider_session, action:, subject_id:, margin: 0.seconds)
+          level = level(action)
           if level == :very_sensitive && margin.positive?
             raise ArgumentError, "pas de marge au niveau très sensible : la preuve est consommée par l'action même"
           end
@@ -68,23 +77,28 @@ module Portail
           return false if reauthenticated_at.nil?
 
           # Assez fraîche, à tout niveau ; seul le très sensible demande en plus sa propre preuve, inemployée.
-          return false if reauthenticated_at + WINDOWS.fetch(level) < margin.from_now
+          return false if reauthenticated_at + window(action) < margin.from_now
           return true if level == :sensitive
 
-          provider_session.reauthenticated_for == purpose && provider_session.reauthentication_consumed_at.nil?
+          provider_session.reauthenticated_for == purpose(action, subject_id) &&
+            provider_session.reauthentication_consumed_at.nil?
         end
 
         # Une seule requête conditionnelle : de deux consultations simultanées, une seule passe. La
         # session est rechargée ensuite : restée périmée, un `record!` suivant ne verrait pas la
         # consommation à effacer et ne l'écrirait pas.
-        def consume!(provider_session, purpose:)
+        def consume!(provider_session, action:, subject_id:)
           consumed = ProviderSession
-            .where(id: provider_session.id, reauthenticated_for: purpose, reauthentication_consumed_at: nil)
-            .where(reauthenticated_at: WINDOWS.fetch(:very_sensitive).ago..)
+            .where(id: provider_session.id, reauthenticated_for: purpose(action, subject_id), reauthentication_consumed_at: nil)
+            .where(reauthenticated_at: window(action).ago..)
             .update_all(reauthentication_consumed_at: Time.current) == 1
           provider_session.reload if consumed
           consumed
         end
+
+        private
+
+        def declared(action) = ACTIONS.fetch(action) { raise ArgumentError, "action sensible inconnue : #{action.inspect}" }
       end
     end
   end

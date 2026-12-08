@@ -10,6 +10,14 @@ RSpec.describe Portail::Access::Reauthentication do
     described_class.record!(provider_session, purpose:, id_token: "fresh-id-token", acr: "eidas1-mfa", amr: ["mfa"])
   end
 
+  def satisfied?(action: :credentials, subject_id: "subscription-a", **)
+    described_class.satisfied?(provider_session, action:, subject_id:, **)
+  end
+
+  def consume!(action: :credentials, subject_id: "subscription-a")
+    described_class.consume!(provider_session, action:, subject_id:)
+  end
+
   before { freeze_time }
 
   it "names a purpose after the action and its subject" do
@@ -32,6 +40,16 @@ RSpec.describe Portail::Access::Reauthentication do
 
   it "rejects an action that is not classed" do
     expect { described_class.level(:export) }.to raise_error(ArgumentError, /export/)
+  end
+
+  # La durée suit le niveau, sauf pour les réglages : un formulaire à remplir, que 5 minutes ne
+  # laisseraient pas toujours le temps d'envoyer.
+  describe ".window" do
+    it "gives 5 minutes to the credentials, 15 to the subscription settings and to the addition of an agent" do
+      expect(described_class.window(:credentials)).to eq(5.minutes)
+      expect(described_class.window(:subscription_settings)).to eq(15.minutes)
+      expect(described_class.window(:agent_addition)).to eq(15.minutes)
+    end
   end
 
   # Ce que la reconnexion demande à ProConnect, selon le niveau de l'action.
@@ -61,7 +79,7 @@ RSpec.describe Portail::Access::Reauthentication do
       prove
       expect(status("subscription-b").unlocked?).to be(false)
 
-      described_class.consume!(provider_session, purpose:)
+      consume!
       expect(status.unlocked?).to be(false)
     end
 
@@ -87,8 +105,8 @@ RSpec.describe Portail::Access::Reauthentication do
   end
 
   it "is not satisfied without any reauthentication" do
-    expect(described_class.satisfied?(provider_session, level: :sensitive, purpose:)).to be(false)
-    expect(described_class.satisfied?(provider_session, level: :very_sensitive, purpose:)).to be(false)
+    expect(satisfied?(action: :agent_addition)).to be(false)
+    expect(satisfied?).to be(false)
   end
 
   it "records the proof along with the session's new ProConnect token" do
@@ -101,13 +119,13 @@ RSpec.describe Portail::Access::Reauthentication do
   # Une réauthentification prouve la fraîcheur, quelle que soit l'action qui l'a demandée.
   it "satisfies the sensitive level within 15 minutes, consumed or not" do
     prove
-    described_class.consume!(provider_session, purpose:)
+    consume!
 
     travel 14.minutes
-    expect(described_class.satisfied?(provider_session, level: :sensitive, purpose: "other:1")).to be(true)
+    expect(satisfied?(action: :agent_addition, subject_id: "1")).to be(true)
 
     travel 2.minutes
-    expect(described_class.satisfied?(provider_session, level: :sensitive, purpose: "other:1")).to be(false)
+    expect(satisfied?(action: :agent_addition, subject_id: "1")).to be(false)
   end
 
   # La marge : la preuve doit valoir encore au moins ce temps-là.
@@ -115,23 +133,20 @@ RSpec.describe Portail::Access::Reauthentication do
     prove
     travel 10.minutes
 
-    expect(described_class.satisfied?(provider_session, level: :sensitive, purpose: "other:1", margin: 5.minutes))
-      .to be(true)
+    expect(satisfied?(action: :agent_addition, subject_id: "1", margin: 5.minutes)).to be(true)
 
     travel 1.second
-    expect(described_class.satisfied?(provider_session, level: :sensitive, purpose: "other:1", margin: 5.minutes))
-      .to be(false)
-    expect(described_class.satisfied?(provider_session, level: :sensitive, purpose: "other:1")).to be(true)
+    expect(satisfied?(action: :agent_addition, subject_id: "1", margin: 5.minutes)).to be(false)
+    expect(satisfied?(action: :agent_addition, subject_id: "1")).to be(true)
   end
 
   # Une identité vérifiée vaut a fortiori second facteur : la preuve faite pour les identifiants
   # débloque l'ajout d'un agent pendant 15 minutes, même consommée.
   it "unlocks a sensitive action with a proof made for credentials" do
     prove(purpose: described_class.purpose(:credentials, "42"))
-    described_class.consume!(provider_session, purpose: described_class.purpose(:credentials, "42"))
+    consume!(subject_id: "42")
 
-    expect(described_class.satisfied?(provider_session, level: :sensitive,
-      purpose: described_class.purpose(:agent_addition, "x"))).to be(true)
+    expect(satisfied?(action: :agent_addition, subject_id: "x")).to be(true)
   end
 
   # La preuve très sensible est consommée par l'action même : une marge n'y a pas d'objet, et l'ignorer
@@ -139,21 +154,19 @@ RSpec.describe Portail::Access::Reauthentication do
   it "refuses a margin at the very sensitive level" do
     prove
 
-    expect { described_class.satisfied?(provider_session, level: :very_sensitive, purpose:, margin: 1.minute) }
-      .to raise_error(ArgumentError, /très sensible/)
-    expect(described_class.satisfied?(provider_session, level: :very_sensitive, purpose:, margin: 0.seconds)).to be(true)
+    expect { satisfied?(margin: 1.minute) }.to raise_error(ArgumentError, /très sensible/)
+    expect(satisfied?(margin: 0.seconds)).to be(true)
   end
 
   it "satisfies the very sensitive level only for its purpose, within 5 minutes, once" do
     prove
 
     travel 4.minutes
-    expect(described_class.satisfied?(provider_session, level: :very_sensitive, purpose:)).to be(true)
-    expect(described_class.satisfied?(provider_session, level: :very_sensitive,
-      purpose: described_class.purpose(:credentials, "subscription-b"))).to be(false)
+    expect(satisfied?).to be(true)
+    expect(satisfied?(subject_id: "subscription-b")).to be(false)
 
-    described_class.consume!(provider_session, purpose:)
-    expect(described_class.satisfied?(provider_session, level: :very_sensitive, purpose:)).to be(false)
+    consume!
+    expect(satisfied?).to be(false)
   end
 
   it "lets a very sensitive proof expire after 5 minutes" do
@@ -161,30 +174,55 @@ RSpec.describe Portail::Access::Reauthentication do
 
     travel 6.minutes
 
-    expect(described_class.satisfied?(provider_session, level: :very_sensitive, purpose:)).to be(false)
-    expect(described_class.consume!(provider_session, purpose:)).to be(false)
+    expect(satisfied?).to be(false)
+    expect(consume!).to be(false)
+  end
+
+  # Le même niveau que les identifiants, sur une durée plus longue : identité vérifiée, cet abonnement,
+  # une seule écriture.
+  describe "the subscription settings" do
+    let(:purpose) { described_class.purpose(:subscription_settings, "subscription-a") }
+
+    it "lets the proof be consumed once within 15 minutes, for this subscription only" do
+      prove
+
+      travel 14.minutes
+      expect(satisfied?(action: :subscription_settings)).to be(true)
+      expect(satisfied?(action: :subscription_settings, subject_id: "subscription-b")).to be(false)
+      expect(consume!(action: :subscription_settings)).to be(true)
+      expect(consume!(action: :subscription_settings)).to be(false)
+    end
+
+    it "lets the proof expire after 15 minutes" do
+      prove
+
+      travel 15.minutes + 1.second
+
+      expect(satisfied?(action: :subscription_settings)).to be(false)
+      expect(consume!(action: :subscription_settings)).to be(false)
+    end
   end
 
   it "consumes a proof only once" do
     prove
 
-    expect(described_class.consume!(provider_session, purpose:)).to be(true)
-    expect(described_class.consume!(provider_session, purpose:)).to be(false)
+    expect(consume!).to be(true)
+    expect(consume!).to be(false)
   end
 
   it "does not consume a proof obtained for another purpose" do
     prove(purpose: described_class.purpose(:credentials, "subscription-b"))
 
-    expect(described_class.consume!(provider_session, purpose:)).to be(false)
+    expect(consume!).to be(false)
   end
 
   # Une nouvelle réauthentification remplace la précédente, consommée ou non.
   it "renews a consumed proof with a new reauthentication" do
     prove
-    described_class.consume!(provider_session, purpose:)
+    consume!
 
     prove
 
-    expect(described_class.consume!(provider_session, purpose:)).to be(true)
+    expect(consume!).to be(true)
   end
 end

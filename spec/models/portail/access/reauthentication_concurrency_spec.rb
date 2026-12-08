@@ -21,7 +21,8 @@ RSpec.describe Portail::Access::Reauthentication do
       Thread.new do
         ActiveRecord::Base.connection_pool.with_connection do
           raise "barrier timed out" unless barrier.wait(5)
-          described_class.consume!(ProviderSession.find(provider_session.id), purpose:)
+          described_class.consume!(ProviderSession.find(provider_session.id), action: :credentials,
+            subject_id: "subscription-a")
         end
       end
     }.map(&:value)
