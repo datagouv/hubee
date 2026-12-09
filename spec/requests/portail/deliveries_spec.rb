@@ -827,16 +827,19 @@ RSpec.describe "Portail::Deliveries", type: :request do
         expect(page).to have_css("fieldset#delivery-period[data-controller='period'][data-period-today-value='2026-09-08']", visible: :all)
       end
 
-      it "explains that only the portal deliveries of active subscriptions are listed" do
+      it "explains above the list that only the portal deliveries of active subscriptions are listed" do
         sign_in_member
-        expect(Portail::HubAPI::Deliveries).to receive(:list).and_return(upstream_list)
+        expect(Portail::HubAPI::Deliveries).to receive(:list)
+          .and_return(upstream_list(deliveries: [build(:portail_delivery_summary)]))
 
         get "/teledossiers"
 
-        expect(Capybara.string(response.body)).to have_text(
-          "Seuls les télédossiers des abonnements actifs reçus par le portail s'affichent ici. " \
-          "Ceux des abonnements reçus par l'API sont traités dans le logiciel métier de votre structure."
-        )
+        expect(response).to have_http_status(:success)
+        page = Capybara.string(response.body)
+        expect(page).to have_css("h1 + p.fr-message.fr-message--info",
+          exact_text: "Seuls les télédossiers des abonnements actifs reçus par le portail s'affichent ici. " \
+            "Ceux des abonnements reçus par l'API sont traités dans le logiciel métier de votre structure.")
+        expect(page).to have_css(".fr-message--info ~ .fr-grid-row .delivery-list")
       end
 
       # Le formulaire reste sur la liste vide : c'est lui qui permet de lever le filtre.

@@ -136,7 +136,7 @@ RSpec.describe "Portail::Memberships", type: :request do
     end
 
     # Une habilitation sur un flux abonné seulement par l'API est dite telle : elle n'ouvre aucun télédossier
-    # au portail. Une note l'explique sous la liste, au plus près du tag, le tableau resserré au-dessus.
+    # au portail. Une ligne d'information l'explique en haut de la liste.
     it "tells the habilitations on data streams subscribed through the API only" do
       sign_in_local_administrator(data_stream_codes: ["CERTDC"])
       colleague(data_stream_codes: ["DEMO_API"])
@@ -147,10 +147,13 @@ RSpec.describe "Portail::Memberships", type: :request do
 
       get "/agents"
 
+      expect(response).to have_http_status(:success)
       expect(rows.map { |row| row[6] }).to eq(["Démonstration · par l'API", "Certificat de décès électronique"])
-      expect(Capybara.string(response.body)).to have_css(".fr-table.fr-mb-2w + p#memberships-api-only-hint.fr-text--sm",
+      page = Capybara.string(response.body)
+      expect(page).to have_css("p#memberships-api-only-hint.fr-message.fr-message--info",
         exact_text: "Un flux marqué « par l'API » est reçu par le logiciel de votre structure : ses télédossiers ne " \
           "s'affichent pas au portail.")
+      expect(page).to have_css("p.fr-text--lead + #memberships-api-only-hint ~ a.fr-btn[href='/agents/nouveau'] ~ .fr-table")
     end
 
     # Une structure abonnée par l'API, mais aucun agent habilité sur ce flux : aucun tag à expliquer.
@@ -165,8 +168,8 @@ RSpec.describe "Portail::Memberships", type: :request do
       get "/agents"
 
       expect(response).to have_http_status(:success)
-      expect(Capybara.string(response.body)).not_to have_css("#memberships-api-only-hint")
-      expect(Capybara.string(response.body)).not_to have_css(".fr-table.fr-mb-2w")
+      expect(Capybara.string(response.body)).to have_css(".fr-table")
+      expect(Capybara.string(response.body)).not_to have_css(".fr-message--info")
     end
 
     # Une information d'affichage : sans les abonnements, les codes seuls, et aucune

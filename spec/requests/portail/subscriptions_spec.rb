@@ -117,10 +117,11 @@ RSpec.describe "Portail::Subscriptions", type: :request do
         ["C_DORMANT", "Portail", "Inactif"],
         ["D_SANS_CANAL", "—", "Actif"]
       ])
-      # Ce que l'accès par l'API implique, sous la liste, au plus près de la colonne : le tableau resserré.
-      expect(Capybara.string(response.body)).to have_css(".fr-table.fr-mb-2w + p#subscriptions-api-access-hint.fr-text--sm",
+      page = Capybara.string(response.body)
+      expect(page).to have_css("p#subscriptions-api-access-hint.fr-message.fr-message--info",
         exact_text: "Accès API : les télédossiers sont traités dans le logiciel métier de votre structure, ils ne " \
           "s'affichent pas au portail.")
+      expect(page).to have_css("p.fr-text--lead + #subscriptions-api-access-hint ~ .fr-table")
     end
 
     it "explains no API access when no subscription goes through the API" do
@@ -131,8 +132,8 @@ RSpec.describe "Portail::Subscriptions", type: :request do
       get "/abonnements"
 
       expect(response).to have_http_status(:success)
-      expect(Capybara.string(response.body)).not_to have_css("#subscriptions-api-access-hint")
-      expect(Capybara.string(response.body)).not_to have_css(".fr-table.fr-mb-2w")
+      expect(Capybara.string(response.body)).to have_css(".fr-table")
+      expect(Capybara.string(response.body)).not_to have_css(".fr-message--info")
     end
 
     it "links each subscription to its detail" do
