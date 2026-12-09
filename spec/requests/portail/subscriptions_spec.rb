@@ -296,6 +296,21 @@ RSpec.describe "Portail::Subscriptions", type: :request do
         expect(settings).not_to have_css(".proconnect-button")
       end
 
+      # Coupés, les réglages disparaissent de la fiche ; ce qu'elle lit reste, l'activation planifiée comprise.
+      context "with the settings switched off" do
+        include_context "with the subscription settings switched off"
+
+        it "shows the subscription without its settings" do
+          show_detail(subscription: build(:portail_subscription, read_package: false,
+            read_package_from: Time.zone.local(2026, 12, 24)))
+
+          expect(response).to have_http_status(:success)
+          expect(page).not_to have_css("h2", text: "Réglages de l'abonnement")
+          expect(page).not_to have_css("form[action$='/modifier/reauthentification']")
+          expect(page).to have_text("à partir du 24/12/2026")
+        end
+      end
+
       # Le récapitulatif : un intitulé discret, une valeur mise en avant.
       def value_of(label) = page.find(:xpath, "//dt[normalize-space(.)='#{label}']/following-sibling::dd[1]")
 

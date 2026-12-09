@@ -35,14 +35,18 @@ Rails.application.routes.draw do
   get "abonnements/:id", to: "portail/subscriptions#show", as: :abonnement, format: false,
     constraints: {id: %r{[^/]+}}, defaults: {format: :html}
   # Les réglages d'un abonnement (réception, mode d'accès) : le formulaire, sans effet de bord, puis
-  # l'envoi. Mêmes contraintes d'identifiant que la fiche.
-  get "abonnements/:id/modifier", to: "portail/subscriptions#edit", as: :edit_abonnement, format: false,
-    constraints: {id: %r{[^/]+}}, defaults: {format: :html}
-  patch "abonnements/:id", to: "portail/subscriptions#update", as: nil, format: false,
-    constraints: {id: %r{[^/]+}}, defaults: {format: :html}
-  # Le départ vers ProConnect du formulaire verrouillé, en POST comme celui de l'ajout d'un agent.
-  post "abonnements/:id/modifier/reauthentification", to: "portail/subscriptions/reauthentications#create",
-    as: :abonnement_modification_reauthentication, format: false, constraints: {id: %r{[^/]+}}
+  # l'envoi. Mêmes contraintes d'identifiant que la fiche. Coupés (config/application.rb), ils
+  # n'existent pas : 404 avant tout contrôleur, donc avant le garde qui partirait vers ProConnect. Lu à
+  # chaque requête.
+  constraints(->(_request) { Rails.configuration.x.portail_subscription_settings }) do
+    get "abonnements/:id/modifier", to: "portail/subscriptions#edit", as: :edit_abonnement, format: false,
+      constraints: {id: %r{[^/]+}}, defaults: {format: :html}
+    patch "abonnements/:id", to: "portail/subscriptions#update", as: nil, format: false,
+      constraints: {id: %r{[^/]+}}, defaults: {format: :html}
+    # Le départ vers ProConnect du formulaire verrouillé, en POST comme celui de l'ajout d'un agent.
+    post "abonnements/:id/modifier/reauthentification", to: "portail/subscriptions/reauthentications#create",
+      as: :abonnement_modification_reauthentication, format: false, constraints: {id: %r{[^/]+}}
+  end
   # Une consultation des identifiants du client OAuth d'un abonnement API, au clic.
   # Règle : ce qui révèle un secret passe en POST, jamais en GET. Le POST exige le jeton CSRF de la
   # page (une requête forgée ailleurs au nom de l'agent ne lit rien), et il n'est ni préchargé par
