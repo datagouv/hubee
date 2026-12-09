@@ -2,9 +2,9 @@
 
 require "rails_helper"
 
-# Les réglages d'un abonnement : la réception et le mode d'accès, derrière une réauthentification très
-# sensible que l'envoi consomme juste avant d'écrire. Ces exemples bouchonnent Portail::HubAPI, sauf un
-# qui traverse la gem : la traduction est éprouvée dans le spec de la frontière.
+# Les réglages d'un abonnement : la réception, le mode d'accès et les courriels de télédossiers, derrière
+# une réauthentification très sensible que l'envoi consomme juste avant d'écrire. Ces exemples bouchonnent
+# Portail::HubAPI, sauf un qui traverse la gem : la traduction est éprouvée dans le spec de la frontière.
 RSpec.describe "Portail::Subscriptions settings", type: :request do
   let(:id) { "550e8400-e29b-41d4-a716-446655440000" }
   let(:edit_path) { "/abonnements/#{id}/modifier" }
@@ -24,12 +24,14 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
     sign_in_local_administrator(...).tap { grant_settings_proof }
   end
 
-  def serve(subscription = build(:portail_subscription), times: 1)
+  def serve(subscription = build(:portail_subscription), emails: build(:portail_delivery_email_configuration), times: 1)
     expect(Portail::HubAPI::Subscriptions).to receive(:find)
       .with(id: id, siret: ProConnectTestHelper::TEST_SIRET, insee_code: ProConnectTestHelper::TEST_INSEE_CODE)
       .exactly(times).times
-      .and_return(build(:portail_subscription_detail, subscription:))
+      .and_return(build(:portail_subscription_detail, subscription:, delivery_email_configuration: emails))
   end
+
+  def emails(frequency, *recipients) = build(:portail_delivery_email_configuration, frequency:, recipients:)
 
   # Tout juste validé côté HubEE : inactif, sans canal.
   def new_subscription = build(:portail_subscription, read_package: false, access_mode: nil)
@@ -130,8 +132,8 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       expect(page).to have_field("Active dès aujourd'hui", type: "radio")
       expect(page).to have_field("Active à partir du", type: "radio")
       expect(page).to have_field("Inactive", type: "radio", checked: true)
-      # Deux questions qui se suivent : chacune sous une légende en gras, avec sa phrase d'aide.
-      expect(page).to have_css("legend.fr-fieldset__legend:not(.fr-fieldset__legend--regular)", count: 2)
+      # Des questions qui se suivent : chacune sous une légende en gras, avec sa phrase d'aide.
+      expect(page).to have_css("legend.fr-fieldset__legend:not(.fr-fieldset__legend--regular)", count: 3)
       expect(page).to have_css("#subscription-activation-legend .fr-hint-text",
         text: "À partir de quand la structure reçoit les télédossiers de ce flux.")
       expect(page).to have_css("#subscription-access-mode-legend .fr-hint-text",
@@ -154,6 +156,64 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
 
       expect(page).to have_field("Active", type: "radio", checked: true)
       expect(page).not_to have_field("Active à partir du")
+    end
+
+    it "shows the delivery emails as served, a dismissible tag per address" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(emails: emails("daily", "a@commune.fr", "b@commune.fr"))
+
+      get edit_path
+
+      expect(response).to have_http_status(:success)
+      expect(page).to have_css("#subscription-notifications-legend", text: "Courriels de télédossiers")
+      expect(page).to have_field("Aucun courriel", type: "radio")
+      expect(page).to have_field("Une fois par jour", type: "radio", checked: true)
+      expect(page).to have_field("Deux fois par jour", type: "radio")
+      expect(page).to have_field("À chaque télédossier", type: "radio")
+      expect(page).to have_css("#subscription-notification-recipients:not([hidden])")
+      expect(page).to have_css("ul.fr-tags-group button.fr-tag.fr-tag--dismiss[type='button'][aria-label='Retirer a@commune.fr']",
+        exact_text: "a@commune.fr")
+      expect(page).to have_css("input[type='hidden'][name='subscription[notification_recipients][]'][value='b@commune.fr']",
+        visible: :all)
+      expect(page).to have_css("input#subscription_notification_recipients_input[role='combobox'][aria-expanded='false']" \
+        "[aria-controls='subscription-notification-recipients-suggestions'][name='subscription[notification_recipients_input]']")
+      expect(page).to have_css("label[for='subscription_notification_recipients_input']", text: "Adresses destinataires")
+    end
+
+    # Cachées par « Aucun courriel », les adresses enregistrées restent dans le formulaire : elles repartent.
+    it "hides the addresses without email, keeping them in the form" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(emails: emails("none", "a@commune.fr"))
+
+      get edit_path
+
+      expect(response).to have_http_status(:success)
+      expect(page).to have_field("Aucun courriel", type: "radio", checked: true)
+      expect(page).to have_css("#subscription-notification-recipients[hidden] input[type='hidden'][value='a@commune.fr']",
+        visible: :all)
+    end
+
+    it "suggests the active agents of the organisation whose habilitations cover the data stream" do
+      admin = sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      link = proconnect_organization_link
+      create(:membership, organization_link: link, agent: create(:agent, email: "membre@commune.fr"),
+        data_stream_codes: ["CERTDC"])
+      create(:membership, :local_administrator, organization_link: link, agent: create(:agent, email: "admin@commune.fr"))
+      create(:membership, organization_link: link, agent: create(:agent, email: "autre-flux@commune.fr"),
+        data_stream_codes: ["AEC"])
+      create(:membership, :local_administrator, organization_link: link,
+        agent: create(:agent, email: "admin-autre-flux@commune.fr"), data_stream_codes: ["AEC"])
+      create(:membership, organization_link: link, agent: create(:agent, email: "inactif@commune.fr"),
+        data_stream_codes: ["CERTDC"], active: false)
+      create(:membership, agent: create(:agent, email: "ailleurs@commune.fr"), data_stream_codes: ["CERTDC"])
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:list)
+      serve
+
+      get edit_path
+
+      expect(response).to have_http_status(:success)
+      options = page.all("ul#subscription-notification-recipients-suggestions[role='listbox'] li[role='option']", visible: :all)
+      expect(options.map { it.text(:all) }).to eq(["admin@commune.fr", admin.email, "membre@commune.fr"])
     end
 
     it "answers not found for a subscription the upstream does not serve" do
@@ -438,6 +498,99 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       expect(flash[:notice]).to eq("Le mode d'accès est maintenant API.")
     end
 
+    # Le texte du champ, envoyé sans JavaScript, s'ajoute aux tags.
+    it "changes the delivery emails, traced before and after" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(emails: emails("per_delivery", "contact@commune.fr"))
+      expect(Portail::HubAPI::Subscriptions).to receive(:update)
+        .with(id: id, siret: ProConnectTestHelper::TEST_SIRET, insee_code: ProConnectTestHelper::TEST_INSEE_CODE,
+          delivery_email_configuration: Portail::Subscription::DeliveryEmailConfiguration.new(
+            frequency: "daily", recipients: ["contact@commune.fr", "b@commune.fr"]
+          ))
+        .and_return(build(:portail_subscription_detail,
+          delivery_email_configuration: emails("daily", "contact@commune.fr", "b@commune.fr")))
+
+      submit(activation: "reading", access_mode: "portal", notification_frequency: "daily",
+        notification_recipients: ["", "contact@commune.fr"], notification_recipients_input: "b@commune.fr")
+
+      expect(response).to redirect_to(subscription_path)
+      expect(flash[:notice]).to eq("Courriels de télédossiers : « Une fois par jour », pour 2 adresses.")
+      expect(ProviderSession.granted.sole.reauthentication_consumed_at).to be_present
+      expect(Event.sole.metadata.values_at("before", "after").map { it.slice("notification_frequency", "notification_recipients") })
+        .to eq([
+          {"notification_frequency" => "per_delivery", "notification_recipients" => ["contact@commune.fr"]},
+          {"notification_frequency" => "daily", "notification_recipients" => ["contact@commune.fr", "b@commune.fr"]}
+        ])
+    end
+
+    it "turns the delivery emails off, the addresses kept" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(emails: emails("daily", "contact@commune.fr"))
+      expect(Portail::HubAPI::Subscriptions).to receive(:update)
+        .with(id: id, siret: ProConnectTestHelper::TEST_SIRET, insee_code: ProConnectTestHelper::TEST_INSEE_CODE,
+          delivery_email_configuration: Portail::Subscription::DeliveryEmailConfiguration.new(
+            frequency: "none", recipients: ["contact@commune.fr"]
+          ))
+        .and_return(build(:portail_subscription_detail, delivery_email_configuration: emails("none", "contact@commune.fr")))
+
+      submit(activation: "reading", access_mode: "portal", notification_frequency: "none",
+        notification_recipients: ["", "contact@commune.fr"], notification_recipients_input: "")
+
+      expect(flash[:notice]).to eq("Aucun courriel de télédossier ne sera envoyé.")
+    end
+
+    # Retirer le dernier tag laisse le seul champ caché vide : la liste est vidée, pas ignorée.
+    it "refuses to empty the addresses while emails are sent, the proof kept" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(emails: emails("daily", "contact@commune.fr"))
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
+
+      submit(activation: "reading", access_mode: "portal", notification_frequency: "daily", notification_recipients: [""])
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(page).to have_css("#subscription-notification-recipients-messages[aria-live='polite'] .fr-message--error",
+        text: "Adresses destinataires : indiquez au moins une adresse, ou choisissez « Aucun courriel »")
+      expect(ProviderSession.granted.sole.reauthentication_consumed_at).to be_nil
+    end
+
+    # Rien n'est jeté : l'adresse tapée refusée reste dans le champ, où elle se corrige sans JavaScript, nommée
+    # par le message, dans un bloc visible même sans courriel.
+    it "shows a typed invalid address in error, even without email, the proof kept" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(emails: emails("daily", "contact@commune.fr"))
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
+
+      submit(activation: "reading", access_mode: "portal", notification_frequency: "none",
+        notification_recipients: ["", "contact@commune.fr"], notification_recipients_input: "pas-une-adresse")
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(unlocked?).to be(true)
+      expect(page).to have_field("Aucun courriel", type: "radio", checked: true)
+      expect(page).to have_css("#subscription-notification-recipients:not([hidden]) .fr-input-group--error " \
+        "input.fr-input--error[aria-describedby='subscription-notification-recipients-messages']")
+      expect(page).to have_css("#subscription-notification-recipients-messages .fr-message--error[data-place='field']",
+        text: "Adresses destinataires : « pas-une-adresse » n'est pas une adresse électronique valide")
+      expect(page).to have_field("subscription[notification_recipients_input]", with: "pas-une-adresse")
+      expect(page.all("button.fr-tag--dismiss").map(&:text)).to eq(["contact@commune.fr"])
+      expect(ProviderSession.granted.sole.reauthentication_consumed_at).to be_nil
+    end
+
+    # Une adresse lue invalide part dès que les courriels changent : son tag reste, avec le message qui la nomme.
+    it "shows a served invalid address in error on its tag" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(emails: emails("daily", "pas-une-adresse"))
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
+
+      submit(activation: "reading", access_mode: "portal", notification_frequency: "per_delivery",
+        notification_recipients: ["", "pas-une-adresse"], notification_recipients_input: "")
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(page).to have_css(".fr-message--error[data-place='tag'][data-address='pas-une-adresse']",
+        text: "Adresses destinataires : « pas-une-adresse » n'est pas une adresse électronique valide")
+      expect(page).to have_css("button.fr-tag--dismiss", exact_text: "pas-une-adresse")
+      expect(page).to have_field("subscription[notification_recipients_input]", with: "")
+    end
+
     # L'écriture a été tentée : la preuve est consommée, la page le dit et propose de recommencer.
     it "says why the upstream refused, the proof consumed" do
       sign_in_with_proof(data_stream_codes: ["CERTDC"])
@@ -461,6 +614,10 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       # Minuit passé entre la saisie et l'envoi : le jour choisi n'est plus futur.
       Portail::HubAPI::SubscriptionUpdateRefused.new("refused", reason: :activation_date_passed) =>
         "Le jour choisi est arrivé entre-temps : choisissez un jour après aujourd'hui, ou « Active dès aujourd'hui ». Aucun réglage n'a changé.",
+      Portail::HubAPI::SubscriptionUpdateRefused.new("refused", reason: :recipients_required) =>
+        "Indiquez au moins une adresse destinataire, ou choisissez « Aucun courriel ». Aucun réglage n'a changé.",
+      Portail::HubAPI::SubscriptionUpdateRefused.new("refused", reason: :invalid_recipients) =>
+        "Une des adresses destinataires n'a pas été acceptée : vérifiez leur écriture. Aucun réglage n'a changé.",
       Portail::HubAPI::SubscriptionUpdateRefused.new("refused", reason: :a_reason_yet_unknown) =>
         "La modification a été refusée. Aucun réglage n'a changé.",
       # Un réglage que la gem refuse avant l'appel : un bug d'appel, rien n'est écrit.
@@ -518,6 +675,25 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       expect(page).to have_css(".fr-alert", text: "La réception est activée.")
       expect(page).to have_css(".fr-badge--success", text: "Actif")
       expect(page).to have_text("Portail")
+    end
+
+    it "changes the delivery emails through the gem, shown on the subscription" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      use_hub_api_fake_client.add_subscription(build_v2_subscription_detail(
+        subscription: build_v2_subscription(organization: build_v2_recipient(
+          siret: ProConnectTestHelper::TEST_SIRET, code_insee: ProConnectTestHelper::TEST_INSEE_CODE
+        ))
+      ))
+
+      submit(notification_frequency: "twice_daily", notification_recipients: [""],
+        notification_recipients_input: "A@commune.fr; b@commune.fr")
+      follow_redirect!
+
+      expect(response).to have_http_status(:success)
+      expect(page).to have_css(".fr-alert", text: "Courriels de télédossiers : « Deux fois par jour », pour 2 adresses.")
+      expect(page).to have_css("ul[aria-label='Destinataires'] li", count: 2)
+      expect(page).to have_css("ul[aria-label='Destinataires'] li", text: "a@commune.fr")
+      expect(page).to have_text("Deux fois par jour")
     end
   end
 

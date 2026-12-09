@@ -29,16 +29,20 @@ module Portail
             siret: link.siret, insee_code: link.insee_code,
             subscription_id: subscription.id, data_stream_code: subscription.data_stream_code,
             request_id: context.request_id,
-            before: settings(subscription), after: settings(context.subscription_detail.subscription)
+            before: settings(context.settings.subscription_detail), after: settings(context.subscription_detail)
           }
         end
 
         # L'instant en UTC, par `getutc` : `utc` changerait le fuseau de la valeur lue elle-même.
-        def settings(subscription)
+        def settings(subscription_detail)
+          subscription = subscription_detail.subscription
+          emails = subscription_detail.delivery_email_configuration
           {
             read_package: subscription.read_package,
             read_package_from: subscription.read_package_from&.getutc&.iso8601,
-            access_mode: subscription.access_mode
+            access_mode: subscription.access_mode,
+            notification_frequency: emails.frequency,
+            notification_recipients: emails.recipients
           }
         end
       end

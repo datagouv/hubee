@@ -917,3 +917,105 @@ end
 Quand("il clique sur {string} du bloc des identifiants") do |label|
   within("section#identifiants") { click_button label }
 end
+
+# Les autres abonnements servis ne préviennent personne : celui-ci écrit à une adresse, à chaque télédossier.
+Étantdonné("l'API amont sert à sa structure l'abonnement {string} qui prévient {string}") do |code, address|
+  id = "00000000-0000-4000-8000-000000000007"
+  HubApiV1.client.add_subscription(build_v2_subscription_detail(
+    subscription: build_v2_subscription(id:, organization: e2e_recipient, data_stream_code: code,
+      data_stream_name: "Flux à courriels"),
+    delivery_email_configuration: build_v2_delivery_email_configuration(frequency: :per_delivery, recipients: [address])
+  ))
+end
+
+Étantdonné("un collègue {string} est habilité sur le flux {string}") do |email, code|
+  create(:membership, agent: create(:agent, email:), organization_link: OrganizationLink.find_by!(siret: E2E_SIRET),
+    data_stream_codes: [code])
+end
+
+Quand("il saisit l'adresse {string} puis Entrée") do |address|
+  find_field("Adresses destinataires").set(address).send_keys(:enter)
+end
+
+# Le bouton du tag porte l'adresse dans son libellé accessible.
+Quand("il retire l'adresse {string}") do |address|
+  find("button.fr-tag--dismiss[aria-label='Retirer #{address}']").click
+end
+
+# Un vrai collage : le presse-papiers du navigateur, rempli avec la permission que Chrome exige.
+Quand("il colle les adresses {string}") do |addresses|
+  page.driver.browser.execute_cdp("Browser.grantPermissions",
+    permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"], origin: Capybara.current_session.server.base_url)
+  page.evaluate_async_script("navigator.clipboard.writeText(arguments[0]).then(arguments[1])", addresses)
+  find_field("Adresses destinataires").send_keys([:control, "v"])
+end
+
+# Au clavier, puis Tab : c'est la sortie du champ qui le rejuge.
+Quand("il vide le champ des adresses") do
+  find_field("Adresses destinataires").send_keys([:control, "a"], :backspace, :tab)
+end
+
+# L'onglet ouvert prend le focus de la fenêtre ; le champ, lui, reste l'élément actif de la page.
+Quand("il tape {string}, passe sur un autre onglet et revient, puis tape {string} et Entrée") do |start, rest|
+  field = find_field("Adresses destinataires")
+  field.send_keys(start)
+  original = current_window
+  other = open_new_window(:tab)
+  switch_to_window(other)
+  other.close
+  switch_to_window(original)
+  field.send_keys(rest, :enter)
+end
+
+# Les touches dont le nom américain diffère du caractère AZERTY sont envoyées telles qu'un pilote les
+# nomme sous Xwayland en disposition française : le texte reste le bon, le nom de la touche non.
+AZERTY_KEYS = {
+  "m" => {key: ";", code: "Semicolon", windowsVirtualKeyCode: 186},
+  ";" => {key: ",", code: "Comma", windowsVirtualKeyCode: 188}
+}.freeze
+
+Quand("il tape {string} sur un clavier AZERTY") do |text|
+  field = find_field("Adresses destinataires")
+  field.click
+  text.each_char do |char|
+    next field.send_keys(char) unless (keys = AZERTY_KEYS[char])
+
+    page.driver.browser.execute_cdp("Input.dispatchKeyEvent", type: "keyDown", text: char, unmodifiedText: char, **keys)
+    page.driver.browser.execute_cdp("Input.dispatchKeyEvent", type: "keyUp", **keys)
+  end
+end
+
+Quand("il tape {string} et choisit la suggestion {string}") do |typed, address|
+  find_field("Adresses destinataires").send_keys(typed)
+  find("[role='listbox'] [role='option']", exact_text: address).click
+end
+
+# Les tags affichés et les adresses qui partiront : un tag retiré ne doit rien laisser derrière lui.
+Alors("les adresses retenues sont {string}") do |addresses|
+  expect(page).to have_css("ul[aria-label='Adresses retenues'] .fr-tag", count: addresses.split(", ").size)
+  expect(page.all("ul[aria-label='Adresses retenues'] .fr-tag").map(&:text)).to eq(addresses.split(", "))
+  expect(page.all("ul[aria-label='Adresses retenues'] input[type='hidden']", visible: :all).map(&:value))
+    .to eq(addresses.split(", "))
+  expect(find_field("Adresses destinataires").value).to eq("")
+end
+
+Alors("l'ajout est annoncé {string}") do |text|
+  expect(page).to have_css(".fr-sr-only[aria-live='polite']", exact_text: text, visible: :all)
+end
+
+Alors("le champ des adresses contient {string}") do |text|
+  expect(page).to have_field("Adresses destinataires", with: text)
+end
+
+Alors("la fiche liste les destinataires {string}") do |addresses|
+  expect(page).to have_current_path(%r{\A/abonnements/[^/]+\z})
+  expect(page.all("ul[aria-label='Destinataires'] li").map(&:text)).to eq(addresses.split(", "))
+end
+
+Alors("les adresses sont affichées") do
+  expect(page).to have_field("Adresses destinataires")
+end
+
+Alors("les adresses sont masquées") do
+  expect(page).to have_no_field("Adresses destinataires")
+end

@@ -276,7 +276,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
         show_subscription
 
         settings = block("Réglages de l'abonnement")
-        expect(settings).to have_text("Activer, planifier ou désactiver la réception, et choisir le portail ou l'API.")
+        expect(settings).to have_text("Activer, planifier ou désactiver la réception, choisir le portail ou l'API, et régler les courriels de télédossiers.")
         expect(settings).to have_css("#subscription-settings-reauthentication", text: "confirmer votre identité avec ProConnect")
         expect(settings).to have_css(
           "form[action='/abonnements/550e8400-e29b-41d4-a716-446655440000/modifier/reauthentification'] " \

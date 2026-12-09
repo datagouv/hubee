@@ -19,7 +19,7 @@
   <div class="fr-alert fr-alert--info fr-alert--sm fr-mb-3w">
     <p><%= t(".unlocked", time: l(@settings_reauthentication.unlocked_until, format: :hour)) %></p>
   </div>
-  <%= render "settings_form", settings: @settings %>
+  <%= render "settings_form", settings: @settings, recipient_suggestions: %>
 <% else %>
   <%= render "settings_reauthentication", subscription: @subscription %>
 <% end %>

@@ -8,7 +8,10 @@ RSpec.describe Portail::Subscriptions::Update::UpdateSubscription do
       organization_link: create(:organization_link, siret: "22770001000019", insee_code: "77372"))
   end
   let(:subscription) { build(:portail_subscription, membership: membership, read_package: false, access_mode: nil) }
-  let(:settings) { Portail::SubscriptionSettingsForm.new(subscription:, activation: "reading", access_mode: "portal") }
+  let(:settings) do
+    Portail::SubscriptionSettingsForm.new(subscription_detail: build(:portail_subscription_detail, subscription:),
+      activation: "reading", access_mode: "portal")
+  end
   let(:subscription_detail) { build(:portail_subscription_detail) }
 
   def call = described_class.call(membership: membership, settings: settings)

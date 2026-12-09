@@ -70,6 +70,8 @@ fr:
         activation: Réception des télédossiers
         activation_date: Date d'activation
         access_mode: Mode d'accès
+        notification_frequency: Courriels de télédossiers
+        notification_recipients: Adresses destinataires
     errors:
       models:
         portail/subscription_settings_form:
@@ -82,6 +84,13 @@ fr:
               too_far: ": choisissez un jour dans les douze mois, au plus tard le %{latest}"
             access_mode:
               inclusion: ": choisissez le portail ou l'API"
+            notification_frequency:
+              inclusion: ": choisissez une des fréquences proposées"
+            notification_recipients:
+              blank: ": indiquez au moins une adresse, ou choisissez « Aucun courriel »"
+              invalid: ": « %{address} » n'est pas une adresse électronique valide"
+              taken: ": « %{address} » figure déjà dans la liste"
+              too_long: ": la liste dépasse %{max} caractères, retirez des adresses"
         api/internal/v1/agent_search_form:
           attributes:
             siret:
@@ -627,7 +636,7 @@ fr:
         edit: Modifier l'abonnement
         settings:
           heading: Réglages de l'abonnement
-          lead: Activer, planifier ou désactiver la réception, et choisir le portail ou l'API.
+          lead: Activer, planifier ou désactiver la réception, choisir le portail ou l'API, et régler les courriels de télédossiers.
         fields:
           activity: État
           access_mode: Accès
@@ -651,6 +660,13 @@ fr:
         access_mode_warnings:
           portal: Les télédossiers arriveront dans le portail.
           api: Les télédossiers arriveront par l'API, dans votre logiciel ou celui de votre éditeur.
+        notifications_hint: À quelle fréquence, et à quelles adresses, HubEE signale l'arrivée des télédossiers.
+        recipients_hint: "Saisissez une adresse puis Entrée, ou collez une liste. Les agents habilités sur ce flux vous sont suggérés."
+        recipients_chosen: Adresses retenues
+        recipient_suggestions: Agents habilités sur ce flux
+        remove_recipient: "Retirer %{address}"
+        recipient_added: "Adresse ajoutée : %{address}"
+        recipients_added: "%{count} adresses ajoutées"
         submit: Enregistrer
         cancel: Annuler
       update:
@@ -660,6 +676,10 @@ fr:
         cancelled: L'activation planifiée est annulée.
         deactivated: La réception est désactivée.
         access_mode: "Le mode d'accès est maintenant %{mode}."
+        notifications:
+          one: "Courriels de télédossiers : « %{frequency} », pour %{count} adresse."
+          other: "Courriels de télédossiers : « %{frequency} », pour %{count} adresses."
+        notifications_off: Aucun courriel de télédossier ne sera envoyé.
         # Un délai dépassé a peut-être abouti en amont : ne pas affirmer que rien n'a changé.
         unavailable: "La modification n'a pas pu être confirmée. Vérifiez l'état de l'abonnement sur sa fiche avant de réessayer."
         # Par motif de refus de la gem ; `unknown` pour les autres. Aucun réglage n'a changé.
@@ -668,6 +688,8 @@ fr:
           access_mode_required: "Choisissez le portail ou l'API : la réception ne s'active pas sans mode d'accès. Aucun réglage n'a changé."
           not_allowed: Cette modification n'est pas permise pour cet abonnement. Aucun réglage n'a changé.
           activation_date_passed: "Le jour choisi est arrivé entre-temps : choisissez un jour après aujourd'hui, ou « Active dès aujourd'hui ». Aucun réglage n'a changé."
+          recipients_required: Indiquez au moins une adresse destinataire, ou choisissez « Aucun courriel ». Aucun réglage n'a changé.
+          invalid_recipients: "Une des adresses destinataires n'a pas été acceptée : vérifiez leur écriture. Aucun réglage n'a changé."
           unknown: La modification a été refusée. Aucun réglage n'a changé.
     errors:
       back_home: Retour à l'accueil
