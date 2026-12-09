@@ -18,6 +18,12 @@ if scopes.any?
   puts "✅ #{memberships.size} comptes de test enrôlés"
 end
 
+# Une donnée de référence, pas de démonstration : toute base neuve la reçoit, production comprise.
+require Rails.root.join("db/seeds/editor_data_streams")
+
+puts "🌱 Correspondance éditeurs → démarches..."
+Seeds::EditorDataStreams.apply!(EditorDataStream)
+
 # `local?` et non `development?` : la CI valide ce fichier en test. REVIEW_APP rouvre la porte
 # pour les review apps, qui tournent en production sans autre source de données.
 unless Rails.env.local? || ENV["REVIEW_APP"] == "true"

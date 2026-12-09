@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_07_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_09_100100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -90,6 +90,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_100000) do
     t.integer "retention_days", default: 365
     t.datetime "updated_at", null: false
     t.index ["owner_organization_id"], name: "index_data_streams_on_owner_organization_id"
+  end
+
+  create_table "editor_data_streams", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.string "data_stream_code", null: false
+    t.string "editor_insee_code", null: false
+    t.string "editor_siret", null: false
+    t.datetime "updated_at", null: false
+    t.index ["editor_siret", "editor_insee_code", "data_stream_code"], name: "index_editor_data_streams_on_editor_and_data_stream", unique: true
   end
 
   create_table "events", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
