@@ -72,6 +72,7 @@ fr:
         access_mode: Mode d'accès
         notification_frequency: Être prévenu par courriel
         notification_recipients: Adresses destinataires
+        editor: Éditeur délégué
     errors:
       models:
         portail/subscription_settings_form:
@@ -91,6 +92,9 @@ fr:
               invalid: ": « %{address} » n'est pas une adresse électronique valide"
               taken: ": « %{address} » figure déjà dans la liste"
               too_long: ": la liste dépasse %{max} caractères, retirez des adresses"
+            editor:
+              blank: ": choisissez qui se connecte à l'API pour votre structure"
+              inclusion: ": choisissez un des éditeurs proposés"
         api/internal/v1/agent_search_form:
           attributes:
             siret:
@@ -637,7 +641,7 @@ fr:
         edit: Modifier l'abonnement
         settings:
           heading: Réglages de l'abonnement
-          lead: Activer, planifier ou désactiver la réception, choisir le portail ou l'API, et régler qui est prévenu par courriel, et quand.
+          lead: Activer, planifier ou désactiver la réception, choisir le portail ou l'API et l'éditeur qui s'y connecte, et régler qui est prévenu par courriel, et quand.
         fields:
           activity: État
           access_mode: Accès
@@ -666,6 +670,10 @@ fr:
         remove_recipient: "Retirer %{address}"
         recipient_added: "Adresse ajoutée : %{address}"
         recipients_added: "%{count} adresses ajoutées"
+        editor_hint: "Qui se connecte à l'API pour votre structure : un éditeur de logiciel qui sert cette démarche, ou « Solution interne » si votre structure se connecte elle-même. À choisir pour passer en mode API."
+        editor_unset: Non renseigné
+        current_editor: "%{editor} (éditeur actuel)"
+        editor_change_notice_html: "Changer d'éditeur ne retire pas l'accès à l'éditeur précédent : il garde les identifiants de votre structure. Pour les renouveler, écrivez à %{email}."
         submit: Enregistrer
         cancel: Annuler
       update:
@@ -675,6 +683,7 @@ fr:
         cancelled: L'activation planifiée est annulée.
         deactivated: La réception est désactivée.
         access_mode: "Le mode d'accès est maintenant %{mode}."
+        editor: "L'éditeur délégué est maintenant %{editor}."
         notifications:
           one: "L'adresse sera prévenue par courriel : « %{frequency} »."
           other: "Les %{count} adresses seront prévenues par courriel : « %{frequency} »."
@@ -689,6 +698,8 @@ fr:
           activation_date_passed: "Le jour choisi est arrivé entre-temps : choisissez un jour après aujourd'hui, ou « Active dès aujourd'hui ». Aucun réglage n'a changé."
           recipients_required: Indiquez au moins une adresse destinataire, ou choisissez « Aucun courriel ». Aucun réglage n'a changé.
           invalid_recipients: "Une des adresses destinataires n'a pas été acceptée : vérifiez leur écriture. Aucun réglage n'a changé."
+          editor_not_found: "L'éditeur choisi n'est pas connu de HubEE : choisissez-en un autre, ou écrivez au support. Aucun réglage n'a changé."
+          editor_requires_api: Un éditeur ne se désigne qu'en mode d'accès API. Aucun réglage n'a changé.
           unknown: La modification a été refusée. Aucun réglage n'a changé.
     errors:
       back_home: Retour à l'accueil

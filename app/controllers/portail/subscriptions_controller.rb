@@ -43,13 +43,21 @@ module Portail
 
     def edit
       authorize @subscription
-      @settings = SubscriptionSettingsForm.new(subscription_detail: @subscription_detail)
       @settings_reauthentication = settings_reauthentication
+      # La page verrouillée ne montre que le bouton de réauthentification : elle ne lit pas le référentiel.
+      editors = @settings_reauthentication.unlocked? ? proposed_editors(fresh: false) : []
+      return unless editors
+
+      @settings = SubscriptionSettingsForm.new(subscription_detail: @subscription_detail, proposed_editors: editors)
     end
 
     def update
       authorize @subscription
-      @settings = SubscriptionSettingsForm.new(subscription_detail: @subscription_detail, **settings_params)
+      # hub-api ne contrôle pas le statut de l'éditeur : l'enregistrement relit le référentiel, sans cache.
+      return unless (editors = proposed_editors(fresh: true))
+
+      @settings = SubscriptionSettingsForm.new(subscription_detail: @subscription_detail, proposed_editors: editors,
+        **settings_params)
 
       # Ni une saisie invalide ni une saisie sans changement ne consomment la preuve. Un autre envoi qui
       # l'a prise entre le garde et ici renvoie vers ProConnect : une seule écriture par preuve.
@@ -81,10 +89,19 @@ module Portail
       end
     end
 
-    # Seuls l'état de réception, le canal et les courriels se saisissent : les valeurs lues ne viennent jamais
-    # du navigateur.
+    # Faux quand le référentiel ne répond pas : la page d'indisponibilité est rendue.
+    def proposed_editors(fresh:)
+      referential = HubAPI::Editors.fetch(fresh:)
+      return ProposedEditors.for(@subscription.data_stream_code, referential:) if referential
+
+      unavailable
+      false
+    end
+
+    # Seuls l'état de réception, le canal, l'éditeur et les courriels se saisissent : les valeurs lues ne viennent
+    # jamais du navigateur.
     def settings_params
-      params.expect(subscription: [:activation, :activation_date, :access_mode, :notification_frequency,
+      params.expect(subscription: [:activation, :activation_date, :access_mode, :editor, :notification_frequency,
         :notification_recipients_input, notification_recipients: []]).to_h.symbolize_keys
     end
 
@@ -133,6 +150,7 @@ module Portail
       if @settings.access_mode_changed?
         messages << t(".access_mode", mode: t("portail.subscriptions.access_modes.#{@settings.access_mode}"))
       end
+      messages << t(".editor", editor: helpers.subscription_editor_name(@settings.chosen_editor)) if @settings.editor_changed?
       messages << notifications_notice if @settings.notifications_changed?
       messages.join(" ")
     end

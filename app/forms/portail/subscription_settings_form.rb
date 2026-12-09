@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 module Portail
-  # Le formulaire de réglages d'un abonnement : l'état de réception voulu, le canal et les courriels de
-  # télédossiers, partis du détail lu, qui reste tel que l'amont l'a servi. Ne porte que la saisie ; ce
+  # Le formulaire de réglages d'un abonnement : l'état de réception voulu, le canal, l'éditeur délégué et les
+  # courriels de télédossiers, partis du détail lu, qui reste tel que l'amont l'a servi. Ne porte que la saisie ; ce
   # qui part à l'amont se dit dans les mots de la lecture (`changed_settings`).
   class SubscriptionSettingsForm
     include ActiveModel::Model
@@ -21,6 +21,8 @@ module Portail
     attribute :access_mode, :string
     attribute :notification_frequency, :string
     attribute :notification_recipients
+    # L'identifiant d'un éditeur (Portail::Editor#key), jamais décomposé : il se retrouve parmi les options.
+    attribute :editor, :string
 
     attr_reader :subscription_detail
 
@@ -42,15 +44,19 @@ module Portail
       validates :notification_recipients, presence: true, unless: :emails_off?
       validate :notification_recipients_well_formed
     end
+    # En mode API, quelqu'un consomme toujours : un éditeur se remplace, il ne se retire pas.
+    validates :editor, presence: true, if: :editor_required?
+    validate :editor_proposed, if: :editor_changed?
 
     # Sans saisie, le formulaire montre l'état lu. Le texte du champ des adresses, envoyé sans JavaScript ou
     # collé, s'ajoute à la liste.
-    def initialize(subscription_detail:, notification_recipients_input: nil, **input)
+    def initialize(subscription_detail:, proposed_editors:, notification_recipients_input: nil, **input)
       @subscription_detail = subscription_detail
+      @proposed_editors = proposed_editors
       @typed_recipients = notification_recipients_input.to_s.split(RECIPIENT_SEPARATORS).compact_blank
       super(activation: served_activation, activation_date: served_activation_date,
             access_mode: subscription.access_mode, notification_frequency: served_emails.frequency,
-            notification_recipients: served_emails.recipients, **input)
+            notification_recipients: served_emails.recipients, editor: current_editor&.key, **input)
       self.notification_recipients = notification_recipients + typed_recipients
     end
 
@@ -58,6 +64,11 @@ module Portail
 
     # Un canal vide n'en est pas un : le formulaire n'envoie rien quand aucun n'est coché.
     def access_mode=(value)
+      super(value.presence)
+    end
+
+    # Vide, comme sans le champ : aucun éditeur choisi.
+    def editor=(value)
       super(value.presence)
     end
 
@@ -83,6 +94,33 @@ module Portail
     end
 
     def emails_off? = notification_frequency == Subscription::DeliveryEmailConfiguration::NO_EMAIL
+
+    def api_access? = access_mode == Subscription::API_ACCESS
+
+    # L'éditeur actuel n'est jamais masqué : en tête s'il n'est plus proposé pour la démarche.
+    def editor_options
+      return proposed_editors if current_editor.nil? || proposed_editors.any? { current_editor?(it) }
+
+      [current_editor, *proposed_editors]
+    end
+
+    def current_editor?(editor) = editor.key == current_editor&.key
+
+    # Une valeur hors des options ne se réaffiche pas : le navigateur montrerait la première, que l'envoi
+    # suivant désignerait sans choix explicite.
+    def selected_editor_key
+      return editor if editor_options.any? { it.key == editor }
+
+      current_editor&.key
+    end
+
+    # Hors mode API, la gem ne sert pas l'éditeur que hub-api conserve : le retour en API le choisit de nouveau.
+    def editor_unset? = current_editor.nil?
+
+    # Seul l'éditeur d'un abonnement en mode API compte : hub-api refuse d'en désigner un autrement.
+    def editor_changed? = api_access? && editor.present? && editor != current_editor&.key
+
+    def chosen_editor = proposed_editors.find { it.key == editor }
 
     # Une saisie refusée se réaffiche comme le navigateur l'aurait laissée : une adresse tapée invalide ou
     # déjà retenue reste dans le champ, où elle se corrige sans JavaScript ; les autres font des tags.
@@ -131,14 +169,31 @@ module Portail
           frequency: notification_frequency, recipients: notification_recipients
         )
       end
+      if editor_changed?
+        changes[:delegation] = Subscription::Delegation.new(editor_siret: chosen_editor.siret,
+          editor_insee_code: chosen_editor.insee_code, editor_name: chosen_editor.name)
+      end
       changes
     end
 
     private
 
-    attr_reader :typed_recipients
+    attr_reader :proposed_editors, :typed_recipients
 
     def served_emails = subscription_detail.delivery_email_configuration
+
+    def current_editor
+      delegation = subscription_detail.delegation
+      delegation && Editor.new(siret: delegation.editor_siret, insee_code: delegation.editor_insee_code,
+        name: delegation.editor_name)
+    end
+
+    # Changer de mode d'accès revalide toujours qui consomme.
+    def editor_required? = api_access? && (access_mode_changed? || editor != current_editor&.key)
+
+    def editor_proposed
+      errors.add(:editor, :inclusion) if chosen_editor.nil?
+    end
 
     def comparable(addresses) = addresses.map(&:downcase).sort
 

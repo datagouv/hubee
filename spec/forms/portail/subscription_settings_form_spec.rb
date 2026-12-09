@@ -11,10 +11,20 @@ RSpec.describe Portail::SubscriptionSettingsForm do
   let(:scheduled) { build(:portail_subscription, read_package: false, read_package_from: Time.zone.local(2026, 12, 24)) }
   let(:off) { build(:portail_subscription, read_package: false) }
   let(:undecided) { build(:portail_subscription, read_package: false, access_mode: nil) }
+  let(:api) { build(:portail_subscription, access_mode: "api") }
 
-  def form(subscription, emails: build(:portail_delivery_email_configuration), **input)
+  def form(subscription, emails: build(:portail_delivery_email_configuration), delegation: nil,
+    proposed_editors: [arpege, internal_solution], **input)
     described_class.new(subscription_detail: build(:portail_subscription_detail, subscription:,
-      delivery_email_configuration: emails), **input)
+      delivery_email_configuration: emails, delegation:), proposed_editors:, **input)
+  end
+
+  def arpege = build(:portail_editor)
+
+  def internal_solution = build(:portail_editor, :internal_solution)
+
+  def delegation_to(editor, name: editor.name)
+    build(:portail_delegation, editor_siret: editor.siret, editor_insee_code: editor.insee_code, editor_name: name)
   end
 
   def emails(frequency, *recipients) = build(:portail_delivery_email_configuration, frequency:, recipients:)
@@ -22,6 +32,8 @@ RSpec.describe Portail::SubscriptionSettingsForm do
   def invalid_attributes(form) = form.tap(&:validate).errors.attribute_names
 
   def recipient_errors(form) = form.tap(&:validate).errors.full_messages_for(:notification_recipients)
+
+  def editor_errors(form) = form.tap(&:validate).errors.full_messages_for(:editor)
 
   describe "#activation" do
     it "starts from the state the upstream served" do
@@ -35,11 +47,11 @@ RSpec.describe Portail::SubscriptionSettingsForm do
   # Planifiée hors du portail à une heure du jour même : la date lue vaut aujourd'hui, et ne doit pas
   # bloquer un réglage qui n'y touche pas.
   it "lets the channel change alone on an activation scheduled later today" do
-    later_today = form(build(:portail_subscription, read_package: false, read_package_from: Time.zone.local(2026, 12, 5, 18)),
-      activation: "scheduled", activation_date: "2026-12-05", access_mode: "api")
+    later_today = form(build(:portail_subscription, read_package: false, read_package_from: Time.zone.local(2026, 12, 5, 18),
+      access_mode: "api"), activation: "scheduled", activation_date: "2026-12-05", access_mode: "portal")
 
     expect(later_today).to be_valid
-    expect(later_today.changed_settings).to eq(access_mode: "api")
+    expect(later_today.changed_settings).to eq(access_mode: "portal")
   end
 
   describe "#changed_settings" do
@@ -174,9 +186,9 @@ RSpec.describe Portail::SubscriptionSettingsForm do
     end
 
     it "schedules up to twelve months ahead, and no further" do
-      expect(form(off, activation: "scheduled", activation_date: "2027-12-05", access_mode: "api")).to be_valid
+      expect(form(off, activation: "scheduled", activation_date: "2027-12-05", access_mode: "portal")).to be_valid
 
-      settings = form(off, activation: "scheduled", activation_date: "2027-12-06", access_mode: "api")
+      settings = form(off, activation: "scheduled", activation_date: "2027-12-06", access_mode: "portal")
 
       expect(settings.tap(&:validate).errors.full_messages)
         .to eq(["Date d'activation : choisissez un jour dans les douze mois, au plus tard le 05/12/2027"])
@@ -205,7 +217,8 @@ RSpec.describe Portail::SubscriptionSettingsForm do
     end
 
     it "accepts a scheduled activation in a channel" do
-      expect(form(undecided, activation: "scheduled", activation_date: "2026-12-24", access_mode: "api")).to be_valid
+      expect(form(undecided, activation: "scheduled", activation_date: "2026-12-24", access_mode: "api",
+        editor: arpege.key)).to be_valid
     end
 
     it "leaves the addresses unchecked while the notifications do not change" do
@@ -330,6 +343,126 @@ RSpec.describe Portail::SubscriptionSettingsForm do
     it "leaves the address to the browser" do
       expect(form(reading).recipient_message_template(:taken))
         .to eq("Adresses destinataires : « %{address} » figure déjà dans la liste")
+    end
+  end
+
+  describe "#editor" do
+    it "starts from the editor the upstream served, nothing without one" do
+      expect(form(api, delegation: delegation_to(arpege)).editor).to eq(arpege.key)
+      expect(form(api).editor).to be_nil
+    end
+  end
+
+  describe "editor delegation" do
+    it "designates a proposed editor in the words of the reading" do
+      settings = form(api, delegation: delegation_to(arpege), editor: internal_solution.key)
+
+      expect(settings).to be_valid
+      expect(settings.changed_settings).to eq(delegation: Portail::Subscription::Delegation.new(
+        editor_siret: "00000000000000", editor_insee_code: "00000", editor_name: "Solution interne"
+      ))
+    end
+
+    # « Non renseigné », cas majoritaire en production : régler autre chose n'oblige pas à le renseigner.
+    it "requires nothing of an API subscription without editor whose editor is left alone" do
+      settings = form(api, activation: "off")
+
+      expect(settings).to be_valid
+      expect(settings.changed_settings).to eq(read_package: false, read_package_from: nil)
+    end
+
+    it "keeps the current editor, even one the data stream no longer proposes" do
+      other = build(:portail_editor, siret: "75580064600373", insee_code: "92012", name: "BERGER-LEVRAULT")
+      settings = form(api, delegation: delegation_to(other), editor: other.key, notification_frequency: "none")
+
+      expect(settings).to be_valid
+      expect(settings.changed_settings.keys).to eq([:delivery_email_configuration])
+    end
+
+    it "requires a choice to switch to the API" do
+      expect(editor_errors(form(reading, access_mode: "api")))
+        .to eq(["Éditeur délégué : choisissez qui se connecte à l'API pour votre structure"])
+      expect(editor_errors(form(undecided, activation: "reading", access_mode: "api", editor: ""))).to be_present
+    end
+
+    # La gem ne sert pas l'éditeur conservé en mode portail : le choix le remplace.
+    it "designates the chosen editor along with the switch to the API" do
+      settings = form(reading, access_mode: "api", editor: arpege.key)
+
+      expect(settings).to be_valid
+      expect(settings.changed_settings).to eq(access_mode: "api", delegation: Portail::Subscription::Delegation.new(
+        editor_siret: "35142130000036", editor_insee_code: "44109", editor_name: "ARPÈGE"
+      ))
+    end
+
+    it "never removes an editor" do
+      expect(editor_errors(form(api, delegation: delegation_to(arpege), editor: ""))).to be_present
+    end
+
+    it "refuses an editor the data stream does not propose, unless it is the current one" do
+      settings = form(api, delegation: delegation_to(arpege), editor: "75580064600373-92012")
+
+      expect(editor_errors(settings)).to eq(["Éditeur délégué : choisissez un des éditeurs proposés"])
+      expect(form(api, proposed_editors: [internal_solution], editor: arpege.key)).to be_invalid
+    end
+
+    # En mode portail, hub-api garde l'éditeur et le masque.
+    it "sends no editor outside the API, whatever the field holds" do
+      settings = form(api, delegation: delegation_to(arpege), access_mode: "portal", editor: "75580064600373-92012")
+
+      expect(settings).to be_valid
+      expect(settings.changed_settings).to eq(access_mode: "portal")
+    end
+  end
+
+  describe "#chosen_editor" do
+    it "finds the chosen editor among the proposed ones" do
+      expect(form(api, editor: internal_solution.key).chosen_editor).to eq(internal_solution)
+      expect(form(api, editor: "75580064600373-92012").chosen_editor).to be_nil
+    end
+  end
+
+  describe "#api_access?" do
+    it "is true in the API access mode only" do
+      expect(form(reading, access_mode: "api")).to be_api_access
+      expect(form(api, access_mode: "portal")).not_to be_api_access
+    end
+  end
+
+  describe "#editor_options" do
+    it "offers the proposed editors, the current one first when the data stream does not propose it" do
+      other = build(:portail_editor, siret: "75580064600373", insee_code: "92012", name: nil)
+
+      expect(form(api, delegation: delegation_to(other)).editor_options).to eq([other, arpege, internal_solution])
+      expect(form(api, delegation: delegation_to(arpege, name: "Arpège")).editor_options).to eq([arpege, internal_solution])
+      expect(form(api).editor_options).to eq([arpege, internal_solution])
+    end
+  end
+
+  describe "#current_editor?" do
+    it "tells the current editor among the options" do
+      settings = form(api, delegation: delegation_to(arpege))
+
+      expect(settings.current_editor?(arpege)).to be(true)
+      expect(settings.current_editor?(internal_solution)).to be(false)
+      expect(form(api).current_editor?(arpege)).to be(false)
+    end
+  end
+
+  describe "#selected_editor_key" do
+    it "selects the chosen option, the current editor or nothing in place of a value outside the options" do
+      expect(form(api, delegation: delegation_to(arpege), editor: internal_solution.key).selected_editor_key)
+        .to eq(internal_solution.key)
+      expect(form(api, delegation: delegation_to(arpege), editor: "75580064600373-92012").selected_editor_key)
+        .to eq(arpege.key)
+      expect(form(api, editor: "75580064600373-92012").selected_editor_key).to be_nil
+    end
+  end
+
+  describe "#editor_unset?" do
+    it "is true while the subscription has no editor" do
+      expect(form(build(:portail_subscription, access_mode: "api"))).to be_editor_unset
+      expect(form(reading, delegation: build(:portail_delegation))).not_to be_editor_unset
     end
   end
 end

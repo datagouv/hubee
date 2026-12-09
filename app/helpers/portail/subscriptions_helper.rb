@@ -12,6 +12,12 @@ module Portail
       t("portail.subscriptions.access_modes.#{subscription.access_mode}")
     end
 
+    # Le nom vient du référentiel et peut manquer : le couple désigne alors l'éditeur.
+    def subscription_editor_name(editor)
+      editor.name.presence ||
+        t("portail.subscriptions.show.editor_identifiers", siret: editor.siret, insee_code: editor.insee_code)
+    end
+
     # Une valeur hors de la table n'arrive pas : la gem rend alors sa sentinelle `unknown`.
     def subscription_email_frequency(configuration)
       t("portail.subscriptions.email_frequencies.#{configuration.frequency}.label")
