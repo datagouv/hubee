@@ -10,6 +10,9 @@ Rails.application.configure do
   # Make code changes take effect immediately without server restart.
   config.enable_reloading = true
 
+  # Les réglages d'un abonnement, coupés par défaut (config/application.rb).
+  config.x.portail_subscription_settings = true
+
   # Do not eager load code on boot.
   config.eager_load = false
 
