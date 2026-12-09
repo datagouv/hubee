@@ -25,6 +25,12 @@ module PortailHubAPIStubs
     )
   end
 
+  # Même raison : le formulaire de réglages lit le référentiel des éditeurs, et la plupart des exemples ne
+  # touchent pas à l'éditeur. « Solution interne » y est, comme en production.
+  def stub_referential_editors(editors = [build(:portail_editor, :internal_solution)])
+    allow(Portail::HubAPI::Editors).to receive(:fetch).and_return(editors)
+  end
+
   # Même raison : le détail lit le flux, et la plupart des exemples ne s'intéressent pas à ce
   # qu'il autorise. Permissif par défaut, comme la factory.
   def stub_data_stream(data_stream = build(:portail_data_stream))

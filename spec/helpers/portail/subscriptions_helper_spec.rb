@@ -34,6 +34,14 @@ RSpec.describe Portail::SubscriptionsHelper, type: :helper do
     end
   end
 
+  describe "#subscription_editor_name" do
+    it "names the editor as the referential does, by its identifiers without a name" do
+      expect(helper.subscription_editor_name(build(:portail_editor))).to eq("ARPÈGE")
+      expect(helper.subscription_editor_name(build(:portail_editor, name: nil)))
+        .to eq("SIRET 35142130000036 · Code INSEE 44109")
+    end
+  end
+
   describe "#subscription_access_mode" do
     # La liste garde le tiret ; le détail, qui a la place de le dire, passe son propre repli.
     it "names the access mode, falls back to the given text when unset" do

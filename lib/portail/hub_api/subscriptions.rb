@@ -55,6 +55,11 @@ module Portail
               frequency: emails.frequency.to_sym, recipients: emails.recipients
             )
           end
+          # nil retirerait l'éditeur, le formulaire n'en envoie jamais. Le nom se lit au référentiel, pas à l'écriture.
+          if (delegation = settings[:delegation])
+            settings[:delegation] = HubApiV1::V2::Delegation.new(editor_siret: delegation.editor_siret,
+              editor_code_insee: delegation.editor_insee_code, editor_name: nil)
+          end
           subscription_detail_from(HubApiV1::V2::Subscription.update(id: id, siret: siret, code_insee: insee_code,
             client: client, **settings))
         rescue HubApiV1::Error => e

@@ -8,5 +8,8 @@ module Portail
     # sous ce couple factice.
     INTERNAL_SOLUTION_SIRET = "00000000000000"
     INTERNAL_SOLUTION_INSEE_CODE = "00000"
+
+    # Ce que le formulaire de réglages envoie pour le désigner.
+    def key = "#{siret}-#{insee_code}"
   end
 end

@@ -990,6 +990,38 @@ Alors("la fiche liste les destinataires {string}") do |addresses|
   expect(page.all("ul[aria-label='Destinataires'] li").map(&:text)).to eq(addresses.split(", "))
 end
 
+# Le référentiel de hub-api fait l'existence et le nom d'un éditeur ; la correspondance, en base, dit quelles
+# démarches il sert. « Solution interne » n'y figure pas : elle est toujours proposée.
+Étantdonné("le référentiel compte l'éditeur {string}, qui sert le flux {string}, l'éditeur {string} et la solution interne") do |name, code, other|
+  {name => "35142130000036", other => "38461703100057"}.each do |editor, siret|
+    HubApiV1.client.add_organization(build_organization_record(type: "EDT", siret:, branch_code: "00001", name: editor))
+  end
+  HubApiV1.client.add_organization(build_organization_record(type: "EDT", siret: Portail::Editor::INTERNAL_SOLUTION_SIRET,
+    branch_code: Portail::Editor::INTERNAL_SOLUTION_INSEE_CODE, name: "Solution interne"))
+  create(:editor_data_stream, editor_siret: "35142130000036", editor_insee_code: "00001", data_stream_code: code)
+end
+
+Quand("il choisit l'éditeur {string}") do |name|
+  select name, from: "Éditeur délégué"
+end
+
+Alors("les éditeurs proposés sont {string}") do |names|
+  expect(page.all("select#subscription_editor option:not([disabled])").map(&:text)).to eq(names.split(", "))
+end
+
+Alors("le champ éditeur est affiché") do
+  expect(page).to have_select("Éditeur délégué")
+end
+
+Alors("le champ éditeur est masqué") do
+  expect(page).to have_no_select("Éditeur délégué")
+end
+
+Alors("la fiche montre l'éditeur délégué {string}") do |name|
+  expect(page).to have_current_path(%r{\A/abonnements/[^/]+\z})
+  expect(page).to have_xpath(%(//section[h2[normalize-space(.)="Éditeur délégué"]]), text: name)
+end
+
 Alors("les adresses sont affichées") do
   expect(page).to have_field("Ajouter une adresse")
 end
