@@ -219,6 +219,35 @@ Fonctionnalité: Les abonnements de la structure
     Quand il choisit "Deux fois par jour"
     Alors les adresses sont affichées
 
+  # Sans JavaScript, le champ éditeur se montre avec son erreur : le choix est exigé au passage en API, et
+  # seuls les éditeurs qui servent la démarche sont proposés, « Solution interne » en dernier.
+  Scénario: L'administrateur local passe un abonnement à l'API en choisissant son éditeur
+    Étant donné il est administrateur local habilité sur le seul flux "CERTDC"
+    Et le référentiel compte l'éditeur "ARPÈGE", qui sert le flux "CERTDC", l'éditeur "DIGITECH" et la solution interne
+    Et il s'est connecté
+    Quand il ouvre la modification de l'abonnement "Certificat de décès électronique – CERTDC"
+    Et il choisit "API"
+    Et il clique sur "Enregistrer"
+    Alors il lit "Éditeur délégué : choisissez qui se connecte à l'API pour votre structure"
+    Et les éditeurs proposés sont "ARPÈGE, Solution interne"
+    Quand il choisit l'éditeur "ARPÈGE"
+    Et il clique sur "Enregistrer"
+    Alors il lit "Le mode d'accès est maintenant API. L'éditeur délégué est maintenant ARPÈGE."
+    Et la fiche montre l'éditeur délégué "ARPÈGE"
+
+  @javascript
+  Scénario: Le champ éditeur ne s'affiche qu'en mode API
+    Étant donné il est administrateur local habilité sur le seul flux "CERTDC"
+    Et le référentiel compte l'éditeur "ARPÈGE", qui sert le flux "CERTDC", l'éditeur "DIGITECH" et la solution interne
+    Et il s'est connecté
+    Quand il ouvre la modification de l'abonnement "Certificat de décès électronique – CERTDC"
+    Alors le champ éditeur est masqué
+    Quand il choisit "API"
+    Alors le champ éditeur est affiché
+    Et il lit "Changer d'éditeur ne retire pas l'accès à l'éditeur précédent"
+    Quand il choisit "Portail"
+    Alors le champ éditeur est masqué
+
   Scénario: Le membre ne peut pas modifier un abonnement
     Étant donné il est membre habilité sur le seul flux "CERTDC"
     Et il s'est connecté

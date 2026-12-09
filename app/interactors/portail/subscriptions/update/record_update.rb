@@ -29,8 +29,21 @@ module Portail
             siret: link.siret, insee_code: link.insee_code,
             subscription_id: subscription.id, data_stream_code: subscription.data_stream_code,
             request_id: context.request_id,
-            before: settings(context.settings.subscription_detail), after: settings(context.subscription_detail)
+            before: settings(context.settings.subscription_detail), after: settings(context.subscription_detail),
+            requested:
           }
+        end
+
+        # La lecture tait l'éditeur hors mode API : ce qui a été demandé dit qu'un passage au portail n'en
+        # retire aucun.
+        def requested
+          context.settings.changed_settings.transform_values do |value|
+            case value
+            when Data then value.to_h
+            when Time, ActiveSupport::TimeWithZone then value.getutc.iso8601
+            else value
+            end
+          end
         end
 
         # L'instant en UTC, par `getutc` : `utc` changerait le fuseau de la valeur lue elle-même.
@@ -42,7 +55,9 @@ module Portail
             read_package_from: subscription.read_package_from&.getutc&.iso8601,
             access_mode: subscription.access_mode,
             notification_frequency: emails.frequency,
-            notification_recipients: emails.recipients
+            notification_recipients: emails.recipients,
+            editor_siret: subscription_detail.delegation&.editor_siret,
+            editor_insee_code: subscription_detail.delegation&.editor_insee_code
           }
         end
       end

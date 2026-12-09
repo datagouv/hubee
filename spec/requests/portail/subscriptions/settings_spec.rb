@@ -14,6 +14,8 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
   # Un samedi matin : demain est le 6 décembre, et les dates du formulaire se lisent sans calcul.
   around { |example| travel_to(Time.zone.local(2026, 12, 5, 10)) { example.run } }
 
+  before { stub_referential_editors }
+
   def page = Capybara.string(response.body)
 
   def grant_settings_proof(subject_id = id)
@@ -24,12 +26,43 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
     sign_in_local_administrator(...).tap { grant_settings_proof }
   end
 
-  def serve(subscription = build(:portail_subscription), emails: build(:portail_delivery_email_configuration), times: 1)
+  def serve(subscription = build(:portail_subscription), emails: build(:portail_delivery_email_configuration), times: 1,
+    delegation: nil)
     expect(Portail::HubAPI::Subscriptions).to receive(:find)
       .with(id: id, siret: ProConnectTestHelper::TEST_SIRET, insee_code: ProConnectTestHelper::TEST_INSEE_CODE)
       .exactly(times).times
-      .and_return(build(:portail_subscription_detail, subscription:, delivery_email_configuration: emails))
+      .and_return(build(:portail_subscription_detail, subscription:, delivery_email_configuration: emails, delegation:))
   end
+
+  def api_subscription = build(:portail_subscription, access_mode: "api")
+
+  def arpege = build(:portail_editor)
+
+  def internal_solution = build(:portail_editor, :internal_solution)
+
+  # ARPÈGE sert le flux par défaut des exemples.
+  def serve_editors(*editors)
+    create(:editor_data_stream, editor_siret: arpege.siret, editor_insee_code: arpege.insee_code, data_stream_code: "CERTDC")
+    stub_referential_editors(editors)
+  end
+
+  # Un vrai magasin, le cache de test étant un `null_store` : ARPÈGE y figure actif, le référentiel l'a désactivé depuis.
+  def cache_arpege_since_deactivated
+    create(:editor_data_stream, editor_siret: arpege.siret, editor_insee_code: arpege.insee_code, data_stream_code: "CERTDC")
+    cache = ActiveSupport::Cache::MemoryStore.new
+    cache.write(Portail::HubAPI::Editors::CACHE_NAMESPACE, [arpege, internal_solution])
+    expect(Rails).to receive(:cache).at_least(:once).and_return(cache)
+    expect(Portail::HubAPI::Editors).to receive(:fetch).and_call_original
+    use_hub_api_fake_client.tap do |client|
+      client.add_organization(build_organization_record(type: "EDT", siret: arpege.siret, branch_code: arpege.insee_code,
+        name: arpege.name, status: "Inactif"))
+      client.add_organization(build_organization_record(type: "EDT", siret: internal_solution.siret,
+        branch_code: internal_solution.insee_code, name: internal_solution.name))
+    end
+  end
+
+  def delegation_to(editor) = build(:portail_delegation, editor_siret: editor.siret, editor_insee_code: editor.insee_code,
+    editor_name: editor.name)
 
   def emails(frequency, *recipients) = build(:portail_delivery_email_configuration, frequency:, recipients:)
 
@@ -55,6 +88,7 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
     it "refuses a member habilitated on the data stream, before reading anything" do
       sign_in_member(data_stream_codes: ["CERTDC"])
       expect(Portail::HubAPI::Subscriptions).not_to receive(:find)
+      expect(Portail::HubAPI::Editors).not_to receive(:fetch)
 
       get edit_path
 
@@ -226,12 +260,96 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
 
       expect(response).to have_http_status(:not_found)
     end
+
+    # L'éditeur actuel n'est jamais masqué, même quand la démarche ne le propose plus.
+    it "offers the editors serving the data stream in API mode, the current one kept and marked" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      other = build(:portail_editor, siret: "75580064600373", insee_code: "92012", name: "BERGER-LEVRAULT")
+      serve_editors(internal_solution, arpege, other)
+      serve(api_subscription, delegation: delegation_to(other))
+
+      get edit_path
+
+      expect(response).to have_http_status(:success)
+      expect(page).to have_css("#subscription-editor:not([hidden]) label[for='subscription_editor']", text: "Éditeur délégué")
+      expect(page.all("select#subscription_editor.fr-select option").map { [it.text, it.value, it.selected?] }).to eq([
+        ["BERGER-LEVRAULT (éditeur actuel)", "75580064600373-92012", true],
+        ["ARPÈGE", "35142130000036-44109", false],
+        ["Solution interne", "00000000000000-00000", false]
+      ])
+      expect(page).to have_css("#subscription-editor-messages[aria-live='polite'] .fr-message--info",
+        text: "Changer d'éditeur ne retire pas l'accès à l'éditeur précédent : il garde les identifiants de votre structure.")
+      expect(page).to have_css("select#subscription_editor[aria-describedby='subscription-editor-messages']")
+    end
+
+    # « Non renseigné » ne se choisit pas : il disparaît dès qu'un éditeur est choisi.
+    it "says the editor of an API subscription without one is not filled in" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(api_subscription)
+
+      get edit_path
+
+      expect(response).to have_http_status(:success)
+      expect(page).to have_css("select#subscription_editor option[value=''][selected][disabled][hidden]", text: "Non renseigné",
+        visible: :all)
+      expect(page).to have_css("select#subscription_editor option[value='00000000000000-00000']", text: "Solution interne")
+    end
+
+    # Rendu caché, le navigateur le montre au choix de l'API.
+    it "hides the editor field outside the API, not filled in" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve
+
+      get edit_path
+
+      expect(response).to have_http_status(:success)
+      expect(page).to have_css("#subscription-editor[hidden] select#subscription_editor option[selected][disabled]",
+        text: "Non renseigné", visible: :all)
+      expect(page).to have_css("form[data-controller~='editor-field'][data-editor-field-api-value='api']")
+    end
+
+    it "offers the editors from the cache, without reading the referential" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      client = cache_arpege_since_deactivated
+      serve(api_subscription, delegation: delegation_to(internal_solution))
+
+      get edit_path
+
+      expect(response).to have_http_status(:success)
+      expect(page.all("select#subscription_editor option").map(&:value))
+        .to eq(["35142130000036-44109", "00000000000000-00000"])
+      expect(client.requests_to(HubApiV1::Organization::PATH)).to be_empty
+    end
+
+    it "shows the service unavailable page when the editors cannot be read" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve
+      expect(Portail::HubAPI::Editors).to receive(:fetch).and_return(nil)
+
+      get edit_path
+
+      expect(response).to have_http_status(:service_unavailable)
+      expect(page).to have_css("h1", text: "Service momentanément indisponible")
+    end
+
+    it "offers to confirm the identity without reading the editors, even when they cannot be read" do
+      sign_in_local_administrator(data_stream_codes: ["CERTDC"])
+      serve
+      stub_referential_editors(nil)
+
+      get edit_path
+
+      expect(response).to have_http_status(:success)
+      expect(page).to have_css("button.proconnect-button", text: "S'identifier avec ProConnect")
+      expect(Portail::HubAPI::Editors).not_to have_received(:fetch)
+    end
   end
 
   describe "PATCH /abonnements/:id" do
     it "refuses a member habilitated on the data stream, before reading or writing anything" do
       sign_in_member(data_stream_codes: ["CERTDC"])
       expect(Portail::HubAPI::Subscriptions).not_to receive(:find)
+      expect(Portail::HubAPI::Editors).not_to receive(:fetch)
       expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
 
       submit(activation: "off")
@@ -443,12 +561,12 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       serve(new_subscription)
       expect(Portail::HubAPI::Subscriptions).to receive(:update)
         .with(id: id, siret: ProConnectTestHelper::TEST_SIRET, insee_code: ProConnectTestHelper::TEST_INSEE_CODE,
-          read_package: false, read_package_from: Time.utc(2026, 12, 23, 23), access_mode: "api")
+          read_package: false, read_package_from: Time.utc(2026, 12, 23, 23), access_mode: "portal")
         .and_return(build(:portail_subscription_detail))
 
-      submit(activation: "scheduled", activation_date: "2026-12-24", access_mode: "api")
+      submit(activation: "scheduled", activation_date: "2026-12-24", access_mode: "portal")
 
-      expect(flash[:notice]).to eq("L'activation est planifiée le 24/12/2026. Le mode d'accès est maintenant API.")
+      expect(flash[:notice]).to eq("L'activation est planifiée le 24/12/2026. Le mode d'accès est maintenant Portail.")
     end
 
     it "cancels a scheduled activation" do
@@ -487,17 +605,18 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       expect(flash[:notice]).to eq("La réception est activée.")
     end
 
+    # Le champ éditeur, caché, part encore : hub-api garde l'éditeur, rien ne le désigne ni ne le retire.
     it "changes the access mode alone" do
       sign_in_with_proof(data_stream_codes: ["CERTDC"])
-      serve
+      serve(api_subscription, delegation: delegation_to(arpege))
       expect(Portail::HubAPI::Subscriptions).to receive(:update)
         .with(id: id, siret: ProConnectTestHelper::TEST_SIRET, insee_code: ProConnectTestHelper::TEST_INSEE_CODE,
-          access_mode: "api")
+          access_mode: "portal")
         .and_return(build(:portail_subscription_detail))
 
-      submit(activation: "reading", access_mode: "api")
+      submit(activation: "reading", access_mode: "portal", editor: arpege.key)
 
-      expect(flash[:notice]).to eq("Le mode d'accès est maintenant API.")
+      expect(flash[:notice]).to eq("Le mode d'accès est maintenant Portail.")
     end
 
     # Le texte du champ, envoyé sans JavaScript, s'ajoute aux tags.
@@ -620,6 +739,10 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
         "Indiquez au moins une adresse destinataire, ou choisissez « Aucun courriel ». Aucun réglage n'a changé.",
       Portail::HubAPI::SubscriptionUpdateRefused.new("refused", reason: :invalid_recipients) =>
         "Une des adresses destinataires n'a pas été acceptée : vérifiez leur écriture. Aucun réglage n'a changé.",
+      Portail::HubAPI::SubscriptionUpdateRefused.new("refused", reason: :editor_not_found) =>
+        "L'éditeur choisi n'est pas connu de HubEE : choisissez-en un autre, ou écrivez au support. Aucun réglage n'a changé.",
+      Portail::HubAPI::SubscriptionUpdateRefused.new("refused", reason: :editor_requires_api) =>
+        "Un éditeur ne se désigne qu'en mode d'accès API. Aucun réglage n'a changé.",
       Portail::HubAPI::SubscriptionUpdateRefused.new("refused", reason: :a_reason_yet_unknown) =>
         "La modification a été refusée. Aucun réglage n'a changé.",
       # Un réglage que la gem refuse avant l'appel : un bug d'appel, rien n'est écrit.
@@ -662,6 +785,118 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       expect(response).to have_http_status(:not_found)
     end
 
+    it "designates another editor, named in the notice, traced before and after" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve_editors(arpege, internal_solution)
+      serve(api_subscription, delegation: delegation_to(internal_solution))
+      expect(Portail::HubAPI::Subscriptions).to receive(:update)
+        .with(id: id, siret: ProConnectTestHelper::TEST_SIRET, insee_code: ProConnectTestHelper::TEST_INSEE_CODE,
+          delegation: Portail::Subscription::Delegation.new(editor_siret: "35142130000036", editor_insee_code: "44109",
+            editor_name: "ARPÈGE"))
+        .and_return(build(:portail_subscription_detail, subscription: api_subscription, delegation: delegation_to(arpege)))
+
+      submit(activation: "reading", access_mode: "api", editor: arpege.key)
+
+      expect(response).to redirect_to(subscription_path)
+      expect(flash[:notice]).to eq("L'éditeur délégué est maintenant ARPÈGE.")
+      expect(Event.sole.metadata.values_at("before", "after").map { it.slice("editor_siret", "editor_insee_code") }).to eq([
+        {"editor_siret" => "00000000000000", "editor_insee_code" => "00000"},
+        {"editor_siret" => "35142130000036", "editor_insee_code" => "44109"}
+      ])
+      expect(Event.sole.metadata["requested"]).to eq("delegation" => {
+        "editor_siret" => "35142130000036", "editor_insee_code" => "44109", "editor_name" => "ARPÈGE"
+      })
+    end
+
+    # « Non renseigné » reste possible tant qu'on ne touche pas à l'éditeur : régler autre chose n'y oblige pas.
+    it "changes another setting of an API subscription without editor, leaving the editor alone" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(api_subscription)
+      expect(Portail::HubAPI::Subscriptions).to receive(:update)
+        .with(id: id, siret: ProConnectTestHelper::TEST_SIRET, insee_code: ProConnectTestHelper::TEST_INSEE_CODE,
+          read_package: false, read_package_from: nil)
+        .and_return(build(:portail_subscription_detail))
+
+      submit(activation: "off", access_mode: "api")
+
+      expect(flash[:notice]).to eq("La réception est désactivée.")
+    end
+
+    # Hors mode API, la gem ne sert pas l'éditeur que hub-api garde : le retour en API le choisit de nouveau.
+    it "requires an editor to switch to the API, the proof kept" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
+
+      submit(activation: "reading", access_mode: "api")
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(page).to have_css("#subscription-editor:not([hidden]).fr-select-group--error #subscription-editor-messages " \
+        ".fr-message--error", text: "Éditeur délégué : choisissez qui se connecte à l'API pour votre structure")
+      expect(page).to have_css("select#subscription_editor option[selected][disabled]", text: "Non renseigné", visible: :all)
+      expect(ProviderSession.granted.sole.reauthentication_consumed_at).to be_nil
+    end
+
+    it "switches to the API with the chosen editor" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve
+      expect(Portail::HubAPI::Subscriptions).to receive(:update)
+        .with(id: id, siret: ProConnectTestHelper::TEST_SIRET, insee_code: ProConnectTestHelper::TEST_INSEE_CODE,
+          access_mode: "api", delegation: Portail::Subscription::Delegation.new(editor_siret: "00000000000000",
+            editor_insee_code: "00000", editor_name: "Solution interne"))
+        .and_return(build(:portail_subscription_detail))
+
+      submit(activation: "reading", access_mode: "api", editor: internal_solution.key)
+
+      expect(flash[:notice]).to eq("Le mode d'accès est maintenant API. L'éditeur délégué est maintenant Solution interne.")
+    end
+
+    it "refuses an editor the data stream does not propose, the proof kept, the current one selected again" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      stub_referential_editors([arpege, internal_solution])
+      serve(api_subscription, delegation: delegation_to(internal_solution))
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
+
+      submit(activation: "reading", access_mode: "api", editor: arpege.key)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(page).to have_css("#subscription-editor-messages .fr-message--error",
+        text: "Éditeur délégué : choisissez un des éditeurs proposés")
+      expect(page.all("select#subscription_editor option").map { [it.value, it.selected?] })
+        .to eq([["00000000000000-00000", true]])
+      expect(ProviderSession.granted.sole.reauthentication_consumed_at).to be_nil
+    end
+
+    it "refuses an editor still cached but deactivated since in the referential, without writing" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      client = cache_arpege_since_deactivated
+      serve(api_subscription, delegation: delegation_to(internal_solution))
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
+
+      submit(activation: "reading", access_mode: "api", editor: arpege.key)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(page).to have_css("#subscription-editor-messages .fr-message--error",
+        text: "Éditeur délégué : choisissez un des éditeurs proposés")
+      expect(page.all("select#subscription_editor option").map { [it.value, it.selected?] })
+        .to eq([["00000000000000-00000", true]])
+      expect(client.requests_to(HubApiV1::Organization::PATH).size).to eq(1)
+      expect(ProviderSession.granted.sole.reauthentication_consumed_at).to be_nil
+    end
+
+    it "shows the service unavailable page, without writing, when the editors cannot be read" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(new_subscription)
+      expect(Portail::HubAPI::Editors).to receive(:fetch).and_return(nil)
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
+
+      submit(activation: "reading", access_mode: "portal")
+
+      expect(response).to have_http_status(:service_unavailable)
+      expect(page).to have_css("h1", text: "Service momentanément indisponible")
+      expect(ProviderSession.granted.sole.reauthentication_consumed_at).to be_nil
+    end
+
     # Rien n'est bouchonné en deçà de la frontière : l'abonnement traverse la gem, puis se relit actif.
     it "activates a subscription through the gem, read back active" do
       sign_in_with_proof(data_stream_codes: ["CERTDC"])
@@ -696,6 +931,26 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       expect(page).to have_css("ul[aria-label='Destinataires'] li", count: 2)
       expect(page).to have_css("ul[aria-label='Destinataires'] li", text: "a@commune.fr")
       expect(page).to have_text("Deux fois par jour")
+    end
+
+    it "designates the internal solution through the gem, shown on the subscription" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      client = use_hub_api_fake_client
+      client.add_organization(build_organization_record(type: "EDT", siret: "00000000000000", branch_code: "00000",
+        name: "Solution interne"))
+      client.add_subscription(build_v2_subscription_detail(
+        subscription: build_v2_subscription(organization: build_v2_recipient(
+          siret: ProConnectTestHelper::TEST_SIRET, code_insee: ProConnectTestHelper::TEST_INSEE_CODE
+        ))
+      ))
+      expect(Portail::HubAPI::Editors).to receive(:fetch).and_call_original
+
+      submit(access_mode: "api", editor: "00000000000000-00000")
+      follow_redirect!
+
+      expect(response).to have_http_status(:success)
+      expect(page).to have_css(".fr-alert", text: "L'éditeur délégué est maintenant Solution interne.")
+      expect(page).to have_css("section", text: /Éditeur délégué\s*Solution interne/)
     end
   end
 

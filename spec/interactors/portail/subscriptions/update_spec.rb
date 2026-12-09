@@ -7,7 +7,7 @@ RSpec.describe Portail::Subscriptions::Update do
   let(:subscription) { build(:portail_subscription, membership: membership, read_package: false, access_mode: nil) }
   let(:settings) do
     Portail::SubscriptionSettingsForm.new(subscription_detail: build(:portail_subscription_detail, subscription:),
-      activation: "reading", access_mode: "portal")
+      proposed_editors: [], activation: "reading", access_mode: "portal")
   end
 
   def call = described_class.call(membership: membership, settings: settings, request_id: "req-1")
