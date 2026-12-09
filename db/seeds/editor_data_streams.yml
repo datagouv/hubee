@@ -1,0 +1,67 @@
+# Les éditeurs de logiciel et les démarches que chacun sait servir. Le nom n'est qu'un repère : celui
+# affiché vient du référentiel de hub-api. Reprise de la table de l'admin-portal le 9/12/2026.
+
+# ARPÈGE
+- siret: "35142130000036"
+  insee_code: "44109"
+  data_stream_codes: [CERTDC, EtatCivil, recensementCitoyen, depotDossierPACS]
+
+# SITIV (distributeur Arpège)
+- siret: "25691018300027"
+  insee_code: "69259"
+  data_stream_codes: [CERTDC, EtatCivil, recensementCitoyen, depotDossierPACS]
+
+# BERGER-LEVRAULT
+- siret: "75580064600373"
+  insee_code: "92012"
+  data_stream_codes: [CERTDC, EtatCivil, recensementCitoyen]
+
+# DIGITECH
+- siret: "38461703100057"
+  insee_code: "13216"
+  data_stream_codes: [CERTDC, EtatCivil, recensementCitoyen, depotDossierPACS]
+
+# CIRIL (distributeur DIGITECH)
+- siret: "30516304000119"
+  insee_code: "69266"
+  data_stream_codes: [CERTDC, EtatCivil, recensementCitoyen, depotDossierPACS]
+
+# COSOLUCE
+- siret: "44321098400052"
+  insee_code: "5829C"
+  data_stream_codes: [CERTDC, recensementCitoyen]
+
+# LOGITUD SOLUTIONS
+- siret: "48125959600023"
+  insee_code: "68224"
+  data_stream_codes: [CERTDC, EtatCivil, recensementCitoyen, depotDossierPACS]
+
+# JVS-Mairistem
+- siret: "32855218700069"
+  insee_code: "51504"
+  data_stream_codes: [CERTDC, EtatCivil, recensementCitoyen, depotDossierPACS, FormulaireQF]
+
+# ODYSSEE INFORMATIQUE
+- siret: "38812677300026"
+  insee_code: "19123"
+  data_stream_codes: [CERTDC, EtatCivil, recensementCitoyen, depotDossierPACS]
+
+# AGEDI - SMO AGENCE DE GESTION ET DE DEVELOPPEMENT INFORMATIQUE
+- siret: "25770538400044"
+  insee_code: "15014"
+  data_stream_codes: [EtatCivil, depotDossierPACS, FormulaireQF]
+
+# SPL-XDEMAT
+- siret: "74988814500028"
+  insee_code: "10387"
+  data_stream_codes: [CERTDC, EtatCivil, recensementCitoyen, depotDossierPACS, JeChangeDeCoordonnees]
+
+# MUSHROOM SOFTWARE
+- siret: "81122842800017"
+  insee_code: "77407"
+  data_stream_codes: [FormulaireQF]
+
+# 3D OUEST
+- siret: "44973625500018"
+  insee_code: "22113"
+  data_stream_codes: [FormulaireQF]
