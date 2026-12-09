@@ -91,6 +91,9 @@
           <% else %>
             <p class="fr-text--lg fr-text--bold fr-mb-0"><%= identifiers %></p>
           <% end %>
+        <%# Coupés, les réglages ne proposent pas « Solution interne » : l'ancien texte reste. %>
+        <% elsif Rails.configuration.x.portail_subscription_settings %>
+          <p class="fr-text--lg fr-text--bold fr-mb-0"><%= t(".editor_unset") %></p>
         <% else %>
           <p class="fr-text--lg fr-text--bold fr-mb-1v"><%= t(".self_connected") %></p>
           <p class="fr-text--sm fr-text-mention--grey fr-mb-0"><%= t(".self_connected_hint") %></p>
