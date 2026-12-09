@@ -60,11 +60,11 @@ RSpec.describe Portail::MembershipsHelper, type: :helper do
   end
 
   describe "#membership_role" do
-    it "names each role in a badge" do
+    it "names each role in a badge of its own colour" do
       expect(Capybara.string(helper.membership_role(build(:membership, :local_administrator))))
-        .to have_css("p.fr-badge", text: "Administrateur local")
+        .to have_css("p.fr-badge.fr-badge--sm.fr-badge--purple-glycine", exact_text: "Administrateur local")
       expect(Capybara.string(helper.membership_role(build(:membership))))
-        .to have_css("p.fr-badge", text: "Membre")
+        .to have_css("p.fr-badge.fr-badge--sm.fr-badge--blue-cumulus", exact_text: "Membre")
     end
 
     it "names the role alone, whatever the status of the membership" do
