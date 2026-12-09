@@ -310,6 +310,15 @@ RSpec.describe "Portail::Subscriptions", type: :request do
           expect(page).not_to have_css("form[action$='/modifier/reauthentification']")
           expect(page).to have_text("à partir du 24/12/2026")
         end
+
+        it "still says an API subscription without editor connects by itself" do
+          show_subscription(subscription: build(:portail_subscription, access_mode: "api"), delegation: nil)
+
+          expect(response).to have_http_status(:success)
+          expect(block("Éditeur délégué")).to have_css(".fr-text--bold", exact_text: "Aucun")
+          expect(block("Éditeur délégué")).to have_text("Votre structure se connecte elle-même à l'API.")
+          expect(block("Éditeur délégué")).not_to have_text("Non renseigné")
+        end
       end
 
       # Le récapitulatif : un intitulé discret, une valeur mise en avant.
@@ -353,12 +362,13 @@ RSpec.describe "Portail::Subscriptions", type: :request do
           text: "SIRET 13002526500013 · Code INSEE 75056")
       end
 
-      it "says an API subscription without editor connects by itself" do
+      # Se connecter soi-même se dit « Solution interne » : sans éditeur, rien n'est renseigné.
+      it "says the editor of an API subscription without editor is not filled in" do
         show_subscription(subscription: build(:portail_subscription, access_mode: "api"), delegation: nil)
 
         expect(response).to have_http_status(:success)
-        expect(block("Éditeur délégué")).to have_css(".fr-text--bold", text: "Aucun")
-        expect(block("Éditeur délégué")).to have_text("Votre structure se connecte elle-même à l'API.")
+        expect(block("Éditeur délégué")).to have_css("p.fr-text--lg.fr-text--bold", exact_text: "Non renseigné")
+        expect(block("Éditeur délégué")).not_to have_text("se connecte elle-même")
       end
 
       # La gem n'en sert pas en mode portail ; l'écran ne s'y fie pas pour autant.
