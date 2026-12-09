@@ -127,6 +127,98 @@ Fonctionnalité: Les abonnements de la structure
     Alors il lit "La réception est désactivée."
     Et la fiche montre l'état "Inactif" et l'accès "Portail"
 
+  # Les adresses se saisissent en tags : une par une, collées en liste, ou choisies parmi les agents
+  # de la structure habilités sur le flux. La fiche montre ensuite ce qui est enregistré.
+  @javascript
+  Scénario: L'administrateur local règle les courriels de télédossiers
+    Étant donné il est administrateur local habilité sur le seul flux "CERTDC"
+    Et l'API amont sert à sa structure l'abonnement "COURRIELS" qui prévient "contact@commune.fr"
+    Et un collègue "collegue@example.gouv.fr" est habilité sur le flux "COURRIELS"
+    Et il s'est connecté
+    Quand il ouvre la modification de l'abonnement "Flux à courriels – COURRIELS"
+    Et il choisit "Une fois par jour"
+    Et il saisit l'adresse "nouveau@commune.fr" puis Entrée
+    Alors l'ajout est annoncé "Adresse ajoutée : nouveau@commune.fr"
+    Quand il retire l'adresse "contact@commune.fr"
+    Et il colle les adresses "a@commune.fr, b@commune.fr; c@commune.fr"
+    Alors l'ajout est annoncé "3 adresses ajoutées"
+    Quand il tape "coll" et choisit la suggestion "collegue@example.gouv.fr"
+    Alors les adresses retenues sont "nouveau@commune.fr, a@commune.fr, b@commune.fr, c@commune.fr, collegue@example.gouv.fr"
+    Quand il clique sur "Enregistrer"
+    Alors il lit "Courriels de télédossiers : « Une fois par jour », pour 5 adresses."
+    Et la fiche liste les destinataires "nouveau@commune.fr, a@commune.fr, b@commune.fr, c@commune.fr, collegue@example.gouv.fr"
+
+  # Rien n'est ignoré en silence : l'adresse refusée reste dans le champ, le message dit pourquoi, et le
+  # bloc reste visible tant qu'il porte une erreur.
+  @javascript
+  Scénario: Une adresse invalide ou en double reste dans le champ, signalée
+    Étant donné il est administrateur local habilité sur le seul flux "CERTDC"
+    Et l'API amont sert à sa structure l'abonnement "COURRIELS" qui prévient "contact@commune.fr"
+    Et il s'est connecté
+    Quand il ouvre la modification de l'abonnement "Flux à courriels – COURRIELS"
+    Et il saisit l'adresse "pas-une-adresse" puis Entrée
+    Alors le champ des adresses contient "pas-une-adresse"
+    Et il lit "Adresses destinataires : « pas-une-adresse » n'est pas une adresse électronique valide"
+    Quand il saisit l'adresse "Contact@Commune.fr" puis Entrée
+    Alors le champ des adresses contient "Contact@Commune.fr"
+    Et il lit "Adresses destinataires : « Contact@Commune.fr » figure déjà dans la liste"
+    Quand il choisit "Aucun courriel"
+    Alors les adresses sont affichées
+    Quand il vide le champ des adresses
+    Alors il ne lit pas "Adresses destinataires : « Contact@Commune.fr » figure déjà dans la liste"
+    Et les adresses sont masquées
+
+  # Aller chercher la fin de l'adresse dans un autre onglet ne la coupe pas : seule la sortie du champ
+  # dans la page le rejuge.
+  @javascript
+  Scénario: Quitter l'onglet en pleine saisie ne coupe pas l'adresse
+    Étant donné il est administrateur local habilité sur le seul flux "CERTDC"
+    Et l'API amont sert à sa structure l'abonnement "COURRIELS" qui prévient "contact@commune.fr"
+    Et il s'est connecté
+    Quand il ouvre la modification de l'abonnement "Flux à courriels – COURRIELS"
+    Et il tape "nouveau@co", passe sur un autre onglet et revient, puis tape "mmune.fr" et Entrée
+    Alors l'ajout est annoncé "Adresse ajoutée : nouveau@commune.fr"
+    Et les adresses retenues sont "contact@commune.fr, nouveau@commune.fr"
+
+  # Le séparateur se lit dans le texte tapé, pas dans le nom de la touche : sur un clavier AZERTY vu par
+  # un pilote qui nomme les touches à l'américaine, « m » arrive sous le nom « ; », et « ; » sous « , ».
+  @javascript
+  Scénario: Une adresse tapée sur un clavier AZERTY arrive entière
+    Étant donné il est administrateur local habilité sur le seul flux "CERTDC"
+    Et l'API amont sert à sa structure l'abonnement "COURRIELS" qui prévient "contact@commune.fr"
+    Et il s'est connecté
+    Quand il ouvre la modification de l'abonnement "Flux à courriels – COURRIELS"
+    Et il tape "nouveau@commune.fr;" sur un clavier AZERTY
+    Alors l'ajout est annoncé "Adresse ajoutée : nouveau@commune.fr"
+    Et les adresses retenues sont "contact@commune.fr, nouveau@commune.fr"
+
+  # Le message du serveur sur une adresse enregistrée reste tant que son tag est là.
+  @javascript
+  Scénario: Une adresse enregistrée invalide reste signalée jusqu'à son retrait
+    Étant donné il est administrateur local habilité sur le seul flux "CERTDC"
+    Et l'API amont sert à sa structure l'abonnement "COURRIELS" qui prévient "pas-une-adresse"
+    Et il s'est connecté
+    Quand il ouvre la modification de l'abonnement "Flux à courriels – COURRIELS"
+    Et il choisit "Une fois par jour"
+    Et il clique sur "Enregistrer"
+    Alors il lit "Adresses destinataires : « pas-une-adresse » n'est pas une adresse électronique valide"
+    Quand il saisit l'adresse "nouveau@commune.fr" puis Entrée
+    Alors il lit "Adresses destinataires : « pas-une-adresse » n'est pas une adresse électronique valide"
+    Quand il retire l'adresse "pas-une-adresse"
+    Alors il ne lit pas "Adresses destinataires : « pas-une-adresse » n'est pas une adresse électronique valide"
+    Et les adresses retenues sont "nouveau@commune.fr"
+
+  @javascript
+  Scénario: Les adresses ne s'affichent que si des courriels partent
+    Étant donné il est administrateur local habilité sur le seul flux "CERTDC"
+    Et il s'est connecté
+    Quand il ouvre la modification de l'abonnement "Certificat de décès électronique – CERTDC"
+    Alors les adresses sont affichées
+    Quand il choisit "Aucun courriel"
+    Alors les adresses sont masquées
+    Quand il choisit "Deux fois par jour"
+    Alors les adresses sont affichées
+
   Scénario: Le membre ne peut pas modifier un abonnement
     Étant donné il est membre habilité sur le seul flux "CERTDC"
     Et il s'est connecté

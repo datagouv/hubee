@@ -46,10 +46,15 @@ module Portail
         end
 
         # Les réglages dans les mots de la lecture (`Portail::SubscriptionSettingsForm#changed_settings`) ; la
-        # gem relit l'abonnement et choisit elle-même le statut V1. Le canal, String dans le portail,
-        # repart en Symbol. Bornée sur le couple, comme le détail.
+        # gem relit l'abonnement et choisit elle-même le statut V1. Le canal et la fréquence des courriels,
+        # String dans le portail, repartent en Symbol. Bornée sur le couple, comme le détail.
         def update(id:, siret:, insee_code:, client: HubApiV1.client, **settings)
           settings[:access_mode] = settings[:access_mode].to_sym if settings.key?(:access_mode)
+          if (emails = settings[:delivery_email_configuration])
+            settings[:delivery_email_configuration] = HubApiV1::V2::DeliveryEmailConfiguration.new(
+              frequency: emails.frequency.to_sym, recipients: emails.recipients
+            )
+          end
           subscription_detail_from(HubApiV1::V2::Subscription.update(id: id, siret: siret, code_insee: insee_code,
             client: client, **settings))
         rescue HubApiV1::Error => e

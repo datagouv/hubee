@@ -306,6 +306,27 @@ RSpec.describe Portail::HubAPI::Subscriptions do
       expect(subscription_detail.subscription).to have_attributes(id: id, read_package: true, access_mode: "portal")
     end
 
+    # La fréquence, String dans le portail, repart en Symbol ; hub-api rend les adresses en minuscules.
+    it "sends the delivery emails in the gem's words" do
+      client = HubApiV1::Testing::FakeClient.new
+      client.add_subscription(build_v2_subscription)
+      expect(HubApiV1::V2::Subscription).to receive(:update).with(id: id, siret: siret, code_insee: insee_code,
+        client: client, delivery_email_configuration: HubApiV1::V2::DeliveryEmailConfiguration.new(
+          frequency: :daily, recipients: ["A@commune.fr", "b@commune.fr"]
+        )).and_call_original
+
+      subscription_detail = described_class.update(id: id, siret: siret, insee_code: insee_code, client: client,
+        delivery_email_configuration: Portail::Subscription::DeliveryEmailConfiguration.new(
+          frequency: "daily", recipients: ["A@commune.fr", "b@commune.fr"]
+        ))
+
+      expect(subscription_detail.delivery_email_configuration).to eq(
+        Portail::Subscription::DeliveryEmailConfiguration.new(
+          frequency: "daily", recipients: ["a@commune.fr", "b@commune.fr"]
+        )
+      )
+    end
+
     # Le refus réel du FakeClient : un autre abonnement de la structure lit déjà ce flux.
     it "raises SubscriptionUpdateRefused, not reported, with the reason the gem gave" do
       client = HubApiV1::Testing::FakeClient.new

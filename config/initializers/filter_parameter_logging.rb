@@ -25,6 +25,9 @@ Rails.application.config.filter_parameters += [
 #                 l'identité, la civilité et la fonction d'un agent enregistré par l'API interne.
 #   search        le texte cherché dans la liste des agents de l'API interne : une adresse ou
 #                 un nom d'agent, saisi tel quel.
+#   notification_recipients
+#                 les adresses destinataires des courriels d'un abonnement, en liste ou saisies
+#                 dans le champ (`notification_recipients_input`).
 #
 # La correspondance est partielle, sauf pour `code` : le code guichet (`insee_code`) et les
 # codes de flux restent lisibles ; et pour `message` : rails_semantic_logger applique ces filtres
@@ -33,5 +36,5 @@ Rails.application.config.filter_parameters += [
 # aussi aux paramètres d'une URL de redirection journalisée.
 Rails.application.config.filter_parameters += [
   /\Acode\z/, :provider_sub, /\Amessage\z/, :piece, :nonce, :login_hint, :phone_number,
-  :first_name, :last_name, :civility, :job_title, :search
+  :first_name, :last_name, :civility, :job_title, :search, :notification_recipients
 ]

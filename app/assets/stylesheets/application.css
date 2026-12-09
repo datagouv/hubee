@@ -297,3 +297,34 @@
     animation-duration: 0s;
   }
 }
+
+/* subscription-recipients : la combobox des adresses destinataires d'un abonnement
+   (portail/subscriptions/_settings_form, contrôleur email-recipients). Le DSFR n'a pas de liste de
+   suggestions : la mise en page est à nous, les couleurs sont les siennes. */
+.subscription-recipients-combobox {
+  position: relative;
+}
+
+.subscription-recipients-suggestions {
+  background-color: var(--background-default-grey);
+  border: 1px solid var(--border-default-grey);
+  left: 0;
+  list-style: none;
+  margin: 0;
+  max-height: 15rem;
+  overflow-y: auto;
+  padding: 0;
+  position: absolute;
+  right: 0;
+  z-index: 10;
+}
+
+.subscription-recipients-suggestions [role="option"] {
+  cursor: pointer;
+  padding: 0.5rem 1rem;
+}
+
+.subscription-recipients-suggestions [role="option"]:hover,
+.subscription-recipients-suggestions [role="option"][aria-selected="true"] {
+  background-color: var(--background-default-grey-hover);
+}

@@ -13,6 +13,18 @@ RSpec.describe "filter_parameter_logging" do
     end
   end
 
+  describe "the delivery email settings of a subscription" do
+    let(:parameters) do
+      {"notification_frequency" => "daily", "notification_recipients" => ["alice.martin@ville.fr"],
+       "notification_recipients_input" => "bob.durand@ville.fr"}
+    end
+
+    it "filters the addresses, listed or typed, and keeps the frequency readable" do
+      expect(filtered).to eq({"notification_frequency" => "daily", "notification_recipients" => "[FILTERED]",
+        "notification_recipients_input" => "[FILTERED]"})
+    end
+  end
+
   # Les filtres masquent aussi les clés des entrées de log (rails_semantic_logger).
   describe "the message joined to a state change, beside the logged exception messages" do
     let(:parameters) do

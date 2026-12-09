@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
 module Portail
-  # Le formulaire de réglages d'un abonnement : l'état de réception voulu et le canal, partis de
-  # l'abonnement lu, qui reste tel que l'amont l'a servi. Ne porte que la saisie ; ce qui part à
-  # l'amont se dit dans les mots de la lecture (`changed_settings`).
+  # Le formulaire de réglages d'un abonnement : l'état de réception voulu, le canal et les courriels de
+  # télédossiers, partis du détail lu, qui reste tel que l'amont l'a servi. Ne porte que la saisie ; ce
+  # qui part à l'amont se dit dans les mots de la lecture (`changed_settings`).
   class SubscriptionSettingsForm
     include ActiveModel::Model
     include ActiveModel::Attributes
@@ -12,12 +12,17 @@ module Portail
     ACTIVATIONS = %w[reading scheduled off].freeze
     # Jusqu'où une activation se planifie.
     SCHEDULING_WINDOW = 12.months
+    # hub-api tient les adresses dans un seul champ de 10 000 caractères au plus, jointes par « ; ».
+    RECIPIENTS_MAX_LENGTH = 10_000
+    RECIPIENT_SEPARATORS = /[\s,;]+/
 
     attribute :activation, :string
     attribute :activation_date, :date
     attribute :access_mode, :string
+    attribute :notification_frequency, :string
+    attribute :notification_recipients
 
-    attr_reader :subscription
+    attr_reader :subscription_detail
 
     validates :activation, inclusion: {in: ->(form) { form.activation_options }}
     # Une activation « aujourd'hui » se choisit par `reading`. Seule une date saisie se juge : celle d'une
@@ -30,17 +35,36 @@ module Portail
     # Lire, maintenant ou plus tard, exige un canal ; un canal choisi ne se retire pas.
     validates :access_mode, inclusion: {in: Subscription::ACCESS_MODES},
       unless: -> { access_mode.nil? && !channel_required? }
-
-    # Sans saisie, le formulaire montre l'état lu.
-    def initialize(subscription:, **input)
-      @subscription = subscription
-      super(activation: served_activation, activation_date: served_activation_date,
-            access_mode: subscription.access_mode, **input)
+    # Seul ce qui part se contrôle : une adresse ancienne non conforme ne bloque pas un autre réglage. Ce qui
+    # part, en revanche, part entier, et hub-api contrôle chaque adresse quelle que soit la fréquence.
+    with_options if: :notifications_changed? do
+      validates :notification_frequency, inclusion: {in: Subscription::DeliveryEmailConfiguration::FREQUENCIES}
+      validates :notification_recipients, presence: true, unless: :emails_off?
+      validate :notification_recipients_well_formed
     end
+
+    # Sans saisie, le formulaire montre l'état lu. Le texte du champ des adresses, envoyé sans JavaScript ou
+    # collé, s'ajoute à la liste.
+    def initialize(subscription_detail:, notification_recipients_input: nil, **input)
+      @subscription_detail = subscription_detail
+      @typed_recipients = notification_recipients_input.to_s.split(RECIPIENT_SEPARATORS).compact_blank
+      super(activation: served_activation, activation_date: served_activation_date,
+            access_mode: subscription.access_mode, notification_frequency: served_emails.frequency,
+            notification_recipients: served_emails.recipients, **input)
+      self.notification_recipients = notification_recipients + typed_recipients
+    end
+
+    def subscription = subscription_detail.subscription
 
     # Un canal vide n'en est pas un : le formulaire n'envoie rien quand aucun n'est coché.
     def access_mode=(value)
       super(value.presence)
+    end
+
+    # Le champ caché vide qui dit « liste vidée » n'est pas une adresse. `to_s` : un corps JSON peut envoyer
+    # un nombre, que le contrôle de format refuse.
+    def notification_recipients=(addresses)
+      super(addresses.map { it.to_s.strip }.compact_blank)
     end
 
     # Les états de réception permis depuis l'état lu : la date d'un abonnement qui lit déjà ne se
@@ -51,6 +75,38 @@ module Portail
     def latest_activation_date = Time.zone.today + SCHEDULING_WINDOW
 
     def access_mode_changed? = access_mode != subscription.access_mode
+
+    # Ni l'ordre ni la casse ne changent une liste : hub-api stocke les adresses en minuscules.
+    def notifications_changed?
+      notification_frequency != served_emails.frequency ||
+        comparable(notification_recipients) != comparable(served_emails.recipients)
+    end
+
+    def emails_off? = notification_frequency == Subscription::DeliveryEmailConfiguration::NO_EMAIL
+
+    # Une saisie refusée se réaffiche comme le navigateur l'aurait laissée : une adresse tapée invalide ou
+    # déjà retenue reste dans le champ, où elle se corrige sans JavaScript ; les autres font des tags.
+    def recipient_tags = placed_recipients.first
+
+    def recipient_input = placed_recipients.last.join(", ")
+
+    # Chaque message des adresses, avec ce qu'il juge : le navigateur retire un message du champ (`field`) à la
+    # saisie suivante, celui d'une adresse retenue (`tag`) avec elle, celui de la liste (`list`) dès qu'elle change.
+    def recipient_messages
+      errors.where(:notification_recipients).map do |error|
+        address = error.options[:address]
+        place = if address.nil? then :list
+        elsif placed_recipients.last.include?(address) then :field
+        else :tag
+        end
+        [error.full_message, place, (address if place == :tag)]
+      end
+    end
+
+    # Le message d'une adresse refusée, l'adresse à placer : le navigateur dit ses refus dans ces mots.
+    def recipient_message_template(kind)
+      ActiveModel::Error.new(self, :notification_recipients, kind, address: "%{address}").full_message
+    end
 
     # Ce que la saisie fait de la réception, pour le dire : activated, scheduled (date nouvelle ou
     # déplacée), cancelled (activation planifiée annulée) ou deactivated ; nil si elle n'y touche pas.
@@ -70,10 +126,21 @@ module Portail
       changes = {}
       changes.merge!(activation_settings) if activation_changed? || (scheduling? && activation_date_changed?)
       changes[:access_mode] = access_mode if access_mode_changed?
+      if notifications_changed?
+        changes[:delivery_email_configuration] = Subscription::DeliveryEmailConfiguration.new(
+          frequency: notification_frequency, recipients: notification_recipients
+        )
+      end
       changes
     end
 
     private
+
+    attr_reader :typed_recipients
+
+    def served_emails = subscription_detail.delivery_email_configuration
+
+    def comparable(addresses) = addresses.map(&:downcase).sort
 
     def served_activation
       if subscription.read_package then "reading"
@@ -98,6 +165,33 @@ module Portail
       return if activation_date.nil? || activation_date <= latest_activation_date
 
       errors.add(:activation_date, :too_far, latest: I18n.l(latest_activation_date, format: :day))
+    end
+
+    def notification_recipients_well_formed
+      notification_recipients.grep_v(URI::MailTo::EMAIL_REGEXP).each do |address|
+        errors.add(:notification_recipients, :invalid, address:)
+      end
+      duplicated_recipients.each { errors.add(:notification_recipients, :taken, address: it) }
+      return if notification_recipients.join(";").length <= RECIPIENTS_MAX_LENGTH
+
+      errors.add(:notification_recipients, :too_long, max: RECIPIENTS_MAX_LENGTH.to_fs(:delimited))
+    end
+
+    # Chaque adresse répétée, nommée comme à sa dernière saisie.
+    def duplicated_recipients
+      notification_recipients.group_by(&:downcase).values.filter_map { it.last if it.size > 1 }
+    end
+
+    def placed_recipients
+      @placed_recipients ||= begin
+        tags = notification_recipients.take(notification_recipients.size - typed_recipients.size)
+        input = []
+        typed_recipients.each do |address|
+          kept = address.match?(URI::MailTo::EMAIL_REGEXP) && tags.none? { it.casecmp?(address) }
+          (kept ? tags : input) << address
+        end
+        [tags, input]
+      end
     end
 
     # Lire maintenant : l'amont date l'activation à l'instant. Planifier : minuit, heure de Paris, du

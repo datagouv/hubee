@@ -11,6 +11,7 @@ module Portail
       subject: -> { params[:id] }, return_to: -> { edit_abonnement_path(params[:id]) }
     # Après le garde : sans preuve, l'envoi part vers ProConnect sans lire l'amont.
     before_action :set_subscription, only: %i[show edit update]
+    helper_method :recipient_suggestions
 
     UPDATE_FAILURE_STATUSES = {refused: :conflict, unavailable: :service_unavailable}.freeze
 
@@ -42,13 +43,13 @@ module Portail
 
     def edit
       authorize @subscription
-      @settings = SubscriptionSettingsForm.new(subscription: @subscription)
+      @settings = SubscriptionSettingsForm.new(subscription_detail: @subscription_detail)
       @settings_reauthentication = settings_reauthentication
     end
 
     def update
       authorize @subscription
-      @settings = SubscriptionSettingsForm.new(subscription: @subscription, **settings_params)
+      @settings = SubscriptionSettingsForm.new(subscription_detail: @subscription_detail, **settings_params)
 
       # Ni une saisie invalide ni une saisie sans changement ne consomment la preuve. Un autre envoi qui
       # l'a prise entre le garde et ici renvoie vers ProConnect : une seule écriture par preuve.
@@ -80,9 +81,19 @@ module Portail
       end
     end
 
-    # Seuls l'état de réception et le canal se saisissent : les valeurs lues ne viennent jamais du navigateur.
+    # Seuls l'état de réception, le canal et les courriels se saisissent : les valeurs lues ne viennent jamais
+    # du navigateur.
     def settings_params
-      params.expect(subscription: [:activation, :activation_date, :access_mode]).to_h.symbolize_keys
+      params.expect(subscription: [:activation, :activation_date, :access_mode, :notification_frequency,
+        :notification_recipients_input, notification_recipients: []]).to_h.symbolize_keys
+    end
+
+    # Ceux qui pourraient lire les télédossiers du flux : les agents actifs de l'organisation que leurs
+    # habilitations y autorisent. En base seulement : la saisie n'attend pas l'amont. Lues par la vue, quand
+    # le formulaire s'affiche.
+    def recipient_suggestions
+      current_membership.organization_link.memberships.where(active: true).includes(:agent, :data_stream_accesses)
+        .select { Access::DataStreamPerimeter.covers?(it, @subscription.data_stream_code) }.map(&:email).sort
     end
 
     def save_settings
@@ -122,7 +133,15 @@ module Portail
       if @settings.access_mode_changed?
         messages << t(".access_mode", mode: t("portail.subscriptions.access_modes.#{@settings.access_mode}"))
       end
+      messages << notifications_notice if @settings.notifications_changed?
       messages.join(" ")
+    end
+
+    def notifications_notice
+      return t(".notifications_off") if @settings.emails_off?
+
+      t(".notifications", count: @settings.notification_recipients.size,
+        frequency: t("portail.subscriptions.email_frequencies.#{@settings.notification_frequency}.label"))
     end
 
     def update_failure_message(result)

@@ -2,8 +2,8 @@
 
 require "rails_helper"
 
-# La saisie du formulaire de réglages, partie de l'abonnement lu : trois attributs, écrits comme le
-# navigateur les envoie.
+# La saisie du formulaire de réglages, partie du détail lu de l'abonnement, écrite comme le navigateur
+# l'envoie.
 RSpec.describe Portail::SubscriptionSettingsForm do
   around { |example| travel_to(Time.zone.local(2026, 12, 5, 10)) { example.run } }
 
@@ -12,9 +12,16 @@ RSpec.describe Portail::SubscriptionSettingsForm do
   let(:off) { build(:portail_subscription, read_package: false) }
   let(:undecided) { build(:portail_subscription, read_package: false, access_mode: nil) }
 
-  def form(subscription, **input) = described_class.new(subscription:, **input)
+  def form(subscription, emails: build(:portail_delivery_email_configuration), **input)
+    described_class.new(subscription_detail: build(:portail_subscription_detail, subscription:,
+      delivery_email_configuration: emails), **input)
+  end
+
+  def emails(frequency, *recipients) = build(:portail_delivery_email_configuration, frequency:, recipients:)
 
   def invalid_attributes(form) = form.tap(&:validate).errors.attribute_names
+
+  def recipient_errors(form) = form.tap(&:validate).errors.full_messages_for(:notification_recipients)
 
   describe "#activation" do
     it "starts from the state the upstream served" do
@@ -85,6 +92,38 @@ RSpec.describe Portail::SubscriptionSettingsForm do
     it "ignores a date sent with an activation that takes none" do
       expect(form(off, activation: "reading", activation_date: "2026-12-24").changed_settings)
         .to eq(read_package: true, read_package_from: nil)
+    end
+
+    # La gem envoie toujours la fréquence et les adresses ensemble.
+    it "sends the frequency and the addresses once the frequency changes" do
+      expect(form(reading, emails: emails("per_delivery", "a@commune.fr"), notification_frequency: "daily").changed_settings)
+        .to eq(delivery_email_configuration: emails("daily", "a@commune.fr"))
+    end
+
+    it "sends the frequency and the addresses once the addresses change" do
+      settings = form(reading, emails: emails("daily", "a@commune.fr"),
+        notification_recipients: ["a@commune.fr", "b@commune.fr"])
+
+      expect(settings.changed_settings).to eq(delivery_email_configuration: emails("daily", "a@commune.fr", "b@commune.fr"))
+    end
+
+    it "sends nothing for the same addresses in another order or case" do
+      settings = form(reading, emails: emails("daily", "a@commune.fr", "b@commune.fr"),
+        notification_frequency: "daily", notification_recipients: ["B@commune.fr", "a@commune.fr"])
+
+      expect(settings.changed_settings).to eq({})
+    end
+
+    # Les adresses enregistrées sont conservées, même cachées par « Aucun courriel ».
+    it "keeps the addresses the form carries when no email is sent" do
+      expect(form(reading, emails: emails("daily", "a@commune.fr"), notification_frequency: "none").changed_settings)
+        .to eq(delivery_email_configuration: emails("none", "a@commune.fr"))
+    end
+
+    it "sends the addresses as typed, without their surrounding spaces" do
+      settings = form(reading, emails: emails("daily", "a@commune.fr"), notification_recipients: [" Agent@Commune.fr ", ""])
+
+      expect(settings.changed_settings).to eq(delivery_email_configuration: emails("daily", "Agent@Commune.fr"))
     end
   end
 
@@ -167,6 +206,130 @@ RSpec.describe Portail::SubscriptionSettingsForm do
 
     it "accepts a scheduled activation in a channel" do
       expect(form(undecided, activation: "scheduled", activation_date: "2026-12-24", access_mode: "api")).to be_valid
+    end
+
+    it "leaves the addresses unchecked while the notifications do not change" do
+      settings = form(reading, emails: emails("daily", "pas-une-adresse"), activation: "off")
+
+      expect(settings).to be_valid
+      expect(settings.changed_settings).to eq(read_package: false, read_package_from: nil)
+    end
+
+    # hub-api contrôle le format quelle que soit la fréquence : une adresse lue invalide part aussi.
+    it "checks every address once the notifications change, even without email" do
+      settings = form(reading, emails: emails("daily", "pas-une-adresse"), notification_frequency: "none")
+
+      expect(recipient_errors(settings))
+        .to eq(["Adresses destinataires : « pas-une-adresse » n'est pas une adresse électronique valide"])
+    end
+
+    it "refuses an address that is not a string, as a forged request sends it" do
+      expect(recipient_errors(form(reading, emails: emails("daily", "a@commune.fr"), notification_recipients: [1])))
+        .to eq(["Adresses destinataires : « 1 » n'est pas une adresse électronique valide"])
+    end
+
+    it "requires an address to send emails" do
+      settings = form(reading, emails: emails("none"), notification_frequency: "daily")
+
+      expect(recipient_errors(settings))
+        .to eq(["Adresses destinataires : indiquez au moins une adresse, ou choisissez « Aucun courriel »"])
+    end
+
+    it "accepts no address without email" do
+      expect(form(reading, emails: emails("daily", "a@commune.fr"), notification_frequency: "none",
+        notification_recipients: [""])).to be_valid
+    end
+
+    it "names each address typed twice, whatever its case" do
+      settings = form(reading, emails: emails("daily", "a@commune.fr"),
+        notification_recipients: ["a@commune.fr", "b@commune.fr", "A@Commune.fr"])
+
+      expect(recipient_errors(settings)).to eq(["Adresses destinataires : « A@Commune.fr » figure déjà dans la liste"])
+    end
+
+    it "accepts up to 10 000 characters of joined addresses, and no more" do
+      long = "#{"a" * 4995}@x.fr"
+
+      expect(form(reading, emails: emails("daily"), notification_recipients: [long, "#{"b" * 4994}@x.fr"])).to be_valid
+      expect(recipient_errors(form(reading, emails: emails("daily"), notification_recipients: [long, "#{"b" * 4995}@x.fr"])))
+        .to eq(["Adresses destinataires : la liste dépasse 10 000 caractères, retirez des adresses"])
+    end
+
+    it "refuses an unknown frequency" do
+      settings = form(reading, notification_frequency: "weekly")
+
+      expect(settings.tap(&:validate).errors.full_messages_for(:notification_frequency))
+        .to eq(["Courriels de télédossiers : choisissez une des fréquences proposées"])
+    end
+  end
+
+  describe "#notification_recipients" do
+    it "starts from the configuration the upstream served" do
+      settings = form(reading, emails: emails("daily", "a@commune.fr", "b@commune.fr"))
+
+      expect(settings.notification_frequency).to eq("daily")
+      expect(settings.notification_recipients).to eq(["a@commune.fr", "b@commune.fr"])
+    end
+
+    it "adds the addresses of the typed text, split on commas, semicolons, spaces and lines" do
+      settings = form(reading, emails: emails("daily", "a@commune.fr"), notification_recipients: ["a@commune.fr"],
+        notification_recipients_input: " b@commune.fr, c@commune.fr;d@commune.fr\ne@commune.fr f@commune.fr ")
+
+      expect(settings.notification_recipients)
+        .to eq(%w[a@commune.fr b@commune.fr c@commune.fr d@commune.fr e@commune.fr f@commune.fr])
+    end
+  end
+
+  describe "#emails_off?" do
+    it "tells whether no email is sent" do
+      expect(form(reading, emails: emails("none")).emails_off?).to be(true)
+      expect(form(reading, emails: emails("daily", "a@commune.fr")).emails_off?).to be(false)
+    end
+  end
+
+  # Le rendu sans JavaScript d'une saisie refusée, aligné sur le navigateur.
+  describe "#recipient_tags" do
+    it "keeps in tags the addresses sent as tags and the typed ones accepted" do
+      settings = form(reading, emails: emails("daily", "a@commune.fr"), notification_recipients: ["a@commune.fr", "pas-un-tag"],
+        notification_recipients_input: "b@commune.fr pas-une-adresse A@commune.fr b@commune.fr")
+
+      expect(settings.recipient_tags).to eq(%w[a@commune.fr pas-un-tag b@commune.fr])
+    end
+  end
+
+  describe "#recipient_input" do
+    it "leaves in the field the typed addresses that are invalid or already chosen" do
+      settings = form(reading, emails: emails("daily", "a@commune.fr"), notification_recipients: ["a@commune.fr"],
+        notification_recipients_input: "b@commune.fr pas-une-adresse A@commune.fr b@commune.fr")
+
+      expect(settings.recipient_input).to eq("pas-une-adresse, A@commune.fr, b@commune.fr")
+    end
+
+    it "is empty without typed text" do
+      expect(form(reading, emails: emails("daily", "a@commune.fr")).recipient_input).to eq("")
+    end
+  end
+
+  describe "#recipient_messages" do
+    it "says what each message judges: the field, a chosen address, or the whole list" do
+      settings = form(reading, emails: emails("daily", "a@commune.fr"), notification_recipients: ["pas-un-tag", "a@commune.fr"],
+        notification_recipients_input: "pas-une-adresse A@commune.fr")
+      settings.validate
+      settings.errors.add(:notification_recipients, :blank)
+
+      expect(settings.recipient_messages).to eq([
+        ["Adresses destinataires : « pas-un-tag » n'est pas une adresse électronique valide", :tag, "pas-un-tag"],
+        ["Adresses destinataires : « pas-une-adresse » n'est pas une adresse électronique valide", :field, nil],
+        ["Adresses destinataires : « A@commune.fr » figure déjà dans la liste", :field, nil],
+        ["Adresses destinataires : indiquez au moins une adresse, ou choisissez « Aucun courriel »", :list, nil]
+      ])
+    end
+  end
+
+  describe "#recipient_message_template" do
+    it "leaves the address to the browser" do
+      expect(form(reading).recipient_message_template(:taken))
+        .to eq("Adresses destinataires : « %{address} » figure déjà dans la liste")
     end
   end
 end

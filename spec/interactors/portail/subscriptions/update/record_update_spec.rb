@@ -10,11 +10,17 @@ RSpec.describe Portail::Subscriptions::Update::RecordUpdate do
   end
   # L'abonnement lu, avant la saisie : la trace dit d'où l'on part.
   let(:subscription) { build(:portail_subscription, membership: membership, read_package: false, access_mode: nil) }
-  let(:settings) { Portail::SubscriptionSettingsForm.new(subscription:, activation: "reading", access_mode: "portal") }
+  let(:settings) do
+    Portail::SubscriptionSettingsForm.new(activation: "reading", access_mode: "portal",
+      subscription_detail: build(:portail_subscription_detail, subscription:,
+        delivery_email_configuration: build(:portail_delivery_email_configuration, frequency: "none", recipients: [])))
+  end
   let(:activated_at) { Time.zone.local(2026, 12, 5, 10, 30) }
   let(:subscription_detail) do
     build(:portail_subscription_detail, subscription: build(:portail_subscription, membership: membership,
-      read_package: true, read_package_from: activated_at, access_mode: "portal"))
+      read_package: true, read_package_from: activated_at, access_mode: "portal"),
+      delivery_email_configuration: build(:portail_delivery_email_configuration, frequency: "daily",
+        recipients: ["a@commune.fr", "b@commune.fr"]))
   end
 
   def call = described_class.call(membership: membership, settings: settings, subscription_detail: subscription_detail,
@@ -31,8 +37,10 @@ RSpec.describe Portail::Subscriptions::Update::RecordUpdate do
       "agent_id" => agent.id, "email" => "admin@commune.fr", "siret" => "22770001000019",
       "insee_code" => "77372", "subscription_id" => subscription.id, "data_stream_code" => "CERTDC",
       "request_id" => "req-1",
-      "before" => {"read_package" => false, "read_package_from" => nil, "access_mode" => nil},
-      "after" => {"read_package" => true, "read_package_from" => "2026-12-05T09:30:00Z", "access_mode" => "portal"}
+      "before" => {"read_package" => false, "read_package_from" => nil, "access_mode" => nil,
+                   "notification_frequency" => "none", "notification_recipients" => []},
+      "after" => {"read_package" => true, "read_package_from" => "2026-12-05T09:30:00Z", "access_mode" => "portal",
+                  "notification_frequency" => "daily", "notification_recipients" => ["a@commune.fr", "b@commune.fr"]}
     )
   end
 
