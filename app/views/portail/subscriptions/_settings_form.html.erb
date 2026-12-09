@@ -10,8 +10,11 @@
 <% access_mode_errors = settings.errors.full_messages_for(:access_mode) %>
 <% frequency_errors = settings.errors.full_messages_for(:notification_frequency) %>
 <% recipient_errors = settings.errors.full_messages_for(:notification_recipients) %>
+<% editor_errors = settings.errors.full_messages_for(:editor) %>
 <%= form_with scope: :subscription, url: abonnement_path(settings.subscription.id), method: :patch,
-      html: {autocomplete: "off"}, data: {turbo: false} do |f| %>
+      html: {autocomplete: "off"},
+      data: {turbo: false, controller: "editor-field", action: "change->editor-field#toggle",
+             editor_field_api_value: Portail::Subscription::API_ACCESS} do |f| %>
   <%# Des questions qui se suivent : chacune sous une légende en gras, avec sa phrase d'aide, et 24 px entre
       elles, l'écart que le DSFR met entre deux groupes. La graisse normale du DSFR vaut pour un groupe seul. La
       réception et le mode d'accès, courts, côte à côte à partir de md. %>
@@ -97,6 +100,34 @@
           </div>
         <% end %>
       </fieldset>
+    </div>
+  </div>
+
+  <%# Qui consomme l'API : affiché en mode API seulement, ou en erreur. « Non renseigné », choisi d'office mais
+      jamais choisissable, ne s'envoie pas : l'abonnement reste sans éditeur. %>
+  <%# 40 px dessous : l'écart que laissent les deux colonnes, la marge de leur dernier choix en plus. %>
+  <div class="<%= class_names("fr-select-group fr-mb-5w", "fr-select-group--error" => editor_errors.any?) %>" id="subscription-editor"
+       data-editor-field-target="field" <% unless settings.api_access? || editor_errors.any? %>hidden<% end %>>
+    <%= label_tag "subscription_editor", class: "fr-label" do %>
+      <%# En gras, comme la légende des autres questions. %>
+      <span class="fr-text--bold"><%= Portail::SubscriptionSettingsForm.human_attribute_name(:editor) %></span>
+      <span class="fr-hint-text"><%= t(".editor_hint") %></span>
+    <% end %>
+    <select class="fr-select" id="subscription_editor" name="subscription[editor]" aria-describedby="subscription-editor-messages">
+      <% if settings.editor_unset? %>
+        <%= tag.option t(".editor_unset"), value: "", selected: settings.selected_editor_key.nil?, disabled: true, hidden: true %>
+      <% end %>
+      <% settings.editor_options.each do |editor| %>
+        <% name = subscription_editor_name(editor) %>
+        <%= tag.option settings.current_editor?(editor) ? t(".current_editor", editor: name) : name,
+              value: editor.key, selected: editor.key == settings.selected_editor_key %>
+      <% end %>
+    </select>
+    <div class="fr-messages-group" id="subscription-editor-messages" aria-live="polite">
+      <% editor_errors.each do |message| %>
+        <p class="fr-message fr-message--error"><%= message %></p>
+      <% end %>
+      <p class="fr-message fr-message--info"><%= t(".editor_change_notice_html", email: mail_to(support_email)) %></p>
     </div>
   </div>
 

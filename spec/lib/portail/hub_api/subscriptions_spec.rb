@@ -327,6 +327,39 @@ RSpec.describe Portail::HubAPI::Subscriptions do
       )
     end
 
+    # Le nom se lit au référentiel : l'écriture ne porte que le couple.
+    it "designates the editor in the gem's words, named by the referential on the way back" do
+      client = HubApiV1::Testing::FakeClient.new
+      client.add_organization(build_organization_record(type: "EDT", siret: "35142130000036", branch_code: "44109",
+        name: "ARPÈGE"))
+      client.add_subscription(build_v2_subscription(access_mode: :api))
+      expect(HubApiV1::V2::Subscription).to receive(:update).with(id: id, siret: siret, code_insee: insee_code,
+        client: client, delegation: HubApiV1::V2::Delegation.new(
+          editor_siret: "35142130000036", editor_code_insee: "44109", editor_name: nil
+        )).and_call_original
+
+      subscription_detail = described_class.update(id: id, siret: siret, insee_code: insee_code, client: client,
+        delegation: Portail::Subscription::Delegation.new(
+          editor_siret: "35142130000036", editor_insee_code: "44109", editor_name: "Arpège"
+        ))
+
+      expect(subscription_detail.delegation).to eq(Portail::Subscription::Delegation.new(
+        editor_siret: "35142130000036", editor_insee_code: "44109", editor_name: "ARPÈGE"
+      ))
+    end
+
+    it "raises SubscriptionUpdateRefused, not reported, on an editor the referential does not know" do
+      client = HubApiV1::Testing::FakeClient.new
+      client.add_subscription(build_v2_subscription(access_mode: :api))
+      expect(Rails.error).not_to receive(:report)
+
+      expect {
+        described_class.update(id: id, siret: siret, insee_code: insee_code, client: client,
+          delegation: Portail::Subscription::Delegation.new(editor_siret: "35142130000036", editor_insee_code: "44109",
+            editor_name: nil))
+      }.to raise_error(Portail::HubAPI::SubscriptionUpdateRefused) { expect(it.reason).to eq(:editor_not_found) }
+    end
+
     # Le refus réel du FakeClient : un autre abonnement de la structure lit déjà ce flux.
     it "raises SubscriptionUpdateRefused, not reported, with the reason the gem gave" do
       client = HubApiV1::Testing::FakeClient.new
