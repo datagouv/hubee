@@ -30,8 +30,16 @@ module Portail
 
     def membership_mobile_phone_number(membership) = membership.mobile_phone_number.presence || MISSING
 
+    # Des couleurs illustratives : un rôle n'est pas un état, et le vert, le rouge ou le bleu info
+    # disent déjà des statuts dans le portail.
+    ROLE_BADGE_COLORS = {
+      Membership.roles.fetch(:member) => "fr-badge--blue-cumulus",
+      Membership.roles.fetch(:local_administrator) => "fr-badge--purple-glycine"
+    }.freeze
+
     def membership_role(membership)
-      tag.p(t("portail.memberships.roles.#{membership.role}"), class: "fr-badge fr-badge--sm")
+      tag.p(t("portail.memberships.roles.#{membership.role}"),
+        class: "fr-badge fr-badge--sm #{ROLE_BADGE_COLORS.fetch(membership.role)}")
     end
 
     # Le statut d'un flux proposé à l'habilitation, dans sa case et dans la note qui l'explique : un badge
