@@ -127,7 +127,7 @@
       <% editor_errors.each do |message| %>
         <p class="fr-message fr-message--error"><%= message %></p>
       <% end %>
-      <p class="fr-message fr-message--info"><%= t(".editor_change_notice_html", email: mail_to(support_email)) %></p>
+      <p class="fr-message fr-message--info"><span><%= t(".editor_change_notice_html", email: mail_to(support_email)) %></span></p>
     </div>
   </div>
 
