@@ -85,7 +85,9 @@
           <% identifiers = t(".editor_identifiers", siret: @delegation.editor_siret, insee_code: @delegation.editor_insee_code) %>
           <%# Le nom vient du référentiel des organisations et peut manquer : le couple identifie
               alors l'éditeur, et passe au premier plan. %>
-          <% if @delegation.editor_name %>
+          <% if @delegation.editor_name && @delegation.internal_solution? %>
+            <p class="fr-text--lg fr-text--bold fr-mb-0"><%= @delegation.editor_name %></p>
+          <% elsif @delegation.editor_name %>
             <p class="fr-text--lg fr-text--bold fr-mb-1v"><%= @delegation.editor_name %></p>
             <p class="fr-text--sm fr-text-mention--grey fr-mb-0"><%= identifiers %></p>
           <% else %>
