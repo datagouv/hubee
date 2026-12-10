@@ -40,6 +40,9 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
 
   def internal_solution = build(:portail_editor, :internal_solution)
 
+  # Au référentiel, mais pas dans la correspondance de la démarche.
+  def berger_levrault = build(:portail_editor, siret: "75580064600373", insee_code: "92012", name: "BERGER-LEVRAULT")
+
   # ARPÈGE sert le flux par défaut des exemples.
   def serve_editors(*editors)
     create(:editor_data_stream, editor_siret: arpege.siret, editor_insee_code: arpege.insee_code, data_stream_code: "CERTDC")
@@ -261,20 +264,18 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       expect(response).to have_http_status(:not_found)
     end
 
-    # L'éditeur actuel n'est jamais masqué, même quand la démarche ne le propose plus.
-    it "offers the editors serving the data stream in API mode, the current one kept and marked" do
+    it "offers the editors serving the data stream in API mode, the current one marked" do
       sign_in_with_proof(data_stream_codes: ["CERTDC"])
-      other = build(:portail_editor, siret: "75580064600373", insee_code: "92012", name: "BERGER-LEVRAULT")
-      serve_editors(internal_solution, arpege, other)
-      serve(api_subscription, delegation: delegation_to(other))
+      serve_editors(internal_solution, arpege, berger_levrault)
+      serve(api_subscription, delegation: delegation_to(arpege))
 
       get edit_path
 
       expect(response).to have_http_status(:success)
-      expect(page).to have_css("#subscription-editor:not([hidden]) label[for='subscription_editor']", text: "Éditeur délégué")
+      expect(page).to have_css("#subscription-editor:not([hidden]) label[for='subscription_editor'] .fr-text--bold",
+        text: "Éditeur délégué")
       expect(page.all("select#subscription_editor.fr-select option").map { [it.text, it.value, it.selected?] }).to eq([
-        ["BERGER-LEVRAULT (éditeur actuel)", "75580064600373-92012", true],
-        ["ARPÈGE", "35142130000036-44109", false],
+        ["ARPÈGE (éditeur actuel)", "35142130000036-44109", true],
         ["Solution interne", "00000000000000-00000", false]
       ])
       expect(page).to have_css("#subscription-editor-messages[aria-live='polite'] .fr-message--info > span",
@@ -283,7 +284,7 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       expect(page).to have_css("select#subscription_editor[aria-describedby='subscription-editor-messages']")
     end
 
-    # « Non renseigné » ne se choisit pas : il disparaît dès qu'un éditeur est choisi.
+    # « Non renseigné » reste choisissable : on y revient après avoir essayé un éditeur.
     it "says the editor of an API subscription without one is not filled in" do
       sign_in_with_proof(data_stream_codes: ["CERTDC"])
       serve(api_subscription)
@@ -291,9 +292,27 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       get edit_path
 
       expect(response).to have_http_status(:success)
-      expect(page).to have_css("select#subscription_editor option[value=''][selected][disabled][hidden]", text: "Non renseigné",
-        visible: :all)
-      expect(page).to have_css("select#subscription_editor option[value='00000000000000-00000']", text: "Solution interne")
+      expect(page.all("select#subscription_editor option").map { [it.text, it.value, it.selected?, it.disabled?] }).to eq([
+        ["Non renseigné", "", true, false],
+        ["Solution interne", "00000000000000-00000", false, false]
+      ])
+      expect(page).to have_no_css("select#subscription_editor option[hidden]", visible: :all)
+    end
+
+    # Venu du V1 hors de la correspondance, ou devenu inactif au référentiel : il ne se propose ni ne se garde.
+    it "says the editor is not filled in when the data stream does not propose the current one" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve_editors(internal_solution, arpege, berger_levrault)
+      serve(api_subscription, delegation: delegation_to(berger_levrault))
+
+      get edit_path
+
+      expect(response).to have_http_status(:success)
+      expect(page.all("select#subscription_editor option").map { [it.text, it.value, it.selected?] }).to eq([
+        ["Non renseigné", "", true],
+        ["ARPÈGE", "35142130000036-44109", false],
+        ["Solution interne", "00000000000000-00000", false]
+      ])
     end
 
     # Rendu caché, le navigateur le montre au choix de l'API.
@@ -304,7 +323,7 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       get edit_path
 
       expect(response).to have_http_status(:success)
-      expect(page).to have_css("#subscription-editor[hidden] select#subscription_editor option[selected][disabled]",
+      expect(page).to have_css("#subscription-editor[hidden] select#subscription_editor option[value=''][selected]",
         text: "Non renseigné", visible: :all)
       expect(page).to have_css("form[data-controller~='editor-field'][data-editor-field-api-value='api']")
     end
@@ -809,18 +828,34 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       })
     end
 
-    # « Non renseigné » reste possible tant qu'on ne touche pas à l'éditeur : régler autre chose n'y oblige pas.
-    it "changes another setting of an API subscription without editor, leaving the editor alone" do
+    # « Non renseigné » ne s'enregistre pas en mode API : régler autre chose oblige aussi à choisir l'éditeur.
+    it "refuses another setting of an API subscription without editor until one is chosen, the proof kept" do
       sign_in_with_proof(data_stream_codes: ["CERTDC"])
       serve(api_subscription)
-      expect(Portail::HubAPI::Subscriptions).to receive(:update)
-        .with(id: id, siret: ProConnectTestHelper::TEST_SIRET, insee_code: ProConnectTestHelper::TEST_INSEE_CODE,
-          read_package: false, read_package_from: nil)
-        .and_return(build(:portail_subscription_detail))
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
 
-      submit(activation: "off", access_mode: "api")
+      submit(activation: "off", access_mode: "api", editor: "")
 
-      expect(flash[:notice]).to eq("La réception est désactivée.")
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(page).to have_css("#subscription-editor-messages .fr-message--error",
+        text: "Éditeur délégué : choisissez qui se connecte à l'API pour votre structure")
+      expect(page).to have_css("select#subscription_editor option[value=''][selected]", text: "Non renseigné")
+      expect(ProviderSession.granted.sole.reauthentication_consumed_at).to be_nil
+    end
+
+    it "refuses to keep an editor the data stream does not propose, the proof kept" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve_editors(internal_solution, arpege, berger_levrault)
+      serve(api_subscription, delegation: delegation_to(berger_levrault))
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
+
+      submit(activation: "off", access_mode: "api", editor: berger_levrault.key)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(page).to have_css("#subscription-editor-messages .fr-message--error",
+        text: "Éditeur délégué : choisissez un des éditeurs proposés")
+      expect(page).to have_css("select#subscription_editor option[value=''][selected]", text: "Non renseigné")
+      expect(ProviderSession.granted.sole.reauthentication_consumed_at).to be_nil
     end
 
     # Hors mode API, la gem ne sert pas l'éditeur que hub-api garde : le retour en API le choisit de nouveau.
@@ -834,7 +869,7 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       expect(response).to have_http_status(:unprocessable_content)
       expect(page).to have_css("#subscription-editor:not([hidden]).fr-select-group--error #subscription-editor-messages " \
         ".fr-message--error", text: "Éditeur délégué : choisissez qui se connecte à l'API pour votre structure")
-      expect(page).to have_css("select#subscription_editor option[selected][disabled]", text: "Non renseigné", visible: :all)
+      expect(page).to have_css("select#subscription_editor option[value=''][selected]", text: "Non renseigné")
       expect(ProviderSession.granted.sole.reauthentication_consumed_at).to be_nil
     end
 

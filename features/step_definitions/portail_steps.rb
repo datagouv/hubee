@@ -1006,7 +1006,7 @@ Quand("il choisit l'éditeur {string}") do |name|
 end
 
 Alors("les éditeurs proposés sont {string}") do |names|
-  expect(page.all("select#subscription_editor option:not([disabled])").map(&:text)).to eq(names.split(", "))
+  expect(page.all("select#subscription_editor option:not([value=''])").map(&:text)).to eq(names.split(", "))
 end
 
 Alors("le champ éditeur est affiché") do

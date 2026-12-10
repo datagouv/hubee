@@ -659,7 +659,7 @@ fr:
         remove_recipient: "Retirer %{address}"
         recipient_added: "Adresse ajoutée : %{address}"
         recipients_added: "%{count} adresses ajoutées"
-        editor_hint: "Qui se connecte à l'API pour votre structure : un éditeur de logiciel qui sert cette démarche, ou « Solution interne » si votre structure se connecte elle-même. À choisir pour passer en mode API."
+        editor_hint: "Qui se connecte à l'API pour votre structure : un éditeur de logiciel qui sert cette démarche, ou « Solution interne » si votre structure se connecte elle-même. Obligatoire en mode API."
         editor_unset: Non renseigné
         current_editor: "%{editor} (éditeur actuel)"
         editor_change_notice_html: "Changer d'éditeur ne retire pas l'accès à l'éditeur précédent : il garde les identifiants de votre structure. Pour les renouveler, écrivez à %{email}."
