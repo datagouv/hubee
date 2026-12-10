@@ -947,12 +947,14 @@ Quand("il colle les adresses {string}") do |addresses|
   page.driver.browser.execute_cdp("Browser.grantPermissions",
     permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"], origin: Capybara.current_session.server.base_url)
   page.evaluate_async_script("navigator.clipboard.writeText(arguments[0]).then(arguments[1])", addresses)
-  find_field("Ajouter une adresse").send_keys([:control, "v"])
+  find_field("Ajouter une adresse").send_keys([shortcut_key, "v"])
 end
 
-# Au clavier, puis Tab : c'est la sortie du champ qui le rejuge.
+# Au clavier, puis Tab : c'est la sortie du champ qui le rejuge. Un retour arrière par caractère : sous macOS,
+# Chrome sans interface ne sélectionne pas tout le champ par raccourci.
 Quand("il vide le champ des adresses") do
-  find_field("Ajouter une adresse").send_keys([:control, "a"], :backspace, :tab)
+  field = find_field("Ajouter une adresse")
+  field.send_keys(*Array.new(field.value.length, :backspace), :tab)
 end
 
 # L'onglet ouvert prend le focus de la fenêtre ; le champ, lui, reste l'élément actif de la page.
