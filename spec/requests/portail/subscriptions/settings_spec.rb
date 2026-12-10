@@ -166,7 +166,7 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       get edit_path
 
       expect(response).to have_http_status(:success)
-      expect(page).to have_css("#subscription-notifications-legend", text: "Courriels de télédossiers")
+      expect(page).to have_css("#subscription-notifications-legend", text: "Être prévenu par courriel")
       expect(page).to have_field("Aucun courriel", type: "radio")
       expect(page).to have_field("Une fois par jour", type: "radio", checked: true)
       expect(page).to have_field("Deux fois par jour", type: "radio")
@@ -516,7 +516,7 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
         notification_recipients: ["", "contact@commune.fr"], notification_recipients_input: "b@commune.fr")
 
       expect(response).to redirect_to(subscription_path)
-      expect(flash[:notice]).to eq("Courriels de télédossiers : « Une fois par jour », pour 2 adresses.")
+      expect(flash[:notice]).to eq("Les 2 adresses seront prévenues par courriel : « Une fois par jour ».")
       expect(ProviderSession.granted.sole.reauthentication_consumed_at).to be_present
       expect(Event.sole.metadata.values_at("before", "after").map { it.slice("notification_frequency", "notification_recipients") })
         .to eq([
@@ -692,7 +692,7 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       follow_redirect!
 
       expect(response).to have_http_status(:success)
-      expect(page).to have_css(".fr-alert", text: "Courriels de télédossiers : « Deux fois par jour », pour 2 adresses.")
+      expect(page).to have_css(".fr-alert", text: "Les 2 adresses seront prévenues par courriel : « Deux fois par jour ».")
       expect(page).to have_css("ul[aria-label='Destinataires'] li", count: 2)
       expect(page).to have_css("ul[aria-label='Destinataires'] li", text: "a@commune.fr")
       expect(page).to have_text("Deux fois par jour")

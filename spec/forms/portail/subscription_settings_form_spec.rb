@@ -259,7 +259,7 @@ RSpec.describe Portail::SubscriptionSettingsForm do
       settings = form(reading, notification_frequency: "weekly")
 
       expect(settings.tap(&:validate).errors.full_messages_for(:notification_frequency))
-        .to eq(["Courriels de télédossiers : choisissez une des fréquences proposées"])
+        .to eq(["Être prévenu par courriel : choisissez une des fréquences proposées"])
     end
   end
 

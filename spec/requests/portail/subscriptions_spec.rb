@@ -276,7 +276,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
         show_subscription
 
         settings = block("Réglages de l'abonnement")
-        expect(settings).to have_text("Activer, planifier ou désactiver la réception, choisir le portail ou l'API, et régler les courriels de télédossiers.")
+        expect(settings).to have_text("Activer, planifier ou désactiver la réception, choisir le portail ou l'API, et régler qui est prévenu par courriel, et quand.")
         expect(settings).to have_css("#subscription-settings-reauthentication", text: "confirmer votre identité avec ProConnect")
         expect(settings).to have_css(
           "form[action='/abonnements/550e8400-e29b-41d4-a716-446655440000/modifier/reauthentification'] " \
@@ -366,7 +366,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
         show_subscription(delegation: build(:portail_delegation))
 
         expect(response).to have_http_status(:success)
-        expect(page).to have_css("h2", text: "Courriels de télédossiers")
+        expect(page).to have_css("h2", text: "Être prévenu par courriel")
         expect(page).not_to have_text("Éditeur délégué")
         expect(page).not_to have_text("Solution interne")
       end
@@ -377,7 +377,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
           frequency: "twice_daily", recipients: ["a@commune.fr", "b@commune.fr"]))
 
         expect(response).to have_http_status(:success)
-        emails = block("Courriels de télédossiers")
+        emails = block("Être prévenu par courriel")
         expect(emails).to have_css("p.fr-text--bold", text: "Deux fois par jour")
         expect(emails).not_to have_css(".fr-badge")
         expect(emails).to have_text("Un récapitulatif des télédossiers en attente, le matin et à midi")
@@ -390,7 +390,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
           frequency: "none", recipients: ["a@commune.fr"]))
 
         expect(response).to have_http_status(:success)
-        expect(block("Courriels de télédossiers")).to have_text("Aucun courriel")
+        expect(block("Être prévenu par courriel")).to have_text("Aucun courriel")
         expect(page).not_to have_text("a@commune.fr")
       end
 
@@ -399,16 +399,16 @@ RSpec.describe "Portail::Subscriptions", type: :request do
           frequency: "unknown", recipients: ["a@commune.fr"]))
 
         expect(response).to have_http_status(:success)
-        expect(block("Courriels de télédossiers")).to have_text("Non renseignée")
-        expect(block("Courriels de télédossiers")).to have_css("li", text: "a@commune.fr")
+        expect(block("Être prévenu par courriel")).to have_text("Non renseignée")
+        expect(block("Être prévenu par courriel")).to have_css("li", text: "a@commune.fr")
       end
 
       it "says when no address is set" do
         show_subscription(delivery_email_configuration: build(:portail_delivery_email_configuration, recipients: []))
 
         expect(response).to have_http_status(:success)
-        expect(block("Courriels de télédossiers")).to have_text("À chaque télédossier")
-        expect(block("Courriels de télédossiers")).to have_text("Aucune adresse")
+        expect(block("Être prévenu par courriel")).to have_text("À chaque télédossier")
+        expect(block("Être prévenu par courriel")).to have_text("Aucune adresse")
       end
 
       # Un doublon actif sur le même flux peut faire partir des courriels vers ces adresses : la
@@ -421,8 +421,8 @@ RSpec.describe "Portail::Subscriptions", type: :request do
         # Une alerte dans le contenu, pas un bandeau `fr-notice`, réservé à l'information de tout le site.
         expect(page).to have_css(".fr-alert.fr-alert--info",
           text: "Abonnement inactif : la structure ne reçoit pas de télédossiers par cet abonnement.")
-        expect(block("Courriels de télédossiers")).to have_text("À chaque télédossier")
-        expect(block("Courriels de télédossiers")).to have_css("li", text: "contact@commune.fr")
+        expect(block("Être prévenu par courriel")).to have_text("À chaque télédossier")
+        expect(block("Être prévenu par courriel")).to have_css("li", text: "contact@commune.fr")
       end
 
       it "announces when a scheduled activation takes effect" do
