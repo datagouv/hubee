@@ -105,12 +105,9 @@ module Portail
         :notification_recipients_input, notification_recipients: []]).to_h.symbolize_keys
     end
 
-    # Ceux qui pourraient lire les télédossiers du flux : les agents actifs de l'organisation que leurs
-    # habilitations y autorisent. En base seulement : la saisie n'attend pas l'amont. Lues par la vue, quand
-    # le formulaire s'affiche.
+    # Lues par la vue, quand le formulaire s'affiche : la page verrouillée ne les demande pas.
     def recipient_suggestions
-      current_membership.organization_link.memberships.where(active: true).includes(:agent, :data_stream_accesses)
-        .select { Access::DataStreamPerimeter.covers?(it, @subscription.data_stream_code) }.map(&:email).sort
+      RecipientSuggestions.for(current_membership.organization_link, @subscription.data_stream_code)
     end
 
     def save_settings
