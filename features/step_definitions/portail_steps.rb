@@ -934,7 +934,7 @@ end
 end
 
 Quand("il saisit l'adresse {string} puis Entrée") do |address|
-  find_field("Adresses destinataires").set(address).send_keys(:enter)
+  find_field("Ajouter une adresse").set(address).send_keys(:enter)
 end
 
 # Le bouton du tag porte l'adresse dans son libellé accessible.
@@ -947,17 +947,17 @@ Quand("il colle les adresses {string}") do |addresses|
   page.driver.browser.execute_cdp("Browser.grantPermissions",
     permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"], origin: Capybara.current_session.server.base_url)
   page.evaluate_async_script("navigator.clipboard.writeText(arguments[0]).then(arguments[1])", addresses)
-  find_field("Adresses destinataires").send_keys([:control, "v"])
+  find_field("Ajouter une adresse").send_keys([:control, "v"])
 end
 
 # Au clavier, puis Tab : c'est la sortie du champ qui le rejuge.
 Quand("il vide le champ des adresses") do
-  find_field("Adresses destinataires").send_keys([:control, "a"], :backspace, :tab)
+  find_field("Ajouter une adresse").send_keys([:control, "a"], :backspace, :tab)
 end
 
 # L'onglet ouvert prend le focus de la fenêtre ; le champ, lui, reste l'élément actif de la page.
 Quand("il tape {string}, passe sur un autre onglet et revient, puis tape {string} et Entrée") do |start, rest|
-  field = find_field("Adresses destinataires")
+  field = find_field("Ajouter une adresse")
   field.send_keys(start)
   original = current_window
   other = open_new_window(:tab)
@@ -975,7 +975,7 @@ AZERTY_KEYS = {
 }.freeze
 
 Quand("il tape {string} sur un clavier AZERTY") do |text|
-  field = find_field("Adresses destinataires")
+  field = find_field("Ajouter une adresse")
   field.click
   text.each_char do |char|
     next field.send_keys(char) unless (keys = AZERTY_KEYS[char])
@@ -986,7 +986,7 @@ Quand("il tape {string} sur un clavier AZERTY") do |text|
 end
 
 Quand("il tape {string} et choisit la suggestion {string}") do |typed, address|
-  find_field("Adresses destinataires").send_keys(typed)
+  find_field("Ajouter une adresse").send_keys(typed)
   find("[role='listbox'] [role='option']", exact_text: address).click
 end
 
@@ -996,7 +996,7 @@ Alors("les adresses retenues sont {string}") do |addresses|
   expect(page.all("ul[aria-label='Adresses retenues'] .fr-tag").map(&:text)).to eq(addresses.split(", "))
   expect(page.all("ul[aria-label='Adresses retenues'] input[type='hidden']", visible: :all).map(&:value))
     .to eq(addresses.split(", "))
-  expect(find_field("Adresses destinataires").value).to eq("")
+  expect(find_field("Ajouter une adresse").value).to eq("")
 end
 
 Alors("l'ajout est annoncé {string}") do |text|
@@ -1004,7 +1004,7 @@ Alors("l'ajout est annoncé {string}") do |text|
 end
 
 Alors("le champ des adresses contient {string}") do |text|
-  expect(page).to have_field("Adresses destinataires", with: text)
+  expect(page).to have_field("Ajouter une adresse", with: text)
 end
 
 Alors("la fiche liste les destinataires {string}") do |addresses|
@@ -1013,9 +1013,9 @@ Alors("la fiche liste les destinataires {string}") do |addresses|
 end
 
 Alors("les adresses sont affichées") do
-  expect(page).to have_field("Adresses destinataires")
+  expect(page).to have_field("Ajouter une adresse")
 end
 
 Alors("les adresses sont masquées") do
-  expect(page).to have_no_field("Adresses destinataires")
+  expect(page).to have_no_field("Ajouter une adresse")
 end

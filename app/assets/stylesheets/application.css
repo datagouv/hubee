@@ -328,3 +328,8 @@
 .subscription-recipients-suggestions [role="option"][aria-selected="true"] {
   background-color: var(--background-default-grey-hover);
 }
+
+/* Les adresses retenues, retirées tant qu'il n'y en a aucune : leur marge écarterait l'aide du champ. */
+.subscription-recipients-tags:not(:has(li)) {
+  display: none;
+}
