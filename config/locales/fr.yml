@@ -478,6 +478,10 @@ fr:
       roles:
         local_administrator: Administrateur local
         member: Membre
+      # Après le nom du rôle dans l'infobulle de la liste, en capitale initiale sous le choix du formulaire.
+      role_rights:
+        local_administrator: gère les agents et les abonnements de la structure, et les télédossiers des démarches sur lesquelles il est habilité.
+        member: gère les télédossiers des démarches sur lesquelles il est habilité.
       deactivated: Désactivé
       data_streams:
         all: Tous les flux
@@ -503,6 +507,7 @@ fr:
           phone_number: Téléphone
           mobile_phone_number: Téléphone mobile
           role: Rôle
+          role_rights: Droits de chaque rôle
           data_streams: Flux habilités
           last_signed_in_at: Dernière connexion
         add: Ajouter un agent

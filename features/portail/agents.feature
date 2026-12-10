@@ -23,6 +23,22 @@ Fonctionnalité: Les agents de la structure
       | DURAND Camille Désactivé | Membre               | Certificat de décès électronique | Jamais             |
       | MARTIN Alex              | Administrateur local | Certificat de décès électronique | à sa connexion     |
 
+  # Un seul bouton, dans l'en-tête de la colonne « Rôle » : l'infobulle du DSFR s'ouvre au clic comme au
+  # clavier, et Échap la referme.
+  @javascript
+  Scénario: L'administrateur local lit les droits de chaque rôle
+    Étant donné il est administrateur local habilité sur le seul flux "CERTDC"
+    Et un collègue membre habilité sur le flux "CERTDC"
+    Et il s'est connecté
+    Quand il ouvre les agents depuis le menu
+    Alors les droits de chaque rôle sont repliés
+    Quand il clique sur "Droits de chaque rôle"
+    Alors il lit les droits de chaque rôle
+    Quand il appuie sur Échap
+    Alors les droits de chaque rôle sont repliés
+    Quand il passe au clavier de « Ajouter un agent » au bouton "Droits de chaque rôle"
+    Alors il lit les droits de chaque rôle
+
   Scénario: Le membre n'a pas accès aux agents
     Étant donné il est membre habilité sur le seul flux "CERTDC"
     Et il s'est connecté

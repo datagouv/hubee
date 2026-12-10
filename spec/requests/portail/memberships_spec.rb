@@ -172,6 +172,28 @@ RSpec.describe "Portail::Memberships", type: :request do
       expect(Capybara.string(response.body)).not_to have_css(".fr-message--info")
     end
 
+    # Un seul bouton pour toute la colonne : les badges des lignes restent de simples badges.
+    it "explains the rights of each role from the header of the role column" do
+      sign_in_local_administrator(data_stream_codes: ["CERTDC"])
+      colleague(data_stream_codes: ["CERTDC"])
+      stub_organisation_subscriptions
+
+      get "/agents"
+
+      expect(response).to have_http_status(:success)
+      page = Capybara.string(response.body)
+      expect(page).to have_css("thead th:nth-child(6)", text: /\A\s*Rôle\s+Droits de chaque rôle/)
+      expect(page).to have_css("thead th:nth-child(6) button.fr-btn.fr-btn--tooltip[type='button']" \
+        "[aria-describedby='membership-role-rights']", exact_text: "Droits de chaque rôle")
+      expect(page).to have_css("thead th:nth-child(6) span#membership-role-rights.fr-tooltip.fr-placement[role='tooltip']")
+      expect(page).to have_css("tbody button.fr-btn--tooltip", count: 0)
+      expect(page.all("#membership-role-rights strong").map(&:text)).to eq(["Membre", "Administrateur local"])
+      expect(page).to have_css("#membership-role-rights",
+        text: "Membre : gère les télédossiers des démarches sur lesquelles il est habilité.")
+      expect(page).to have_css("#membership-role-rights", text: "Administrateur local : gère les agents et les " \
+        "abonnements de la structure, et les télédossiers des démarches sur lesquelles il est habilité.")
+    end
+
     # Une information d'affichage : sans les abonnements, les codes seuls, et aucune
     # habilitation accusée d'être hors abonnement.
     it "still lists agents when the subscriptions cannot be read" do
@@ -327,7 +349,6 @@ RSpec.describe "Portail::Memberships", type: :request do
         expect(page).to have_css("label[for='membership_mobile_phone_number']", text: /\A\s*Téléphone mobile\s+Un numéro/)
         expect(page).to have_checked_field("Membre")
         expect(page).to have_unchecked_field("Administrateur local")
-        expect(page).not_to have_css("label[for='membership_role_local_administrator'] .fr-hint-text")
         # L'étendue des flux n'est à choisir que pour l'administrateur local : cachée au membre, rôle par
         # défaut. Hors du rattachement : ce n'est pas un attribut.
         expect(page).to have_css("form[data-controller='data-stream-scope']")
@@ -355,6 +376,24 @@ RSpec.describe "Portail::Memberships", type: :request do
         expect(page).not_to have_css("button.proconnect-button")
       end
 
+      # Lu avec le nom du choix, au moment de choisir.
+      it "explains the rights of each role under its choice" do
+        sign_in_with_proof
+        stub_organisation_subscriptions
+
+        get "/agents/nouveau"
+
+        expect(response).to have_http_status(:success)
+        expect(page).to have_css("label[for='membership_role_member'] .fr-hint-text",
+          exact_text: "Gère les télédossiers des démarches sur lesquelles il est habilité.")
+        expect(page).to have_css("label[for='membership_role_local_administrator'] .fr-hint-text",
+          exact_text: "Gère les agents et les abonnements de la structure, et les télédossiers des démarches sur " \
+            "lesquelles il est habilité.")
+        expect(page).to have_css("label[for='membership_role_member']", text: /\A\s*Membre\s+Gère [^.]+\.\s*\z/)
+        expect(page).to have_css("label[for='membership_role_local_administrator']",
+          text: /\A\s*Administrateur local\s+Gère [^.]+\.\s*\z/)
+      end
+
       # Un membre a toujours une habilitation : sans flux à proposer, seul un administrateur local s'ajoute. Le
       # choix reste visible, désactivé, pour dire pourquoi il manque.
       it "offers only the local administrator role when every data stream is subscribed through the API" do
@@ -366,7 +405,8 @@ RSpec.describe "Portail::Memberships", type: :request do
         get "/agents/nouveau"
 
         expect(page).to have_field("Membre", type: "radio", disabled: true, checked: false)
-        expect(page).to have_css("label[for='membership_role_member']", text: /\A\s*Membre\s+Indisponible : aucun flux à proposer\.\s*\z/)
+        expect(page).to have_css("label[for='membership_role_member']",
+          text: /\A\s*Membre\s+Gère les télédossiers [^.]+\.\s+Indisponible : aucun flux à proposer\.\s*\z/)
         expect(page).to have_checked_field("Administrateur local")
         expect(page).not_to have_css("input[name='membership[data_stream_codes][]']")
         # Aucun flux à choisir : tous les flux, seul choix possible.

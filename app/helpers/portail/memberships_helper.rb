@@ -42,6 +42,12 @@ module Portail
         class: "fr-badge fr-badge--sm #{ROLE_BADGE_COLORS.fetch(membership.role)}")
     end
 
+    def membership_role_rights
+      safe_join(Membership.roles.each_key.map do |role|
+        safe_join([tag.strong(t("portail.memberships.roles.#{role}")), " : ", t("portail.memberships.role_rights.#{role}")])
+      end, tag.br)
+    end
+
     # Le statut d'un flux proposé à l'habilitation, dans sa case et dans la note qui l'explique : un badge
     # neutre, qui se repère sans alerter. `status` : :channel_undecided ou :not_in_force ; `spaced` : un
     # blanc avant le badge, qui suit le nom dans la case.
