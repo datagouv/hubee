@@ -277,8 +277,9 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
         ["ARPÈGE", "35142130000036-44109", false],
         ["Solution interne", "00000000000000-00000", false]
       ])
-      expect(page).to have_css("#subscription-editor-messages[aria-live='polite'] .fr-message--info",
+      expect(page).to have_css("#subscription-editor-messages[aria-live='polite'] .fr-message--info > span",
         text: "Changer d'éditeur ne retire pas l'accès à l'éditeur précédent : il garde les identifiants de votre structure.")
+      expect(page).to have_css("#subscription-editor-messages .fr-message--info > span > a[href^='mailto:']")
       expect(page).to have_css("select#subscription_editor[aria-describedby='subscription-editor-messages']")
     end
 
