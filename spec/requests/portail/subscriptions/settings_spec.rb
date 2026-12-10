@@ -232,18 +232,14 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
         visible: :all)
     end
 
-    it "suggests the active agents of the organisation whose habilitations cover the data stream" do
+    # Qui est suggéré : Portail::RecipientSuggestions. Ici, que la liste est bornée sur l'organisation et le flux.
+    it "suggests the active agents of the organisation habilitated on the data stream" do
       admin = sign_in_with_proof(data_stream_codes: ["CERTDC"])
       link = proconnect_organization_link
       create(:membership, organization_link: link, agent: create(:agent, email: "membre@commune.fr"),
         data_stream_codes: ["CERTDC"])
-      create(:membership, :local_administrator, organization_link: link, agent: create(:agent, email: "admin@commune.fr"))
       create(:membership, organization_link: link, agent: create(:agent, email: "autre-flux@commune.fr"),
         data_stream_codes: ["AEC"])
-      create(:membership, :local_administrator, organization_link: link,
-        agent: create(:agent, email: "admin-autre-flux@commune.fr"), data_stream_codes: ["AEC"])
-      create(:membership, organization_link: link, agent: create(:agent, email: "inactif@commune.fr"),
-        data_stream_codes: ["CERTDC"], active: false)
       create(:membership, agent: create(:agent, email: "ailleurs@commune.fr"), data_stream_codes: ["CERTDC"])
       expect(Portail::HubAPI::Subscriptions).not_to receive(:list)
       serve
@@ -252,7 +248,7 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
 
       expect(response).to have_http_status(:success)
       options = page.all("ul#subscription-notification-recipients-suggestions[role='listbox'] li[role='option']", visible: :all)
-      expect(options.map { it.text(:all) }).to eq(["admin@commune.fr", admin.email, "membre@commune.fr"])
+      expect(options.map { it.text(:all) }).to eq([admin.email, "membre@commune.fr"])
     end
 
     it "answers not found for a subscription the upstream does not serve" do
@@ -325,7 +321,8 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       expect(response).to have_http_status(:success)
       expect(page).to have_css("#subscription-editor[hidden] select#subscription_editor option[value=''][selected]",
         text: "Non renseigné", visible: :all)
-      expect(page).to have_css("form[data-controller~='editor-field'][data-editor-field-api-value='api']")
+      expect(page).to have_css("form[data-controller~='conditional-field'] #subscription-editor" \
+        "[data-conditional-field-name='subscription[access_mode]'][data-conditional-field-when='api']", visible: :all)
     end
 
     it "offers the editors from the cache, without reading the referential" do

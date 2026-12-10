@@ -5,20 +5,12 @@ const EMAIL = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61
 const SEPARATORS = /[\s,;]+/
 
 // Les adresses destinataires en tags. Une adresse invalide ou en double reste dans le champ, signalée : rien
-// n'est jeté en silence. Le bloc se cache avec « Aucun courriel », sauf en erreur.
+// n'est jeté en silence. Chaque changement des messages est signalé (`email-recipients:changed`) : le bloc,
+// caché avec « Aucun courriel » sauf en erreur, se rejuge (contrôleur conditional-field).
 export default class extends Controller {
-  static targets = ["frequency", "block", "group", "tags", "tag", "template", "input", "listbox", "option", "messages", "status"]
+  static targets = ["group", "tags", "tag", "template", "input", "listbox", "option", "messages", "status"]
   static values = {
-    off: String, removeLabel: String, addedOne: String, addedMany: String, invalidMessage: String, takenMessage: String
-  }
-
-  connect() {
-    this.toggle()
-  }
-
-  toggle() {
-    const off = this.frequencyTargets.find((radio) => radio.checked)?.value === this.offValue
-    this.blockTarget.hidden = off && !this.messagesTarget.querySelector(".fr-message--error")
+    removeLabel: String, addedOne: String, addedMany: String, invalidMessage: String, takenMessage: String
   }
 
   keydown(event) {
@@ -137,7 +129,7 @@ export default class extends Controller {
     const failing = this.messagesTarget.children.length > 0
     this.groupTarget.classList.toggle("fr-input-group--error", failing)
     this.inputTarget.classList.toggle("fr-input--error", failing)
-    this.toggle()
+    this.dispatch("changed")
   }
 
   announce(added) {

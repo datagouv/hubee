@@ -7,6 +7,7 @@ module Portail
   class SubscriptionSettingsForm
     include ActiveModel::Model
     include ActiveModel::Attributes
+    include ActiveModel::Attributes::Normalization
 
     # L'état de réception : lit, lira à une date future, ne lit pas.
     ACTIVATIONS = %w[reading scheduled off].freeze
@@ -23,6 +24,13 @@ module Portail
     attribute :notification_recipients
     # L'identifiant d'un éditeur (Portail::Editor#key), jamais décomposé : il se retrouve parmi les options.
     attribute :editor, :string
+
+    # Un champ vide vaut absence : le formulaire n'envoie rien quand aucun canal n'est coché, et « Non renseigné »
+    # n'est pas un éditeur.
+    normalizes :access_mode, :editor, with: -> { it.presence }
+    # Le champ caché vide qui dit « liste vidée » n'est pas une adresse. `to_s` : un corps JSON peut envoyer un
+    # nombre, que le contrôle de format refuse.
+    normalizes :notification_recipients, with: ->(addresses) { Array(addresses).map { it.to_s.strip }.compact_blank }
 
     attr_reader :subscription_detail
 
@@ -62,22 +70,6 @@ module Portail
     end
 
     def subscription = subscription_detail.subscription
-
-    # Un canal vide n'en est pas un : le formulaire n'envoie rien quand aucun n'est coché.
-    def access_mode=(value)
-      super(value.presence)
-    end
-
-    # Vide, comme sans le champ : aucun éditeur choisi.
-    def editor=(value)
-      super(value.presence)
-    end
-
-    # Le champ caché vide qui dit « liste vidée » n'est pas une adresse. `to_s` : un corps JSON peut envoyer
-    # un nombre, que le contrôle de format refuse.
-    def notification_recipients=(addresses)
-      super(addresses.map { it.to_s.strip }.compact_blank)
-    end
 
     # Les états de réception permis depuis l'état lu : la date d'un abonnement qui lit déjà ne se
     # change pas.

@@ -198,21 +198,6 @@ FactoryBot.define do
     editor_name { "Solution interne" }
   end
 
-  factory :portail_editor, class: "Portail::Editor" do
-    skip_create
-    initialize_with { new(**attributes) }
-
-    siret { "35142130000036" }
-    insee_code { "44109" }
-    name { "ARPÈGE" }
-
-    trait :internal_solution do
-      siret { Portail::Editor::INTERNAL_SOLUTION_SIRET }
-      insee_code { Portail::Editor::INTERNAL_SOLUTION_INSEE_CODE }
-      name { "Solution interne" }
-    end
-  end
-
   # Le flux entier. Permissif par défaut : un décor restrictif doit se demander, pour qu'un spec
   # qui éprouve un refus le dise dans son propre texte.
   factory :portail_data_stream, class: "Portail::DataStream" do
