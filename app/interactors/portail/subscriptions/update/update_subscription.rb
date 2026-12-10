@@ -9,7 +9,7 @@ module Portail
         include Interactor
 
         def call
-          context.detail = HubAPI::Subscriptions.update(
+          context.subscription_detail = HubAPI::Subscriptions.update(
             id: subscription.id, siret: link.siret, insee_code: link.insee_code, **context.settings.changed_settings
           )
           HubAPI::Subscriptions.expire(siret: link.siret, insee_code: link.insee_code)

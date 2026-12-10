@@ -27,7 +27,7 @@ module Portail
         result = Subscriptions::Show.call(membership: current_membership, id: params[:id])
 
         if result.success?
-          @subscription = result.detail.subscription
+          @subscription = result.subscription_detail.subscription
         else
           (result.error == :not_found) ? not_found : unavailable
         end

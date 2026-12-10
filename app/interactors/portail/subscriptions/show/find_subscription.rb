@@ -8,7 +8,7 @@ module Portail
 
         def call
           link = context.membership.organization_link
-          context.detail = HubAPI::Subscriptions.find(
+          context.subscription_detail = HubAPI::Subscriptions.find(
             id: context.id, siret: link.siret, insee_code: link.insee_code
           )
         rescue HubAPI::NotFound

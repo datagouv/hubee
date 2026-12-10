@@ -34,7 +34,7 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
     sign_in_local_administrator(...).tap { grant_reauthentication(purpose: "credentials:#{id}") }
   end
 
-  def serve_detail(access_mode: "api", trait: nil, read_package: true, read_package_from: nil)
+  def serve_subscription_detail(access_mode: "api", trait: nil, read_package: true, read_package_from: nil)
     subscription = build(:portail_subscription, *trait, access_mode:, read_package:, read_package_from:)
     allow(Portail::HubAPI::Subscriptions).to receive(:find).and_return(build(:portail_subscription_detail, subscription:))
   end
@@ -78,7 +78,7 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
   # les boutons ne font rien.
   it "says the copy needs JavaScript, for a browser without it" do
     sign_in_with_proof
-    serve_detail
+    serve_subscription_detail
     serve_credentials
 
     reveal
@@ -93,7 +93,7 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
   # s'arrêterait. Seuls les boutons de copie prennent le focus.
   it "lists both credentials masked and hands their whole value to the copy buttons" do
     sign_in_with_proof
-    serve_detail
+    serve_subscription_detail
     serve_credentials
 
     reveal
@@ -127,7 +127,7 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
   context "reading perimeter" do
     it "reveals the credentials to a local administrator habilitated on the data stream" do
       sign_in_with_proof(data_stream_codes: ["CERTDC"])
-      serve_detail
+      serve_subscription_detail
       serve_credentials
 
       expect { reveal }.to change(Event, :count).by(1)
@@ -138,7 +138,7 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
 
     it "reveals the credentials to a local administrator without habilitation" do
       sign_in_with_proof
-      serve_detail
+      serve_subscription_detail
       serve_credentials
 
       expect { reveal }.to change(Event, :count).by(1)
@@ -165,7 +165,7 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
     # La requête amont porte l'organisation ; l'amont n'est pas cru sur parole.
     it "refuses a subscription the upstream served for another organisation, without asking for its secret" do
       sign_in_with_proof
-      serve_detail(trait: :of_another_organisation)
+      serve_subscription_detail(trait: :of_another_organisation)
       expect(Portail::HubAPI::Subscriptions).not_to receive(:credentials)
 
       events = capture_semantic_logger_events { reveal }
@@ -179,7 +179,7 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
 
   it "refuses a portal subscription, without asking for a secret" do
     sign_in_with_proof
-    serve_detail(access_mode: "portal")
+    serve_subscription_detail(access_mode: "portal")
     expect(Portail::HubAPI::Subscriptions).not_to receive(:credentials)
 
     reveal
@@ -189,7 +189,7 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
 
   it "refuses an inactive API subscription, without asking for a secret" do
     sign_in_with_proof
-    serve_detail(read_package: false)
+    serve_subscription_detail(read_package: false)
     expect(Portail::HubAPI::Subscriptions).not_to receive(:credentials)
 
     reveal
@@ -201,7 +201,7 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
   # logiciel avant la date.
   it "reveals the credentials of a scheduled API activation" do
     sign_in_with_proof
-    serve_detail(read_package: false, read_package_from: 3.days.from_now)
+    serve_subscription_detail(read_package: false, read_package_from: 3.days.from_now)
     serve_credentials
 
     reveal
@@ -221,7 +221,7 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
 
   it "says the credentials cannot be provided, pointing to the HubEE team, when the upstream refuses" do
     sign_in_with_proof
-    serve_detail
+    serve_subscription_detail
     expect(Portail::HubAPI::Subscriptions).to receive(:credentials).and_raise(Portail::HubAPI::CredentialsRefused)
 
     expect { reveal }.not_to change(Event, :count)
@@ -235,7 +235,7 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
   # Supprimé entre la lecture du détail et le clic : la 404 du portail, comme sur le détail.
   it "answers not found when the subscription disappears before its credentials are read" do
     sign_in_with_proof
-    serve_detail
+    serve_subscription_detail
     expect(Portail::HubAPI::Subscriptions).to receive(:credentials).and_raise(Portail::HubAPI::NotFound)
 
     expect { reveal }.not_to change(Event, :count)
@@ -248,7 +248,7 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
   # à coup sûr, ni du ressort de l'agent. On ne promet pas un réessai immédiat, on oriente.
   it "says the credentials cannot be read for now, pointing to the support, when the upstream is failing" do
     sign_in_with_proof
-    serve_detail
+    serve_subscription_detail
     expect(Portail::HubAPI::Subscriptions).to receive(:credentials).and_raise(Portail::HubAPI::Unavailable)
 
     expect { reveal }.not_to change(Event, :count)
@@ -279,7 +279,7 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
   # bout en bout dans features/portail/abonnements.feature.
   it "keeps the response out of the browser's cache and out of Turbo's" do
     sign_in_with_proof
-    serve_detail
+    serve_subscription_detail
     serve_credentials
 
     reveal
@@ -311,7 +311,7 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
   # Le secret n'est écrit qu'à un seul endroit : la réponse à l'agent qui l'a demandé.
   it "never writes the secret anywhere but the response" do
     sign_in_with_proof
-    serve_detail
+    serve_subscription_detail
     serve_credentials
 
     events = capture_semantic_logger_events { reveal }
@@ -326,7 +326,7 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
   # que Rails associe à un enregistrement invalide.
   it "shows nothing when the consultation cannot be recorded", :production_exceptions do
     sign_in_with_proof
-    serve_detail
+    serve_subscription_detail
     serve_credentials
     expect(Event).to receive(:create!).and_raise(ActiveRecord::RecordInvalid)
 
@@ -369,7 +369,7 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
     # Un rechargement de la page des identifiants renvoie le POST : la preuve est déjà consommée.
     it "consumes the proof: a second consultation departs for a reauthentication again" do
       sign_in_with_proof
-      serve_detail
+      serve_subscription_detail
       serve_credentials
 
       reveal
@@ -397,7 +397,7 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
       mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas1-mfa")
       reauthenticate(from: path)
       expect(response).to redirect_to("/abonnements/#{id}#identifiants")
-      serve_detail
+      serve_subscription_detail
       serve_credentials
 
       expect { reveal }.to change(Event, :count).by(1)

@@ -33,8 +33,8 @@ module Portail
 
     def show
       authorize @subscription
-      @emails = @detail.delivery_email_configuration
-      @delegation = @detail.delegation
+      @emails = @subscription_detail.delivery_email_configuration
+      @delegation = @subscription_detail.delegation
       # Pour l'affichage seulement : chaque action reste gardée par sa preuve.
       @credentials_reauthentication = reauthentication_status(:credentials, @subscription.id)
       @settings_reauthentication = settings_reauthentication
@@ -73,8 +73,8 @@ module Portail
       result = Subscriptions::Show.call(membership: current_membership, id: params[:id])
 
       if result.success?
-        @detail = result.detail
-        @subscription = @detail.subscription
+        @subscription_detail = result.subscription_detail
+        @subscription = @subscription_detail.subscription
       else
         (result.error == :not_found) ? not_found : unavailable
       end

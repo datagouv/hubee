@@ -30,7 +30,8 @@ module Portail
         # Sans cache, contrairement à `fetch` : une modification faite dans le portail admin doit
         # se voir aussitôt sur le détail. Bornée sur le couple, comme la liste.
         def find(id:, siret:, insee_code:, client: HubApiV1.client)
-          detail_from(HubApiV1::V2::Subscription.find(id: id, siret: siret, code_insee: insee_code, client: client))
+          subscription_detail_from(HubApiV1::V2::Subscription.find(id: id, siret: siret, code_insee: insee_code,
+            client: client))
         rescue HubApiV1::Error => e
           raise HubAPI.translated(e)
         end
@@ -49,8 +50,8 @@ module Portail
         # repart en Symbol. Bornée sur le couple, comme le détail.
         def update(id:, siret:, insee_code:, client: HubApiV1.client, **settings)
           settings[:access_mode] = settings[:access_mode].to_sym if settings.key?(:access_mode)
-          detail_from(HubApiV1::V2::Subscription.update(id: id, siret: siret, code_insee: insee_code, client: client,
-            **settings))
+          subscription_detail_from(HubApiV1::V2::Subscription.update(id: id, siret: siret, code_insee: insee_code,
+            client: client, **settings))
         rescue HubApiV1::Error => e
           raise HubAPI.translated(e)
         end
@@ -76,15 +77,15 @@ module Portail
 
         def cache_key(siret, insee_code) = [CACHE_NAMESPACE, siret, insee_code]
 
-        def detail_from(detail)
-          configuration = detail.delivery_email_configuration
+        def subscription_detail_from(subscription_detail)
+          configuration = subscription_detail.delivery_email_configuration
 
           Portail::Subscription::Detail.new(
-            subscription: subscription_from(detail.subscription),
+            subscription: subscription_from(subscription_detail.subscription),
             delivery_email_configuration: Portail::Subscription::DeliveryEmailConfiguration.new(
               frequency: configuration.frequency.to_s, recipients: configuration.recipients
             ),
-            delegation: delegation_from(detail.delegation)
+            delegation: delegation_from(subscription_detail.delegation)
           )
         end
 
