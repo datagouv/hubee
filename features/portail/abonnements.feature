@@ -80,7 +80,7 @@ Fonctionnalité: Les abonnements de la structure
     Et il clique sur "Obtenir les identifiants"
     Et il lit "Pour votre sécurité, seuls les 4 premiers caractères sont affichés."
     Et il clique sur le lien "Retour à l'abonnement"
-    Et il lit "Courriels de télédossiers"
+    Et il lit "Être prévenu par courriel"
     Et il revient en arrière dans son navigateur
     Alors il est sur l'abonnement, au bloc des identifiants
     Et le secret n'est nulle part dans la page
@@ -130,7 +130,7 @@ Fonctionnalité: Les abonnements de la structure
   # Les adresses se saisissent en tags : une par une, collées en liste, ou choisies parmi les agents
   # de la structure habilités sur le flux. La fiche montre ensuite ce qui est enregistré.
   @javascript
-  Scénario: L'administrateur local règle les courriels de télédossiers
+  Scénario: L'administrateur local règle qui est prévenu par courriel
     Étant donné il est administrateur local habilité sur le seul flux "CERTDC"
     Et l'API amont sert à sa structure l'abonnement "COURRIELS" qui prévient "contact@commune.fr"
     Et un collègue "collegue@example.gouv.fr" est habilité sur le flux "COURRIELS"
@@ -145,7 +145,7 @@ Fonctionnalité: Les abonnements de la structure
     Quand il tape "coll" et choisit la suggestion "collegue@example.gouv.fr"
     Alors les adresses retenues sont "nouveau@commune.fr, a@commune.fr, b@commune.fr, c@commune.fr, collegue@example.gouv.fr"
     Quand il clique sur "Enregistrer"
-    Alors il lit "Courriels de télédossiers : « Une fois par jour », pour 5 adresses."
+    Alors il lit "Les 5 adresses seront prévenues par courriel : « Une fois par jour »."
     Et la fiche liste les destinataires "nouveau@commune.fr, a@commune.fr, b@commune.fr, c@commune.fr, collegue@example.gouv.fr"
 
   # Rien n'est ignoré en silence : l'adresse refusée reste dans le champ, le message dit pourquoi, et le

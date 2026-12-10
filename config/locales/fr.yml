@@ -70,7 +70,7 @@ fr:
         activation: Réception des télédossiers
         activation_date: Date d'activation
         access_mode: Mode d'accès
-        notification_frequency: Courriels de télédossiers
+        notification_frequency: Être prévenu par courriel
         notification_recipients: Adresses destinataires
     errors:
       models:
@@ -619,13 +619,13 @@ fr:
         scheduled: "Activation planifiée : la structure recevra les télédossiers de ce flux à partir du %{date}."
         no_recipient: Aucune adresse
         delegation: Éditeur délégué
-        emails: Courriels de télédossiers
+        emails: Être prévenu par courriel
         recipients: Destinataires
         back: Retour à la liste
         edit: Modifier l'abonnement
         settings:
           heading: Réglages de l'abonnement
-          lead: Activer, planifier ou désactiver la réception, choisir le portail ou l'API, et régler les courriels de télédossiers.
+          lead: Activer, planifier ou désactiver la réception, choisir le portail ou l'API, et régler qui est prévenu par courriel, et quand.
         fields:
           activity: État
           access_mode: Accès
@@ -664,8 +664,8 @@ fr:
         deactivated: La réception est désactivée.
         access_mode: "Le mode d'accès est maintenant %{mode}."
         notifications:
-          one: "Courriels de télédossiers : « %{frequency} », pour %{count} adresse."
-          other: "Courriels de télédossiers : « %{frequency} », pour %{count} adresses."
+          one: "L'adresse sera prévenue par courriel : « %{frequency} »."
+          other: "Les %{count} adresses seront prévenues par courriel : « %{frequency} »."
         notifications_off: Aucun courriel de télédossier ne sera envoyé.
         # Un délai dépassé a peut-être abouti en amont : ne pas affirmer que rien n'a changé.
         unavailable: "La modification n'a pas pu être confirmée. Vérifiez l'état de l'abonnement sur sa fiche avant de réessayer."
