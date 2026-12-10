@@ -7,6 +7,6 @@ RSpec.describe "db/seeds.rb" do
   it "gives a new database the editor to data stream correspondence" do
     expect { load Rails.root.join("db/seeds.rb") }.to output.to_stdout
 
-    expect(EditorDataStream.count).to eq(45)
+    expect(EditorDataStream.count).to eq(Seeds::EditorDataStreams.rows.size)
   end
 end

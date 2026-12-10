@@ -13,18 +13,16 @@
 <% editor_errors = settings.errors.full_messages_for(:editor) %>
 <%= form_with scope: :subscription, url: abonnement_path(settings.subscription.id), method: :patch,
       html: {autocomplete: "off"},
-      data: {turbo: false, controller: "editor-field", action: "change->editor-field#toggle",
-             editor_field_api_value: Portail::Subscription::API_ACCESS} do |f| %>
+      data: {turbo: false, controller: "conditional-field",
+             action: "change->conditional-field#update email-recipients:changed->conditional-field#update"} do |f| %>
   <%# Des questions qui se suivent : chacune sous une légende en gras, avec sa phrase d'aide, et 24 px entre
       elles, l'écart que le DSFR met entre deux groupes. La graisse normale du DSFR vaut pour un groupe seul. La
       réception et le mode d'accès, courts, côte à côte à partir de md. %>
   <div class="fr-grid-row fr-grid-row-md--gutters">
     <div class="fr-col-12 fr-col-md-6">
-      <%# Le jour se grise tant que « Active à partir du » n'est pas coché (contrôleur activation-date), là
-          seulement où l'option existe. %>
+      <%# Le jour se grise tant que « Active à partir du » n'est pas coché, là seulement où l'option existe. %>
       <% schedulable = settings.activation_options.include?("scheduled") %>
       <fieldset class="<%= class_names("fr-fieldset fr-mb-3w", "fr-fieldset--error" => activation_errors.any?) %>" id="subscription-activation"
-                <% if schedulable %>data-controller="activation-date" data-action="change->activation-date#toggle" <% end %>
                 <% if activation_errors.any? %>role="group" <% end %>aria-labelledby="<%= token_list("subscription-activation-legend", "subscription-activation-messages" => activation_errors.any?) %>">
         <legend class="fr-fieldset__legend" id="subscription-activation-legend">
           <%= Portail::SubscriptionSettingsForm.human_attribute_name(:activation) %>
@@ -35,8 +33,7 @@
           <div class="fr-fieldset__element">
             <div class="fr-radio-group">
               <%= radio_button_tag "subscription[activation]", activation, settings.activation == activation,
-                    id: "subscription_activation_#{activation}",
-                    data: ({activation_date_target: "scheduled"} if activation == "scheduled") %>
+                    id: "subscription_activation_#{activation}" %>
               <%= label_tag "subscription_activation_#{activation}", class: "fr-label" do %>
                 <%= label %>
                 <% if activation == "off" %><span class="fr-hint-text"><%= t(".off_warning") %></span><% end %>
@@ -46,12 +43,13 @@
           <%# Le jour, sous l'option qui le demande. Pas de `required` : il bloquerait les autres choix. %>
           <% if activation == "scheduled" %>
             <div class="fr-fieldset__element fr-ml-4w">
-              <div class="<%= class_names("fr-input-group", "fr-input-group--error" => date_errors.any?) %>" data-activation-date-target="group">
+              <div class="<%= class_names("fr-input-group", "fr-input-group--error" => date_errors.any?) %>"
+                   data-conditional-field-target="block" data-conditional-field-name="subscription[activation]"
+                   data-conditional-field-when="scheduled" data-conditional-field-effect="disable">
                 <%= label_tag "subscription_activation_date", Portail::SubscriptionSettingsForm.human_attribute_name(:activation_date), class: "fr-label" %>
                 <%= date_field_tag "subscription[activation_date]", settings.activation_date, id: "subscription_activation_date",
                       min: Date.tomorrow, max: settings.latest_activation_date, class: class_names("fr-input", "fr-input--error" => date_errors.any?),
-                      aria: {describedby: ("subscription-activation-date-messages" if date_errors.any?)},
-                      data: {activation_date_target: "date"} %>
+                      aria: {describedby: ("subscription-activation-date-messages" if date_errors.any?)} %>
                 <% if date_errors.any? %>
                   <div class="fr-messages-group" id="subscription-activation-date-messages" aria-live="polite">
                     <% date_errors.each do |message| %>
@@ -107,7 +105,8 @@
       l'abonnement n'a pas d'éditeur proposé pour la démarche, ne s'enregistre pas en mode API. %>
   <%# 40 px dessous : l'écart que laissent les deux colonnes, la marge de leur dernier choix en plus. %>
   <div class="<%= class_names("fr-select-group fr-mb-5w", "fr-select-group--error" => editor_errors.any?) %>" id="subscription-editor"
-       data-editor-field-target="field" <% unless settings.api_access? || editor_errors.any? %>hidden<% end %>>
+       data-conditional-field-target="block" data-conditional-field-name="subscription[access_mode]"
+       data-conditional-field-when="<%= Portail::Subscription::API_ACCESS %>" <% unless settings.api_access? || editor_errors.any? %>hidden<% end %>>
     <%= label_tag "subscription_editor", class: "fr-label" do %>
       <%# En gras, comme la légende des autres questions. %>
       <span class="fr-text--bold"><%= Portail::SubscriptionSettingsForm.human_attribute_name(:editor) %></span>
@@ -133,8 +132,7 @@
 
   <%# Les adresses, cachées avec « Aucun courriel » sauf en erreur, jamais désactivées : elles repartent, conservées.
       Le champ caché vide dit une liste vidée ; le texte du champ, envoyé aussi, sert sans JavaScript. %>
-  <div data-controller="email-recipients" data-action="change->email-recipients#toggle"
-       data-email-recipients-off-value="<%= Portail::Subscription::DeliveryEmailConfiguration::NO_EMAIL %>"
+  <div data-controller="email-recipients"
        data-email-recipients-remove-label-value="<%= t(".remove_recipient", address: "%{address}") %>"
        data-email-recipients-added-one-value="<%= t(".recipient_added", address: "%{address}") %>"
        data-email-recipients-added-many-value="<%= t(".recipients_added", count: "%{count}") %>"
@@ -150,7 +148,7 @@
         <div class="fr-fieldset__element">
           <div class="fr-radio-group">
             <%= radio_button_tag "subscription[notification_frequency]", frequency, settings.notification_frequency == frequency,
-                  id: "subscription_notification_frequency_#{frequency}", data: {email_recipients_target: "frequency"} %>
+                  id: "subscription_notification_frequency_#{frequency}" %>
             <%= label_tag "subscription_notification_frequency_#{frequency}", class: "fr-label" do %>
               <%= t("portail.subscriptions.email_frequencies.#{frequency}.label") %>
               <% if (hint = t("portail.subscriptions.email_frequencies.#{frequency}.hint", default: nil)) %><span class="fr-hint-text"><%= hint %></span><% end %>
@@ -169,7 +167,9 @@
 
     <%# Caché par une enveloppe : le DSFR affiche le fieldset en flex, ce qui passe outre `hidden`. L'erreur est
         portée par le champ, que le navigateur rejuge, pas par le fieldset. %>
-    <div id="subscription-notification-recipients" data-email-recipients-target="block"
+    <div id="subscription-notification-recipients" data-conditional-field-target="block"
+         data-conditional-field-name="subscription[notification_frequency]"
+         data-conditional-field-unless="<%= Portail::Subscription::DeliveryEmailConfiguration::NO_EMAIL %>"
          <% if settings.emails_off? && recipient_errors.none? %>hidden<% end %>>
       <fieldset class="fr-fieldset fr-mb-3w">
         <legend class="fr-fieldset__legend">

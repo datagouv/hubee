@@ -15,7 +15,8 @@ RSpec.describe FillEditorDataStreams do
   it "fills the correspondence from the data file" do
     described_class.new.migrate(:up)
 
-    expect(EditorDataStream.count).to eq(45)
+    # Le contenu du fichier se juge dans la spec de Seeds::EditorDataStreams : ici, que tout y passe.
+    expect(EditorDataStream.count).to eq(Seeds::EditorDataStreams.rows.size)
     expect(EditorDataStream.find_by(editor_siret: "35142130000036", data_stream_code: "depotDossierPACS"))
       .to have_attributes(editor_insee_code: "44109")
   end
