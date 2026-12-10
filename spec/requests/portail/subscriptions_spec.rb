@@ -353,6 +353,16 @@ RSpec.describe "Portail::Subscriptions", type: :request do
         expect(block("Éditeur délégué")).to have_text("SIRET 13002526500013 · Code INSEE 75056")
       end
 
+      it "names the internal solution without its placeholder identifiers" do
+        show_subscription(subscription: build(:portail_subscription, access_mode: "api"),
+          delegation: build(:portail_delegation, editor_siret: Portail::Editor::INTERNAL_SOLUTION_SIRET,
+            editor_insee_code: Portail::Editor::INTERNAL_SOLUTION_INSEE_CODE, editor_name: "SOLUTION INTERNE"))
+
+        expect(response).to have_http_status(:success)
+        expect(block("Éditeur délégué")).to have_css("p.fr-text--lg.fr-text--bold.fr-mb-0", exact_text: "SOLUTION INTERNE")
+        expect(block("Éditeur délégué")).to have_no_text("SIRET")
+      end
+
       it "identifies an unnamed editor by its SIRET and INSEE code" do
         show_subscription(subscription: build(:portail_subscription, access_mode: "api"),
           delegation: build(:portail_delegation, editor_name: nil))
