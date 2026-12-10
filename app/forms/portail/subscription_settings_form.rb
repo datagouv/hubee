@@ -44,9 +44,10 @@ module Portail
       validates :notification_recipients, presence: true, unless: :emails_off?
       validate :notification_recipients_well_formed
     end
-    # En mode API, quelqu'un consomme toujours : un éditeur se remplace, il ne se retire pas.
-    validates :editor, presence: true, if: :editor_required?
-    validate :editor_proposed, if: :editor_changed?
+    # En mode API, quelqu'un consomme toujours : un éditeur se remplace, il ne se retire pas, et un abonnement
+    # sans éditeur proposé pour la démarche n'enregistre rien tant qu'il n'en a pas choisi un.
+    validates :editor, presence: true, if: :api_access?
+    validate :editor_proposed, if: -> { api_access? && editor.present? }
 
     # Sans saisie, le formulaire montre l'état lu. Le texte du champ des adresses, envoyé sans JavaScript ou
     # collé, s'ajoute à la liste.
@@ -97,12 +98,7 @@ module Portail
 
     def api_access? = access_mode == Subscription::API_ACCESS
 
-    # L'éditeur actuel n'est jamais masqué : en tête s'il n'est plus proposé pour la démarche.
-    def editor_options
-      return proposed_editors if current_editor.nil? || proposed_editors.any? { current_editor?(it) }
-
-      [current_editor, *proposed_editors]
-    end
+    def editor_options = proposed_editors
 
     def current_editor?(editor) = editor.key == current_editor&.key
 
@@ -182,14 +178,14 @@ module Portail
 
     def served_emails = subscription_detail.delivery_email_configuration
 
+    # L'éditeur servi, parmi ceux proposés pour la démarche : un autre, venu du V1 hors de la correspondance ou
+    # devenu inactif au référentiel, ne se garde pas.
     def current_editor
       delegation = subscription_detail.delegation
-      delegation && Editor.new(siret: delegation.editor_siret, insee_code: delegation.editor_insee_code,
-        name: delegation.editor_name)
+      delegation && proposed_editors.find do
+        it.siret == delegation.editor_siret && it.insee_code == delegation.editor_insee_code
+      end
     end
-
-    # Changer de mode d'accès revalide toujours qui consomme.
-    def editor_required? = api_access? && (access_mode_changed? || editor != current_editor&.key)
 
     def editor_proposed
       errors.add(:editor, :inclusion) if chosen_editor.nil?
