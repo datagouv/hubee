@@ -521,6 +521,12 @@ fr:
       form:
         email_hint: L'agent y recevra son invitation.
         phone_hint: "Un numéro français (01 23 45 67 89) ou un numéro international (+33 1 23 45 67 89 ou 0033 1 23 45 67 89)."
+        optional: (optionnel)
+        required_notice: Sauf mention contraire « (optionnel) » dans le libellé, tous les champs sont obligatoires.
+        sections:
+          agent: Agent
+          contact: Coordonnées
+          access: Rôle et habilitations
         data_stream_scopes:
           all: Tous les flux de la structure
           all_hint: Y compris ceux des abonnements à venir.
