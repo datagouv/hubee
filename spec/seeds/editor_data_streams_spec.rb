@@ -9,11 +9,13 @@ RSpec.describe Seeds::EditorDataStreams do
     it "pairs each editor of the data file with each data stream it serves" do
       described_class.apply!(EditorDataStream)
 
-      expect(EditorDataStream.count).to eq(44)
+      expect(EditorDataStream.count).to eq(45)
       expect(EditorDataStream.distinct.count(:editor_siret)).to eq(13)
       expect(EditorDataStream.where(data_stream_code: "FormulaireQF").pluck(:editor_siret, :editor_insee_code))
         .to contain_exactly(%w[32855218700069 51504], %w[25770538400044 15014], %w[81122842800017 77407],
           %w[44973625500018 22113])
+      expect(EditorDataStream.where(editor_siret: "25770538400044").pluck(:data_stream_code))
+        .to contain_exactly("CERTDC", "EtatCivil", "depotDossierPACS", "FormulaireQF")
       expect(EditorDataStream.all).to all(be_valid)
     end
 
@@ -32,7 +34,7 @@ RSpec.describe Seeds::EditorDataStreams do
       described_class.apply!(EditorDataStream)
       described_class.apply!(EditorDataStream)
 
-      expect(EditorDataStream.count).to eq(45)
+      expect(EditorDataStream.count).to eq(46)
       expect(kept.reload).to be_persisted
     end
   end
