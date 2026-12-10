@@ -1,5 +1,6 @@
 # Les éditeurs de logiciel et les démarches que chacun sait servir. Le nom n'est qu'un repère : celui
-# affiché vient du référentiel de hub-api. Reprise de la table de l'admin-portal le 9/12/2026.
+# affiché vient du référentiel de hub-api. Reprise de la table de l'admin-portal le 9/12/2026, CERTDC
+# ajoutée à AGEDI le 10/12/2026.
 
 # ARPÈGE
 - siret: "35142130000036"
@@ -49,7 +50,7 @@
 # AGEDI - SMO AGENCE DE GESTION ET DE DEVELOPPEMENT INFORMATIQUE
 - siret: "25770538400044"
   insee_code: "15014"
-  data_stream_codes: [EtatCivil, depotDossierPACS, FormulaireQF]
+  data_stream_codes: [CERTDC, EtatCivil, depotDossierPACS, FormulaireQF]
 
 # SPL-XDEMAT
 - siret: "74988814500028"
