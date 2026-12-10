@@ -29,7 +29,7 @@ module Portail
             siret: link.siret, insee_code: link.insee_code,
             subscription_id: subscription.id, data_stream_code: subscription.data_stream_code,
             request_id: context.request_id,
-            before: settings(subscription), after: settings(context.detail.subscription)
+            before: settings(subscription), after: settings(context.subscription_detail.subscription)
           }
         end
 

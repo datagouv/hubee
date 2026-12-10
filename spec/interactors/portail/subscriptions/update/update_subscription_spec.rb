@@ -9,7 +9,7 @@ RSpec.describe Portail::Subscriptions::Update::UpdateSubscription do
   end
   let(:subscription) { build(:portail_subscription, membership: membership, read_package: false, access_mode: nil) }
   let(:settings) { Portail::SubscriptionSettingsForm.new(subscription:, activation: "reading", access_mode: "portal") }
-  let(:detail) { build(:portail_subscription_detail) }
+  let(:subscription_detail) { build(:portail_subscription_detail) }
 
   def call = described_class.call(membership: membership, settings: settings)
 
@@ -18,17 +18,17 @@ RSpec.describe Portail::Subscriptions::Update::UpdateSubscription do
     expect(Portail::HubAPI::Subscriptions).to receive(:update)
       .with(id: subscription.id, siret: "22770001000019", insee_code: "77372",
         read_package: true, read_package_from: nil, access_mode: "portal")
-      .and_return(detail)
+      .and_return(subscription_detail)
 
     result = call
 
     expect(result).to be_success
-    expect(result.detail).to eq(detail)
+    expect(result.subscription_detail).to eq(subscription_detail)
   end
 
   # La liste en cache nourrit les badges et le filtre des télédossiers : relue à la prochaine lecture.
   it "forgets the cached list of the organisation once written" do
-    expect(Portail::HubAPI::Subscriptions).to receive(:update).and_return(detail)
+    expect(Portail::HubAPI::Subscriptions).to receive(:update).and_return(subscription_detail)
     expect(Portail::HubAPI::Subscriptions).to receive(:expire).with(siret: "22770001000019", insee_code: "77372")
 
     call

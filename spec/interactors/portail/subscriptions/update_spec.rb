@@ -9,15 +9,15 @@ RSpec.describe Portail::Subscriptions::Update do
 
   def call = described_class.call(membership: membership, settings: settings, request_id: "req-1")
 
-  it "hands back the detail the upstream recorded, the change traced" do
-    detail = build(:portail_subscription_detail)
-    expect(Portail::HubAPI::Subscriptions).to receive(:update).and_return(detail)
+  it "hands back the subscription detail the upstream recorded, the change traced" do
+    subscription_detail = build(:portail_subscription_detail)
+    expect(Portail::HubAPI::Subscriptions).to receive(:update).and_return(subscription_detail)
 
     result = nil
     expect { result = call }.to change(Event, :count).by(1)
 
     expect(result).to be_success
-    expect(result.detail).to eq(detail)
+    expect(result.subscription_detail).to eq(subscription_detail)
   end
 
   # Rien n'a été modifié, rien n'est tracé.

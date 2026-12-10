@@ -9,16 +9,16 @@ RSpec.describe Portail::Subscriptions::Show::FindSubscription do
   end
 
   # Le couple doit venir du rattachement : pris ailleurs, il ouvrirait une autre structure.
-  it "puts the detail of the subscription in the context" do
-    detail = build(:portail_subscription_detail)
+  it "puts the subscription detail in the context" do
+    subscription_detail = build(:portail_subscription_detail)
     expect(Portail::HubAPI::Subscriptions).to receive(:find)
       .with(id: "sub-1", siret: "22770001000019", insee_code: "77372")
-      .and_return(detail)
+      .and_return(subscription_detail)
 
     result = described_class.call(membership: membership, id: "sub-1")
 
     expect(result).to be_success
-    expect(result.detail).to eq(detail)
+    expect(result.subscription_detail).to eq(subscription_detail)
   end
 
   it "fails as not found, logged under a searchable identifier, when the upstream serves none" do

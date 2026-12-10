@@ -119,7 +119,7 @@ RSpec.describe Portail::HubAPI::Subscriptions do
 
     # Des valeurs distinctes des défauts sur chaque axe : une traduction qui ignorerait l'un d'eux
     # retomberait sur le défaut et passerait. La fréquence arrive en Symbol et ressort en String.
-    it "translates the upstream detail into portal models" do
+    it "translates the upstream subscription detail into portal models" do
       client = HubApiV1::Testing::FakeClient.new
       client.add_subscription(build_v2_subscription_detail(
         subscription: build_v2_subscription(access_mode: :api),
@@ -129,16 +129,18 @@ RSpec.describe Portail::HubAPI::Subscriptions do
         delegation: build_v2_delegation
       ))
 
-      detail = described_class.find(id: id, siret: siret, insee_code: insee_code, client: client)
+      subscription_detail = described_class.find(id: id, siret: siret, insee_code: insee_code, client: client)
 
-      expect(detail).to be_a(Portail::Subscription::Detail)
-      expect(detail.subscription).to be_a(Portail::Subscription)
-      expect(detail.subscription).to have_attributes(id: id, access_mode: "api", data_stream_code: "CERTDC",
-        subscriber: Portail::Organization.new(siret: siret, insee_code: insee_code))
-      expect(detail.delivery_email_configuration).to eq(Portail::Subscription::DeliveryEmailConfiguration.new(
-        frequency: "twice_daily", recipients: ["a@commune.fr", "b@commune.fr"]
-      ))
-      expect(detail.delegation).to eq(Portail::Subscription::Delegation.new(
+      expect(subscription_detail).to be_a(Portail::Subscription::Detail)
+      expect(subscription_detail.subscription).to be_a(Portail::Subscription)
+      expect(subscription_detail.subscription).to have_attributes(id: id, access_mode: "api",
+        data_stream_code: "CERTDC", subscriber: Portail::Organization.new(siret: siret, insee_code: insee_code))
+      expect(subscription_detail.delivery_email_configuration).to eq(
+        Portail::Subscription::DeliveryEmailConfiguration.new(
+          frequency: "twice_daily", recipients: ["a@commune.fr", "b@commune.fr"]
+        )
+      )
+      expect(subscription_detail.delegation).to eq(Portail::Subscription::Delegation.new(
         editor_siret: "13002526500013", editor_insee_code: "75056", editor_name: "Solution interne"
       ))
     end
@@ -147,10 +149,10 @@ RSpec.describe Portail::HubAPI::Subscriptions do
       client = HubApiV1::Testing::FakeClient.new
       client.add_subscription(build_v2_subscription_detail)
 
-      detail = described_class.find(id: id, siret: siret, insee_code: insee_code, client: client)
+      subscription_detail = described_class.find(id: id, siret: siret, insee_code: insee_code, client: client)
 
-      expect(detail.subscription).to have_attributes(access_mode: "portal")
-      expect(detail.delegation).to be_nil
+      expect(subscription_detail.subscription).to have_attributes(access_mode: "portal")
+      expect(subscription_detail.delegation).to be_nil
     end
 
     # Le référentiel des organisations n'a pas nommé l'éditeur : la gem rend le détail quand même,
@@ -161,10 +163,10 @@ RSpec.describe Portail::HubAPI::Subscriptions do
         subscription: build_v2_subscription(access_mode: :api), delegation: build_v2_delegation(editor_name: nil)
       ))
 
-      detail = described_class.find(id: id, siret: siret, insee_code: insee_code, client: client)
+      subscription_detail = described_class.find(id: id, siret: siret, insee_code: insee_code, client: client)
 
-      expect(detail.delegation).to have_attributes(editor_siret: "13002526500013", editor_insee_code: "75056",
-        editor_name: nil)
+      expect(subscription_detail.delegation).to have_attributes(editor_siret: "13002526500013",
+        editor_insee_code: "75056", editor_name: nil)
     end
 
     # Inexistant ou hors périmètre, confondus par la gem : un refus, pas un incident. Le refus réel
@@ -291,17 +293,17 @@ RSpec.describe Portail::HubAPI::Subscriptions do
     # Le FakeClient rejoue le PATCH de hub-api : l'abonnement inactif sans canal s'active en
     # portail, et le détail rendu est celui qu'il a enregistré. Le portail parle en String, la gem
     # en Symbol.
-    it "sends the settings in the gem's words and returns the detail" do
+    it "sends the settings in the gem's words and returns the subscription detail" do
       client = HubApiV1::Testing::FakeClient.new
       client.add_subscription(build_v2_subscription(read_package: false, access_mode: nil))
       expect(HubApiV1::V2::Subscription).to receive(:update).with(id: id, siret: siret, code_insee: insee_code,
         client: client, read_package: true, read_package_from: nil, access_mode: :portal).and_call_original
 
-      detail = described_class.update(id: id, siret: siret, insee_code: insee_code, client: client,
+      subscription_detail = described_class.update(id: id, siret: siret, insee_code: insee_code, client: client,
         read_package: true, read_package_from: nil, access_mode: "portal")
 
-      expect(detail).to be_a(Portail::Subscription::Detail)
-      expect(detail.subscription).to have_attributes(id: id, read_package: true, access_mode: "portal")
+      expect(subscription_detail).to be_a(Portail::Subscription::Detail)
+      expect(subscription_detail.subscription).to have_attributes(id: id, read_package: true, access_mode: "portal")
     end
 
     # Le refus réel du FakeClient : un autre abonnement de la structure lit déjà ce flux.

@@ -12,12 +12,12 @@ RSpec.describe Portail::Subscriptions::Update::RecordUpdate do
   let(:subscription) { build(:portail_subscription, membership: membership, read_package: false, access_mode: nil) }
   let(:settings) { Portail::SubscriptionSettingsForm.new(subscription:, activation: "reading", access_mode: "portal") }
   let(:activated_at) { Time.zone.local(2026, 12, 5, 10, 30) }
-  let(:detail) do
+  let(:subscription_detail) do
     build(:portail_subscription_detail, subscription: build(:portail_subscription, membership: membership,
       read_package: true, read_package_from: activated_at, access_mode: "portal"))
   end
 
-  def call = described_class.call(membership: membership, settings: settings, detail: detail,
+  def call = described_class.call(membership: membership, settings: settings, subscription_detail: subscription_detail,
     request_id: "req-1")
 
   # Avant : ce qui était lu ; après : ce que l'amont a enregistré. Agent et organisation recopiés
@@ -38,7 +38,7 @@ RSpec.describe Portail::Subscriptions::Update::RecordUpdate do
 
   # Le détail rendu par l'amont sert encore après la trace : l'instant n'y change pas de fuseau.
   it "leaves the instants it records in their time zone" do
-    expect { call }.not_to change { detail.subscription.read_package_from.utc_offset }
+    expect { call }.not_to change { subscription_detail.subscription.read_package_from.utc_offset }
   end
 
   it "logs the change without personal data" do

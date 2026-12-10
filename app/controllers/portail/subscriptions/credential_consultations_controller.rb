@@ -26,7 +26,7 @@ module Portail
           return (found.error == :not_found) ? not_found : unavailable
         end
 
-        subscription = authorize(found.detail.subscription, :consult_credentials?)
+        subscription = authorize(found.subscription_detail.subscription, :consult_credentials?)
         result = CredentialConsultations::Create.call(membership: current_membership, subscription:, request_id: request.request_id)
         return not_found if result.error == :not_found
         # Rendue par le POST, sans redirection vers un GET : une réponse GET se recharge et se retrouve

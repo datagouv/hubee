@@ -262,7 +262,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
     context "content" do
       def page = Capybara.string(response.body)
 
-      def show_detail(**attributes)
+      def show_subscription(**attributes)
         sign_in_local_administrator(data_stream_codes: ["CERTDC"])
         expect(Portail::HubAPI::Subscriptions).to receive(:find)
           .and_return(build(:portail_subscription_detail, **attributes))
@@ -273,7 +273,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
       # Les réglages demandent une réauthentification : sans preuve, la fiche propose ProConnect, avec ce que
       # l'agent va vivre ; le départ ramène au formulaire.
       it "offers to confirm the identity before changing the settings" do
-        show_detail
+        show_subscription
 
         settings = block("Réglages de l'abonnement")
         expect(settings).to have_text("Activer, planifier ou désactiver la réception, et choisir le portail ou l'API.")
@@ -302,7 +302,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
         include_context "with the subscription settings switched off"
 
         it "shows the subscription without its settings" do
-          show_detail(subscription: build(:portail_subscription, read_package: false,
+          show_subscription(subscription: build(:portail_subscription, read_package: false,
             read_package_from: Time.zone.local(2026, 12, 24)))
 
           expect(response).to have_http_status(:success)
@@ -319,7 +319,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
       def block(title) = page.find(:xpath, %(//section[h2[normalize-space(.)="#{title}"]]))
 
       it "sums up the activity, the access mode and the data stream" do
-        show_detail
+        show_subscription
 
         expect(response).to have_http_status(:success)
         expect(value_of("État")).to have_css(".fr-badge--success", text: "Actif")
@@ -329,14 +329,14 @@ RSpec.describe "Portail::Subscriptions", type: :request do
       end
 
       it "says an unset access mode is not filled in" do
-        show_detail(subscription: build(:portail_subscription, access_mode: nil))
+        show_subscription(subscription: build(:portail_subscription, access_mode: nil))
 
         expect(response).to have_http_status(:success)
         expect(value_of("Accès")).to have_text("Non renseignée")
       end
 
       it "names the editor of an API subscription, its identifiers beneath" do
-        show_detail(subscription: build(:portail_subscription, access_mode: "api"),
+        show_subscription(subscription: build(:portail_subscription, access_mode: "api"),
           delegation: build(:portail_delegation))
 
         expect(response).to have_http_status(:success)
@@ -345,7 +345,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
       end
 
       it "identifies an unnamed editor by its SIRET and INSEE code" do
-        show_detail(subscription: build(:portail_subscription, access_mode: "api"),
+        show_subscription(subscription: build(:portail_subscription, access_mode: "api"),
           delegation: build(:portail_delegation, editor_name: nil))
 
         expect(response).to have_http_status(:success)
@@ -354,7 +354,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
       end
 
       it "says an API subscription without editor connects by itself" do
-        show_detail(subscription: build(:portail_subscription, access_mode: "api"), delegation: nil)
+        show_subscription(subscription: build(:portail_subscription, access_mode: "api"), delegation: nil)
 
         expect(response).to have_http_status(:success)
         expect(block("Éditeur délégué")).to have_css(".fr-text--bold", text: "Aucun")
@@ -363,7 +363,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
 
       # La gem n'en sert pas en mode portail ; l'écran ne s'y fie pas pour autant.
       it "leaves out the editor of a portal subscription" do
-        show_detail(delegation: build(:portail_delegation))
+        show_subscription(delegation: build(:portail_delegation))
 
         expect(response).to have_http_status(:success)
         expect(page).to have_css("h2", text: "Courriels de télédossiers")
@@ -373,7 +373,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
 
       # La fréquence est un réglage, pas un statut : du texte, pas un badge.
       it "names the frequency shortly, explains it beneath, and lists the recipients" do
-        show_detail(delivery_email_configuration: build(:portail_delivery_email_configuration,
+        show_subscription(delivery_email_configuration: build(:portail_delivery_email_configuration,
           frequency: "twice_daily", recipients: ["a@commune.fr", "b@commune.fr"]))
 
         expect(response).to have_http_status(:success)
@@ -386,7 +386,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
       end
 
       it "hides the recipients when no email is sent" do
-        show_detail(delivery_email_configuration: build(:portail_delivery_email_configuration,
+        show_subscription(delivery_email_configuration: build(:portail_delivery_email_configuration,
           frequency: "none", recipients: ["a@commune.fr"]))
 
         expect(response).to have_http_status(:success)
@@ -395,7 +395,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
       end
 
       it "shows the recipients of an unknown frequency" do
-        show_detail(delivery_email_configuration: build(:portail_delivery_email_configuration,
+        show_subscription(delivery_email_configuration: build(:portail_delivery_email_configuration,
           frequency: "unknown", recipients: ["a@commune.fr"]))
 
         expect(response).to have_http_status(:success)
@@ -404,7 +404,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
       end
 
       it "says when no address is set" do
-        show_detail(delivery_email_configuration: build(:portail_delivery_email_configuration, recipients: []))
+        show_subscription(delivery_email_configuration: build(:portail_delivery_email_configuration, recipients: []))
 
         expect(response).to have_http_status(:success)
         expect(block("Courriels de télédossiers")).to have_text("À chaque télédossier")
@@ -414,7 +414,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
       # Un doublon actif sur le même flux peut faire partir des courriels vers ces adresses : la
       # page ne l'exclut pas, elle montre ce qui est réglé.
       it "warns that an inactive subscription receives nothing, and still shows its settings" do
-        show_detail(subscription: build(:portail_subscription, read_package: false))
+        show_subscription(subscription: build(:portail_subscription, read_package: false))
 
         expect(response).to have_http_status(:success)
         expect(value_of("État")).to have_css(".fr-badge", text: "Inactif")
@@ -426,7 +426,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
       end
 
       it "announces when a scheduled activation takes effect" do
-        show_detail(subscription: build(:portail_subscription, read_package: false,
+        show_subscription(subscription: build(:portail_subscription, read_package: false,
           read_package_from: Time.zone.local(2026, 12, 24)))
 
         expect(response).to have_http_status(:success)
@@ -456,7 +456,8 @@ RSpec.describe "Portail::Subscriptions", type: :request do
 
       def consultations_path = "/abonnements/550e8400-e29b-41d4-a716-446655440000/identifiants/consultations"
 
-      def show_detail(access_mode:, data_stream_codes: ["CERTDC"], read_package: true, read_package_from: nil, reauthenticated: false)
+      def show_subscription(access_mode:, data_stream_codes: ["CERTDC"], read_package: true, read_package_from: nil,
+        reauthenticated: false)
         sign_in_local_administrator(data_stream_codes:)
         if reauthenticated
           grant_reauthentication(purpose: Portail::Access::Reauthentication.purpose(:credentials, path.split("/").last))
@@ -472,7 +473,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
       # Hors Turbo : sans preuve, la réponse quitte le domaine vers ProConnect. Le bouton officiel dit
       # où part l'agent ; la déconnexion qui l'attend est liée au bouton.
       it "offers to confirm the identity with ProConnect first, warning of the logout, without reading anything" do
-        show_detail(access_mode: "api")
+        show_subscription(access_mode: "api")
 
         expect(response).to have_http_status(:success)
         expect(section).to have_css("form[method='post'][data-turbo='false'][action='#{consultations_path}'] " \
@@ -487,7 +488,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
 
       # L'organisation prépare son logiciel avant la date : l'amont sert déjà le client OAuth.
       it "offers the credentials of a scheduled API activation" do
-        show_detail(access_mode: "api", read_package: false, read_package_from: 3.days.from_now)
+        show_subscription(access_mode: "api", read_package: false, read_package_from: 3.days.from_now)
 
         expect(section).to have_button("S'identifier avec ProConnect")
       end
@@ -496,7 +497,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
       # rien et ne consomme rien : c'est le POST qui le fera.
       it "says the identity is verified until when, and offers the credentials, without consuming the proof" do
         freeze_time Time.zone.local(2026, 11, 24, 14, 27, 30)
-        show_detail(access_mode: "api", reauthenticated: true)
+        show_subscription(access_mode: "api", reauthenticated: true)
 
         expect(response).to have_http_status(:success)
         # La page ne change pas d'elle-même : passé cette heure, ou une fois la preuve utilisée (dans un
@@ -531,7 +532,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
       # Le rôle seul ouvre les identifiants : l'habilitation n'y change rien. Un membre n'atteint pas
       # le détail (voir « reading perimeter »).
       it "offers the same to a local administrator without habilitation" do
-        show_detail(access_mode: "api", data_stream_codes: [])
+        show_subscription(access_mode: "api", data_stream_codes: [])
 
         expect(response).to have_http_status(:success)
         expect(section).to have_css("button.proconnect-button", text: "S'identifier avec ProConnect")
@@ -539,7 +540,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
 
       # Sans client OAuth propre, rien à proposer : le bloc ne ferait que constater un manque.
       it "leaves the block out of a portal subscription" do
-        show_detail(access_mode: "portal")
+        show_subscription(access_mode: "portal")
 
         expect(response).to have_http_status(:success)
         expect(page).not_to have_text("Identifiants de connexion à l'API")
@@ -547,7 +548,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
 
       # Inactif, l'abonnement ne sert à rien à son logiciel : rien à proposer.
       it "leaves the block out of an inactive API subscription" do
-        show_detail(access_mode: "api", read_package: false)
+        show_subscription(access_mode: "api", read_package: false)
 
         expect(response).to have_http_status(:success)
         expect(page).to have_text("Abonnement inactif")
@@ -555,7 +556,7 @@ RSpec.describe "Portail::Subscriptions", type: :request do
       end
 
       it "leaves the block out when the access mode is unset" do
-        show_detail(access_mode: nil)
+        show_subscription(access_mode: nil)
 
         expect(response).to have_http_status(:success)
         expect(page).not_to have_text("Identifiants de connexion à l'API")
