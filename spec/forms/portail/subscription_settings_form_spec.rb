@@ -23,6 +23,9 @@ RSpec.describe Portail::SubscriptionSettingsForm do
 
   def internal_solution = build(:portail_editor, :internal_solution)
 
+  # Au référentiel, mais pas dans la correspondance de la démarche.
+  def berger_levrault = build(:portail_editor, siret: "75580064600373", insee_code: "92012", name: "BERGER-LEVRAULT")
+
   def delegation_to(editor, name: editor.name)
     build(:portail_delegation, editor_siret: editor.siret, editor_insee_code: editor.insee_code, editor_name: name)
   end
@@ -347,9 +350,10 @@ RSpec.describe Portail::SubscriptionSettingsForm do
   end
 
   describe "#editor" do
-    it "starts from the editor the upstream served, nothing without one" do
+    it "starts from the editor the upstream served, nothing without one or for one the data stream does not propose" do
       expect(form(api, delegation: delegation_to(arpege)).editor).to eq(arpege.key)
       expect(form(api).editor).to be_nil
+      expect(form(api, delegation: delegation_to(berger_levrault)).editor).to be_nil
     end
   end
 
@@ -363,20 +367,31 @@ RSpec.describe Portail::SubscriptionSettingsForm do
       ))
     end
 
-    # « Non renseigné », cas majoritaire en production : régler autre chose n'oblige pas à le renseigner.
-    it "requires nothing of an API subscription without editor whose editor is left alone" do
-      settings = form(api, activation: "off")
-
-      expect(settings).to be_valid
-      expect(settings.changed_settings).to eq(read_package: false, read_package_from: nil)
+    # « Non renseigné », cas majoritaire en production, ne s'enregistre pas : régler autre chose y oblige aussi.
+    it "requires an editor of an API subscription without one, whatever else changes" do
+      expect(editor_errors(form(api, activation: "off")))
+        .to eq(["Éditeur délégué : choisissez qui se connecte à l'API pour votre structure"])
+      expect(form(api, activation: "off", editor: arpege.key).changed_settings.keys)
+        .to eq(%i[read_package read_package_from delegation])
     end
 
-    it "keeps the current editor, even one the data stream no longer proposes" do
-      other = build(:portail_editor, siret: "75580064600373", insee_code: "92012", name: "BERGER-LEVRAULT")
-      settings = form(api, delegation: delegation_to(other), editor: other.key, notification_frequency: "none")
+    it "keeps the current editor among the proposed ones" do
+      settings = form(api, delegation: delegation_to(arpege), editor: arpege.key, notification_frequency: "none")
 
       expect(settings).to be_valid
       expect(settings.changed_settings.keys).to eq([:delivery_email_configuration])
+    end
+
+    # Un éditeur venu du V1 hors de la correspondance de la démarche, ou devenu inactif au référentiel.
+    it "takes an editor the data stream does not propose for not filled in" do
+      settings = form(api, delegation: delegation_to(berger_levrault), notification_frequency: "none")
+
+      expect(editor_errors(settings)).to eq(["Éditeur délégué : choisissez qui se connecte à l'API pour votre structure"])
+      expect(editor_errors(form(api, delegation: delegation_to(berger_levrault), editor: berger_levrault.key)))
+        .to eq(["Éditeur délégué : choisissez un des éditeurs proposés"])
+      expect(form(api, delegation: delegation_to(berger_levrault), editor: arpege.key).changed_settings)
+        .to eq(delegation: Portail::Subscription::Delegation.new(editor_siret: "35142130000036",
+          editor_insee_code: "44109", editor_name: "ARPÈGE"))
     end
 
     it "requires a choice to switch to the API" do
@@ -399,8 +414,8 @@ RSpec.describe Portail::SubscriptionSettingsForm do
       expect(editor_errors(form(api, delegation: delegation_to(arpege), editor: ""))).to be_present
     end
 
-    it "refuses an editor the data stream does not propose, unless it is the current one" do
-      settings = form(api, delegation: delegation_to(arpege), editor: "75580064600373-92012")
+    it "refuses an editor the data stream does not propose" do
+      settings = form(api, delegation: delegation_to(arpege), editor: berger_levrault.key)
 
       expect(editor_errors(settings)).to eq(["Éditeur délégué : choisissez un des éditeurs proposés"])
       expect(form(api, proposed_editors: [internal_solution], editor: arpege.key)).to be_invalid
@@ -430,10 +445,8 @@ RSpec.describe Portail::SubscriptionSettingsForm do
   end
 
   describe "#editor_options" do
-    it "offers the proposed editors, the current one first when the data stream does not propose it" do
-      other = build(:portail_editor, siret: "75580064600373", insee_code: "92012", name: nil)
-
-      expect(form(api, delegation: delegation_to(other)).editor_options).to eq([other, arpege, internal_solution])
+    it "offers the proposed editors only, never the current one the data stream does not propose" do
+      expect(form(api, delegation: delegation_to(berger_levrault)).editor_options).to eq([arpege, internal_solution])
       expect(form(api, delegation: delegation_to(arpege, name: "Arpège")).editor_options).to eq([arpege, internal_solution])
       expect(form(api).editor_options).to eq([arpege, internal_solution])
     end
@@ -446,6 +459,7 @@ RSpec.describe Portail::SubscriptionSettingsForm do
       expect(settings.current_editor?(arpege)).to be(true)
       expect(settings.current_editor?(internal_solution)).to be(false)
       expect(form(api).current_editor?(arpege)).to be(false)
+      expect(form(api, delegation: delegation_to(berger_levrault)).current_editor?(berger_levrault)).to be(false)
     end
   end
 
@@ -460,9 +474,10 @@ RSpec.describe Portail::SubscriptionSettingsForm do
   end
 
   describe "#editor_unset?" do
-    it "is true while the subscription has no editor" do
+    it "is true while the subscription has no editor the data stream proposes" do
       expect(form(build(:portail_subscription, access_mode: "api"))).to be_editor_unset
-      expect(form(reading, delegation: build(:portail_delegation))).not_to be_editor_unset
+      expect(form(api, delegation: delegation_to(berger_levrault))).to be_editor_unset
+      expect(form(reading, delegation: delegation_to(arpege))).not_to be_editor_unset
     end
   end
 end

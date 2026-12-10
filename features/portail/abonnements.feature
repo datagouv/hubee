@@ -248,6 +248,23 @@ Fonctionnalité: Les abonnements de la structure
     Quand il choisit "Portail"
     Alors le champ éditeur est masqué
 
+  # « Non renseigné » se choisit de nouveau, mais ne s'enregistre pas en mode API : régler autre chose oblige
+  # aussi à choisir un éditeur.
+  @javascript
+  Scénario: Un abonnement API sans éditeur n'enregistre rien avant d'en avoir un
+    Étant donné il est administrateur local habilité sur le seul flux "CERTDC"
+    Et le référentiel compte l'éditeur "ARPÈGE", qui sert le flux "DEMO_API", l'éditeur "DIGITECH" et la solution interne
+    Et il s'est connecté
+    Quand il ouvre la modification de l'abonnement "Démonstration par l'API – DEMO_API"
+    Et il choisit l'éditeur "ARPÈGE"
+    Et il choisit l'éditeur "Non renseigné"
+    Et il choisit "Aucun courriel"
+    Et il clique sur "Enregistrer"
+    Alors il lit "Éditeur délégué : choisissez qui se connecte à l'API pour votre structure"
+    Quand il choisit l'éditeur "ARPÈGE"
+    Et il clique sur "Enregistrer"
+    Alors il lit "L'éditeur délégué est maintenant ARPÈGE."
+
   Scénario: Le membre ne peut pas modifier un abonnement
     Étant donné il est membre habilité sur le seul flux "CERTDC"
     Et il s'est connecté
