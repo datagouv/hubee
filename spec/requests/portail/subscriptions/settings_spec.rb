@@ -132,16 +132,17 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       expect(page).to have_field("Active dès aujourd'hui", type: "radio")
       expect(page).to have_field("Active à partir du", type: "radio")
       expect(page).to have_field("Inactive", type: "radio", checked: true)
-      # Des questions qui se suivent : chacune sous une légende en gras, avec sa phrase d'aide.
-      expect(page).to have_css("legend.fr-fieldset__legend:not(.fr-fieldset__legend--regular)", count: 3)
+      # Des questions qui se suivent : chacune sous une légende en gras, avec sa phrase d'aide ; la réception et le
+      # mode d'accès côte à côte.
+      expect(page).to have_css("legend.fr-fieldset__legend:not(.fr-fieldset__legend--regular)", count: 4)
+      expect(page).to have_css(".fr-grid-row > .fr-col-md-6 > fieldset#subscription-activation")
+      expect(page).to have_css(".fr-grid-row > .fr-col-md-6 > fieldset#subscription-access-mode")
       expect(page).to have_css("#subscription-activation-legend .fr-hint-text",
         text: "À partir de quand la structure reçoit les télédossiers de ce flux.")
       expect(page).to have_css("#subscription-access-mode-legend .fr-hint-text",
-        text: "Par où les télédossiers arrivent : dans le portail ou par l'API.")
+        text: "Par où les télédossiers arrivent : dans le portail, ou par l'API, dans votre logiciel ou celui de votre éditeur.")
       expect(page).to have_css("input[type='date'][name='subscription[activation_date]'][min='2026-12-06']")
       expect(page).to have_text("La structure cesse de recevoir les télédossiers de ce flux dès l'enregistrement.")
-      expect(page).to have_text("Les télédossiers arriveront dans le portail.")
-      expect(page).to have_text("Les télédossiers arriveront par l'API, dans votre logiciel ou celui de votre éditeur.")
 
       get edit_path
       expect(unlocked?).to be(true)
@@ -177,7 +178,8 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
         visible: :all)
       expect(page).to have_css("input#subscription_notification_recipients_input[role='combobox'][aria-expanded='false']" \
         "[aria-controls='subscription-notification-recipients-suggestions'][name='subscription[notification_recipients_input]']")
-      expect(page).to have_css("label[for='subscription_notification_recipients_input']", text: "Adresses destinataires")
+      expect(page).to have_css("#subscription-notification-recipients fieldset > legend", text: "Adresses destinataires")
+      expect(page).to have_css("label[for='subscription_notification_recipients_input']", exact_text: "Ajouter une adresse")
     end
 
     # Cachées par « Aucun courriel », les adresses enregistrées restent dans le formulaire : elles repartent.

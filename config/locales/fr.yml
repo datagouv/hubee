@@ -639,19 +639,17 @@ fr:
         explanation: "Modifier un abonnement demande de confirmer votre identité avec ProConnect : vous serez déconnecté de ProConnect, y compris de vos autres services, puis invité à vous reconnecter."
       settings_form:
         activation_hint: À partir de quand la structure reçoit les télédossiers de ce flux.
-        access_mode_hint: "Par où les télédossiers arrivent : dans le portail ou par l'API."
+        access_mode_hint: "Par où les télédossiers arrivent : dans le portail, ou par l'API, dans votre logiciel ou celui de votre éditeur."
         activations:
           reading: Active dès aujourd'hui
           read: Active
           scheduled: Active à partir du
           "off": Inactive
         off_warning: La structure cesse de recevoir les télédossiers de ce flux dès l'enregistrement.
-        access_mode_warnings:
-          portal: Les télédossiers arriveront dans le portail.
-          api: Les télédossiers arriveront par l'API, dans votre logiciel ou celui de votre éditeur.
-        notifications_hint: À quelle fréquence, et à quelles adresses, HubEE signale l'arrivée des télédossiers.
+        notifications_hint: À quelle fréquence HubEE signale l'arrivée des télédossiers.
         recipients_hint: "Saisissez une adresse puis Entrée, ou collez une liste. Les agents habilités sur ce flux vous sont suggérés."
         recipients_chosen: Adresses retenues
+        recipient_input: Ajouter une adresse
         recipient_suggestions: Agents habilités sur ce flux
         remove_recipient: "Retirer %{address}"
         recipient_added: "Adresse ajoutée : %{address}"
