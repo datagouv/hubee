@@ -34,6 +34,13 @@ end
 
 World(DeliveryWorld)
 
+# Chrome tourne sur la machine des tests : sur macOS, coller passe par Cmd, pas par Ctrl.
+module KeyboardWorld
+  def shortcut_key = RUBY_PLATFORM.include?("darwin") ? :command : :control
+end
+
+World(KeyboardWorld)
+
 # Les départs vers ProConnect passent par une page relais, qui y part d'elle-même par son
 # rafraîchissement : dans Chrome, la suite du scénario vérifie qu'elle est partie. rack_test ne suit
 # pas ce rafraîchissement : on suit le lien de la page, après avoir vérifié qu'il mène au même endroit.
