@@ -340,13 +340,21 @@ RSpec.describe "Portail::Memberships", type: :request do
         # Hors Turbo : l'envoi peut partir vers ProConnect (preuve périmée), un autre domaine.
         expect(page).to have_css("form[action='/agents'][method='post'][data-turbo='false']")
         expect(page).to have_link("Annuler", href: "/agents", class: "fr-btn--secondary")
+        # Le modèle de formulaire du DSFR : les champs sont obligatoires sauf mention, dite au-dessus du formulaire.
+        expect(page).to have_css("form > p.fr-hint-text:first-of-type",
+          text: "Sauf mention contraire « (optionnel) » dans le libellé, tous les champs sont obligatoires.")
+        # Trois sections bordées sur toute la largeur ; leurs champs, sur une longueur de lecture.
+        expect(page.all("form section.fr-border-default--grey > h2").map(&:text))
+          .to eq(["Agent", "Coordonnées", "Rôle et habilitations"])
+        expect(page).to have_css("section .fr-col-md-8 input#membership_email")
         expect(page).to have_field("Adresse électronique", type: "email")
-        expect(page).to have_field("Fonction", type: "text")
+        expect(page).to have_css("label[for='membership_job_title']", text: /\A\s*Fonction \(optionnel\)\s*\z/)
         # Par l'identifiant : « Téléphone » est aussi le début du libellé de « Téléphone mobile ».
         expect(page).to have_field("membership_phone_number", type: "tel")
-        expect(page).to have_css("label[for='membership_phone_number']", text: /\A\s*Téléphone\s+Un numéro/)
+        expect(page).to have_css("label[for='membership_phone_number']", text: /\A\s*Téléphone \(optionnel\)\s+Un numéro/)
         expect(page).to have_field("membership_mobile_phone_number", type: "tel")
-        expect(page).to have_css("label[for='membership_mobile_phone_number']", text: /\A\s*Téléphone mobile\s+Un numéro/)
+        expect(page).to have_css("label[for='membership_mobile_phone_number']",
+          text: /\A\s*Téléphone mobile \(optionnel\)\s+Un numéro/)
         expect(page).to have_checked_field("Membre")
         expect(page).to have_unchecked_field("Administrateur local")
         # L'étendue des flux n'est à choisir que pour l'administrateur local : cachée au membre, rôle par
