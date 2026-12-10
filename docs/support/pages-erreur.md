@@ -155,6 +155,61 @@ Ces messages s'affichent en haut de la page d'accueil. L'agent est déconnecté 
 
 Un télédossier d'un flux sur lequel l'agent n'est pas habilité affiche la [page introuvable](#page-introuvable).
 
+### Aucun télédossier dans la liste
+
+La liste ne montre que les télédossiers des flux qui remplissent deux conditions :
+
+- la structure les reçoit **par le portail**, au titre d'un abonnement **actif** ;
+- l'agent y est **habilité**. Un administrateur local sans habilitation voit tous les flux reçus par le portail.
+
+Ce rappel s'affiche en permanence en haut de la liste :
+
+> Seuls les télédossiers des abonnements actifs reçus par le portail s'affichent ici. Ceux des abonnements reçus par l'API sont traités dans le logiciel métier de votre structure.
+
+Quand aucun flux ne remplit ces deux conditions, la liste est remplacée par un message, différent pour le membre et pour l'administrateur local.
+
+#### Vous n'êtes habilité sur aucun flux consultable dans le portail
+
+![Message « Vous n'êtes habilité sur aucun flux consultable dans le portail »](captures/teledossiers-liste-sans-flux-membre.png)
+
+> Vous n'êtes habilité sur aucun flux consultable dans le portail ; aucun télédossier ne peut vous être présenté. Rapprochez-vous de l'administrateur local de votre structure.
+
+**Quand :** un **membre** ouvre « Télédossiers », et aucun des flux sur lesquels il est habilité n'arrive au portail : la structure ne reçoit ces flux que par l'API, leur abonnement est inactif ou pas encore activé, ou elle n'y est pas abonnée (structure sans aucun abonnement comprise).
+
+**Que répondre :** l'administrateur local de la structure peut en voir la cause. Menu « Agents », colonne « Flux habilités » : un flux marqué « · par l'API » ou « · non abonné ». Menu « Abonnements » : colonnes « Accès » et « État ». Un flux reçu par l'API est normal : ses télédossiers sont traités dans le logiciel métier de la structure. Une habilitation à corriger, un abonnement absent ou inactif : remonter à l'équipe HubEE, l'administrateur local ne peut pas modifier dans le portail les habilitations d'un agent déjà ajouté.
+
+**À voir avec le support :** le texte dit que l'agent n'est habilité sur aucun flux, alors qu'il l'est le plus souvent : ce sont les abonnements de la structure qui ne passent pas par le portail.
+
+**À voir avec le support :** le texte renvoie vers l'administrateur local, qui peut constater la cause mais pas la corriger dans le portail.
+
+<sub>Clé : `portail.deliveries.index.failures.no_habilitation` · HTTP 200</sub>
+
+#### Aucun flux de votre périmètre n'est reçu par le portail
+
+![Message « Aucun flux de votre périmètre n'est reçu par le portail »](captures/teledossiers-liste-sans-flux-admin-local.png)
+
+> Aucun flux de votre périmètre n'est reçu par le portail ; aucun télédossier ne peut vous être présenté.
+
+**Quand :** même cause, pour un **administrateur local**, avec ou sans habilitation : aucun flux de son périmètre (ses habilitations, ou à défaut tous les flux de la structure) n'arrive au portail par un abonnement actif. Le message est suivi du lien « Voir les abonnements de ma structure », que seul l'administrateur local voit.
+
+À la connexion, si la structure ne reçoit aucun flux par le portail, l'administrateur local arrive directement sur « Abonnements » plutôt que sur la liste des télédossiers. Sans aucun abonnement, cette page affiche « Votre structure n'a aucun abonnement. »
+
+**Que répondre :** le lien mène aux abonnements de la structure : la colonne « Accès » dit si chacun est reçu par le portail ou par l'API, la colonne « État » s'il est actif. Des abonnements par l'API sont normaux : leurs télédossiers sont traités dans le logiciel métier de la structure. Aucun abonnement, un abonnement inactif, ou des habilitations qui excluent les flux reçus par le portail (menu « Agents », colonne « Flux habilités ») : remonter à l'équipe HubEE.
+
+<sub>Clés : `portail.deliveries.index.failures.no_portal_data_stream`, `portail.subscriptions.index.empty` · HTTP 200</sub>
+
+#### Aucun télédossier dans cet état pour votre structure
+
+![Message « Aucun télédossier dans cet état pour votre structure »](captures/teledossiers-liste-vide.png)
+
+**Quand :** l'agent a au moins un flux, mais aucun télédossier n'est dans l'état affiché. La liste s'ouvre sur l'état « Nouveau ». Avec des critères de recherche, le texte devient « Aucun télédossier ne correspond à vos critères dans cet état. »
+
+**Que répondre :** regarder les compteurs du menu des états, à gauche : le télédossier attendu est peut-être dans un autre état (« Reçu », « Traité »…). Avec des critères, les retirer par le lien « Tout effacer », au-dessus de la liste. S'il manque encore, il relève d'un flux sur lequel l'agent n'est pas habilité, ou que la structure ne reçoit pas par le portail : un collègue habilité sur ce flux peut le voir, et l'administrateur local peut vérifier les habilitations (menu « Agents ») et les abonnements (menu « Abonnements »).
+
+**À voir avec le support :** le texte, comme le titre « Les télédossiers de ma structure », parle de la structure, alors que la liste ne montre que les flux sur lesquels l'agent est habilité.
+
+<sub>Clés : `portail.deliveries.index.empty`, `portail.deliveries.index.empty_filtered`, `portail.deliveries.index.scope_hint` · HTTP 200</sub>
+
 ### Cette pièce n'a pas pu être remise
 
 ![Page « Cette pièce n'a pas pu être remise »](captures/teledossier-piece-indisponible.png)
@@ -199,7 +254,7 @@ Un télédossier d'un flux sur lequel l'agent n'est pas habilité affiche la [pa
 
 ## 3. Administrateur local : vérification d'identité
 
-Un membre qui ouvre une page réservée à l'administrateur local voit la [page introuvable](#page-introuvable).
+Un membre qui ouvre une page réservée à l'administrateur local voit la [page introuvable](#page-introuvable). Un administrateur local qui ne voit aucun télédossier : voir [Aucun flux de votre périmètre n'est reçu par le portail](#aucun-flux-de-votre-périmètre-nest-reçu-par-le-portail).
 
 Trois actions de l'administrateur local demandent de confirmer son identité avec ProConnect, même s'il est déjà connecté : ajouter un agent, obtenir les identifiants d'un abonnement API, modifier les réglages d'un abonnement. Le portail le déconnecte de ProConnect, puis le reconnecte. Il doit se reconnecter avec **le même compte et la même organisation** que sa session.
 
