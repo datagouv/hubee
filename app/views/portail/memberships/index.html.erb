@@ -29,7 +29,12 @@
               <th scope="col"><%= t(".fields.job_title") %></th>
               <th scope="col"><%= t(".fields.phone_number") %></th>
               <th scope="col"><%= t(".fields.mobile_phone_number") %></th>
-              <th scope="col"><%= t(".fields.role") %></th>
+              <%# Une infobulle pour la colonne plutôt qu'une par ligne. Le gras de l'en-tête n'a pas à s'y étendre. %>
+              <th scope="col">
+                <%= t(".fields.role") %>
+                <button class="fr-btn--tooltip fr-btn fr-ml-1v" type="button" aria-describedby="membership-role-rights"><%= t(".fields.role_rights") %></button>
+                <span class="fr-tooltip fr-placement fr-text--regular" id="membership-role-rights" role="tooltip" aria-hidden="true"><%= membership_role_rights %></span>
+              </th>
               <th scope="col" class="membership-data-streams-column"><%= t(".fields.data_streams") %></th>
               <th scope="col"><%= t(".fields.last_signed_in_at") %></th>
             </tr>

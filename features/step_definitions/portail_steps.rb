@@ -813,6 +813,28 @@ Alors("les agents listés sont :") do |table|
   expect(rows).to eq(expected)
 end
 
+# L'infobulle reste dans la page, masquée : le DSFR ne fait que l'afficher.
+Alors("les droits de chaque rôle sont repliés") do
+  expect(page).to have_css("#membership-role-rights[role='tooltip']", visible: :hidden)
+  expect(page).to have_no_css("#membership-role-rights")
+end
+
+Alors("il lit les droits de chaque rôle") do
+  expect(page).to have_css("#membership-role-rights[role='tooltip']",
+    exact_text: "Membre : gère les télédossiers des démarches sur lesquelles il est habilité.\n" \
+      "Administrateur local : gère les agents et les abonnements de la structure, et les télédossiers des " \
+      "démarches sur lesquelles il est habilité.")
+end
+
+Quand("il appuie sur Échap") do
+  page.send_keys(:escape)
+end
+
+Quand("il passe au clavier de « Ajouter un agent » au bouton {string}") do |label|
+  find_link("Ajouter un agent").send_keys(:tab)
+  expect(page.active_element).to match_css("button", exact_text: label)
+end
+
 Quand("il ouvre directement l'adresse d'ajout d'un agent") do
   visit "/agents/nouveau"
 end

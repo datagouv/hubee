@@ -72,6 +72,16 @@ RSpec.describe Portail::MembershipsHelper, type: :helper do
     end
   end
 
+  describe "#membership_role_rights" do
+    it "puts each role name alone in bold before its rights, one role per line" do
+      expect(helper.membership_role_rights).to eq(
+        "<strong>Membre</strong> : gère les télédossiers des démarches sur lesquelles il est habilité.<br>" \
+        "<strong>Administrateur local</strong> : gère les agents et les abonnements de la structure, et les " \
+        "télédossiers des démarches sur lesquelles il est habilité."
+      )
+    end
+  end
+
   describe "#membership_last_signed_in_at" do
     it "writes the date in full, or says the agent never signed in" do
       signed_in_at = Time.zone.local(2026, 10, 20, 14, 30)

@@ -50,6 +50,7 @@
                 id: "membership_role_#{role}", data: {data_stream_scope_target: "role", action: "data-stream-scope#pickRole"} %>
           <%= label_tag "membership_role_#{role}", class: "fr-label" do %>
             <%= t("portail.memberships.roles.#{role}") %>
+            <span class="fr-hint-text"><%= t("portail.memberships.role_rights.#{role}").upcase_first %></span>
             <% if unavailable %><span class="fr-hint-text"><%= t(".member_unavailable") %></span><% end %>
           <% end %>
         </div>
