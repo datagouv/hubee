@@ -14,6 +14,14 @@ RSpec.describe Portail::SubscriptionsHelper, type: :helper do
     "unknown" => {label: "Non renseignée", hint: nil}
   }
 
+  describe "#subscription_recipients_count" do
+    it "says how many addresses will be notified, none apart" do
+      expect([0, 1, 3].map { helper.subscription_recipients_count(it) }).to eq([
+        "Aucune adresse ne sera prévenue", "1 adresse sera prévenue", "3 adresses seront prévenues"
+      ])
+    end
+  end
+
   describe "#subscription_email_frequency" do
     it "names each frequency shortly" do
       frequencies.each do |frequency, texts|

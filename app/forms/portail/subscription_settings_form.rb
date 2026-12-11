@@ -13,8 +13,9 @@ module Portail
     ACTIVATIONS = %w[reading scheduled off].freeze
     # Jusqu'où une activation se planifie.
     SCHEDULING_WINDOW = 12.months
-    # hub-api tient les adresses dans un seul champ de 10 000 caractères au plus, jointes par « ; ».
-    RECIPIENTS_MAX_LENGTH = 10_000
+    # Douze adresses au plus : elles tiennent largement dans le champ de 10 000 caractères où hub-api les joint
+    # par « ; ».
+    RECIPIENTS_MAX = 12
     RECIPIENT_SEPARATORS = /[\s,;]+/
 
     attribute :activation, :string
@@ -110,18 +111,19 @@ module Portail
 
     def chosen_editor = proposed_editors.find { it.key == editor }
 
-    # Une saisie refusée se réaffiche comme le navigateur l'aurait laissée : une adresse tapée invalide ou
-    # déjà retenue reste dans le champ, où elle se corrige sans JavaScript ; les autres font des tags.
+    # Une saisie refusée se réaffiche comme le navigateur l'aurait laissée : une adresse tapée invalide, déjà
+    # retenue ou au-delà du maximum reste dans le champ, où elle se corrige sans JavaScript ; les autres font des tags.
     def recipient_tags = placed_recipients.first
 
     def recipient_input = placed_recipients.last.join(", ")
 
     # Chaque message des adresses, avec ce qu'il juge : le navigateur retire un message du champ (`field`) à la
     # saisie suivante, celui d'une adresse retenue (`tag`) avec elle, celui de la liste (`list`) dès qu'elle change.
+    # Le maximum dépassé par une adresse tapée se dit sur le champ, comme dans le navigateur.
     def recipient_messages
       errors.where(:notification_recipients).map do |error|
         address = error.options[:address]
-        place = if address.nil? then :list
+        place = if address.nil? then (error.type == :too_many && recipient_input.present?) ? :field : :list
         elsif placed_recipients.last.include?(address) then :field
         else :tag
         end
@@ -131,7 +133,7 @@ module Portail
 
     # Le message d'une adresse refusée, l'adresse à placer : le navigateur dit ses refus dans ces mots.
     def recipient_message_template(kind)
-      ActiveModel::Error.new(self, :notification_recipients, kind, address: "%{address}").full_message
+      ActiveModel::Error.new(self, :notification_recipients, kind, address: "%{address}", count: RECIPIENTS_MAX).full_message
     end
 
     # Ce que la saisie fait de la réception, pour le dire : activated, scheduled (date nouvelle ou
@@ -215,9 +217,9 @@ module Portail
         errors.add(:notification_recipients, :invalid, address:)
       end
       duplicated_recipients.each { errors.add(:notification_recipients, :taken, address: it) }
-      return if notification_recipients.join(";").length <= RECIPIENTS_MAX_LENGTH
+      return if notification_recipients.size <= RECIPIENTS_MAX
 
-      errors.add(:notification_recipients, :too_long, max: RECIPIENTS_MAX_LENGTH.to_fs(:delimited))
+      errors.add(:notification_recipients, :too_many, count: RECIPIENTS_MAX)
     end
 
     # Chaque adresse répétée, nommée comme à sa dernière saisie.
@@ -230,7 +232,7 @@ module Portail
         tags = notification_recipients.take(notification_recipients.size - typed_recipients.size)
         input = []
         typed_recipients.each do |address|
-          kept = address.match?(URI::MailTo::EMAIL_REGEXP) && tags.none? { it.casecmp?(address) }
+          kept = address.match?(URI::MailTo::EMAIL_REGEXP) && tags.none? { it.casecmp?(address) } && tags.size < RECIPIENTS_MAX
           (kept ? tags : input) << address
         end
         [tags, input]
