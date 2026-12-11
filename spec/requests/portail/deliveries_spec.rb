@@ -2142,7 +2142,7 @@ RSpec.describe "Portail::Deliveries", type: :request do
       def headings = Nokogiri::HTML(response.body).css("#instruction h3").map { |heading| heading.text.strip }
 
       # Lue avant le formulaire, visuellement et au lecteur d'écran : l'agent sait avant de choisir.
-      # Une fois la pièce téléchargée, un lien recharge la page plutôt qu'une consigne de le faire.
+      # Une fois la pièce téléchargée, le détail se met à jour seul.
       it "explains the missing decisions above the state form, which keeps offering the rest" do
         sign_in_member
 
@@ -2152,7 +2152,7 @@ RSpec.describe "Portail::Deliveries", type: :request do
         page = Capybara.string(response.body)
         expect(page).to have_css("#instruction .fr-alert", text: "Les états « En cours », « Refusé » et « Traité » ne sont proposés")
         expect(page).to have_link(exact_text: "Télécharger l'archive de la pièce reçue (ZIP)", count: 2)
-        expect(page.find("#instruction .fr-alert")).to have_link("Actualiser la page", href: "/teledossiers/#{delivery_id}")
+        expect(page.find("#instruction .fr-alert")).to have_no_link("Actualiser la page")
         expect(page).to have_select("Nouvel état", options: ["En attente de compléments"])
         expect(page).to have_css("#instruction .fr-alert + div select#etat")
       end
@@ -2233,6 +2233,52 @@ RSpec.describe "Portail::Deliveries", type: :request do
             expect(page).to have_no_text("Téléchargez une pièce pour faire avancer ce télédossier")
           end
         end
+      end
+    end
+
+    context "download wait" do
+      # Seule la relecture qui suit un téléchargement se fait en morphing, à sa demande : posé sur la
+      # page, le morphing vaudrait aussi pour le retour d'un changement d'état, et garderait la saisie
+      # qui vient d'être envoyée.
+      it "leaves morphing to the refresh that follows a download" do
+        sign_in_member
+        expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(build(:portail_delivery))
+
+        get "/teledossiers/#{delivery_id}"
+
+        page = Capybara.string(response.body)
+        expect(page).to have_no_css("meta[name='turbo-refresh-method']", visible: :all)
+        expect(page).to have_no_css("meta[name='turbo-refresh-scroll']", visible: :all)
+      end
+
+      # Fermée au rendu, ouverte par le script quand un téléchargement tarde : tout ce qu'elle peut
+      # dire vient du serveur, en I18n. Sans bouton Fermer d'en-tête, mais Échap la ferme.
+      it "renders the wait window, closed, with every text it may show" do
+        sign_in_member
+        expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(build(:portail_delivery))
+
+        get "/teledossiers/#{delivery_id}"
+
+        expect(response).to have_http_status(:success)
+        page = Capybara.string(response.body)
+        wrapper = "[data-controller='download-wait'][data-download-wait-open-delay-value='3000']" \
+          "[data-download-wait-started-duration-value='1000'][data-download-wait-poll-interval-value='500']" \
+          "[data-download-wait-tip-interval-value='8000']"
+        expect(page).to have_css("#{wrapper} a[data-download-wait-target='link']", count: 3)
+        expect(page).to have_css("#{wrapper} dialog#download-wait.fr-modal[data-fr-concealing-backdrop='false']" \
+          "[data-download-wait-target='dialog'][aria-labelledby='download-wait-title']:not([open])", visible: :all)
+        dialog = page.find("dialog#download-wait", visible: :all)
+        expect(dialog).to have_no_css(".fr-btn--close", visible: :all)
+        expect(dialog).to have_css(".fr-stepper [data-download-wait-target='stepper'][data-fr-steps='3']", visible: :all)
+        expect(dialog).to have_css("[data-download-wait-target='message'][role='status']", visible: :all)
+        expect(dialog).to have_css("[data-download-wait-target='fallback'][hidden]", visible: :all)
+        expect(dialog).to have_css("[data-download-wait-target='footer'][hidden] button", visible: :all, exact_text: "Fermer")
+        expect(dialog).to have_css(".fr-alert--warning.fr-alert--sm", visible: :all,
+          text: "Ne quittez pas cette page et ne cliquez pas à nouveau")
+        texts = Nokogiri::HTML5(response.body).css("dialog#download-wait template").map { it.children.text.strip }
+        expect(texts).to include("Préparation du téléchargement", "Préparation de l'archive",
+          "Vérifiez vos téléchargements", "Récupération du fichier", "Rassemblement des pièces dans l'archive",
+          "En préparation depuis %{elapsed}")
       end
     end
 

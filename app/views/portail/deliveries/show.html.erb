@@ -72,6 +72,12 @@
   </dl>
 </div>
 
+<%# Tout ce qui porte un lien de téléchargement, et la fenêtre qui en accompagne l'attente. Les
+    délais viennent de Portail::DownloadWaitHelper ; ceux propres à chaque lien, du lien. %>
+<%= tag.div data: {controller: "download-wait",
+      download_wait_open_delay_value: Portail::DownloadWaitHelper::OPEN_DELAY.in_milliseconds.to_i,
+      download_wait_started_duration_value: Portail::DownloadWaitHelper::STARTED_DURATION.in_milliseconds.to_i,
+      download_wait_poll_interval_value: 500, download_wait_tip_interval_value: 8000} do %>
 <%= render "portail/deliveries/instruction", delivery: @delivery, data_stream: @data_stream,
       message: @state_message, form_open: @state_form_open.present? %>
 
@@ -114,5 +120,8 @@
 </section>
 
 <%= render "portail/deliveries/history", delivery: @delivery %>
+
+<%= render "portail/deliveries/download_wait" %>
+<% end %>
 
 <%= link_to t(".back"), teledossiers_path, class: "fr-link fr-icon-arrow-left-line fr-link--icon-left" %>

@@ -50,6 +50,71 @@ RSpec.describe "Portail::Attachments", type: :request do
       expect(response.headers["ETag"]).to be_nil
     end
 
+    describe "start signal" do
+      let(:token) { "0123456789abcdef0123456789abcdef" }
+
+      def start_cookies = Array(response.headers["Set-Cookie"]).flat_map { it.split("\n") }.grep(/\Atelechargement-/)
+
+      def serve_piece
+        expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(build(:portail_delivery))
+        expect(Portail::HubAPI::Attachments).to receive(:download).and_return(piece_file("%PDF-1.7".b))
+      end
+
+      # La page qui a demandé la pièce guette ce cookie pour savoir que le fichier part : lisible
+      # par elle, donc sans HttpOnly, et bref.
+      it "signals the start of the download to the page that asked for it" do
+        sign_in_member
+        serve_piece
+
+        get path, params: {jeton: token}
+
+        expect(response).to have_http_status(:success)
+        expect(start_cookies.size).to eq(1)
+        cookie = start_cookies.first
+        expect(cookie).to start_with("telechargement-#{token}=1;")
+        expect(cookie).to include("path=/")
+        expect(cookie).to match(/samesite=lax/i)
+        expect(cookie).to match(/expires=/i)
+        expect(cookie).not_to match(/httponly/i)
+      end
+
+      it "signals nothing without a token or with a malformed one" do
+        sign_in_member
+
+        [nil, "abc", "0123456789abcdef0123456789abcdeg", "#{token}0"].each do |candidate|
+          serve_piece
+          get path, params: {jeton: candidate}.compact
+
+          expect(response).to have_http_status(:success)
+          expect(start_cookies).to be_empty, candidate.inspect
+        end
+      end
+
+      it "signals nothing when the download is refused" do
+        agent = sign_in_member
+        refusals = {
+          "a delivery that does not exist" => -> { expect(Portail::HubAPI::Deliveries).to receive(:find).and_raise(Portail::HubAPI::NotFound) },
+          "a full history" => -> {
+            expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(build(:portail_delivery))
+            expect(Portail::HubAPI::Attachments).to receive(:download).and_raise(Portail::HubAPI::EventLimitReached)
+          },
+          "an upstream failure" => -> { expect(Portail::HubAPI::Deliveries).to receive(:find).and_raise(Portail::HubAPI::Unavailable) },
+          "an account without a name" => -> {
+            agent.update!(first_name: nil, last_name: nil)
+            expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(build(:portail_delivery))
+          }
+        }
+
+        refusals.each do |refusal, arrange|
+          arrange.call
+          get path, params: {jeton: token}
+
+          expect(response).not_to have_http_status(:success), refusal
+          expect(start_cookies).to be_empty, refusal
+        end
+      end
+    end
+
     # Le contenu ne fait que traverser : le fichier ne survit pas à son envoi.
     it "leaves no file behind once the piece is sent" do
       sign_in_member
