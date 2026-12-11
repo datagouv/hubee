@@ -275,6 +275,20 @@ fr:
             one: "Télécharger %{count} pièce reçue sur %{total}"
             other: "Télécharger %{count} pièces reçues sur %{total}"
         hint: "Sans les pièces non reçues : l'état de chacune figure dans les tableaux."
+      # L'amont refuse tout événement au-delà de la limite : le détail prévient deux places avant.
+      history_limit:
+        # Presque plein dès le seuil, plein à la limite : le télédossier est alors déjà bloqué.
+        title: L'historique de ce télédossier est presque plein
+        title_full: L'historique de ce télédossier est plein
+        text: "Il compte %{count} événements : HubEE ne peut plus en enregistrer que %{left}. Pour ne pas bloquer ce télédossier en cours de route, les téléchargements et les changements d'état sont suspendus."
+        text_full: "Il compte %{count} événements, le maximum : HubEE n'en enregistre plus aucun. Les téléchargements et les changements d'état sont suspendus."
+        support: "Contactez le support en précisant le numéro du télédossier : "
+        fill:
+          nearly_full: presque plein
+          full: plein
+        states_notice: "Changements d'état suspendus : l'historique est %{fill} (%{count} événements sur %{limit}). Contactez le support."
+        downloads_notice: "Téléchargements suspendus : l'historique est %{fill} (%{count} événements sur %{limit}). Contactez le support."
+        badge: "%{count} événements sur %{limit}"
       attachment_states:
         pending: En attente
         received: Reçue

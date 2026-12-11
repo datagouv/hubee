@@ -55,6 +55,10 @@ module Portail
     end
 
     def delivery_retrieval_callout(delivery, data_stream)
+      # Historique presque plein : inviter à télécharger contredirait des liens grisés, l'annonce
+      # dit déjà quoi faire.
+      return if delivery.history_nearly_full?
+
       states = Access::StateTransitions.withheld_until_retrieved(delivery, data_stream)
       return if states.empty?
 
@@ -127,13 +131,21 @@ module Portail
     def delivery_attachment_access(attachment, delivery)
       return delivery_attachment_state(attachment) unless attachment.state_received?
 
+      label = safe_join([t("portail.deliveries.attachments.download"),
+        tag.span(", #{delivery_attachment_name(attachment)}", class: "fr-sr-only")])
+      # Historique presque plein : un téléchargement y ajouterait un événement. Le DSFR désactive un
+      # lien en lui ôtant son `href`, `role` et `aria-disabled` le disant aux lecteurs d'écran.
+      if delivery.history_nearly_full?
+        return tag.a(label, class: "fr-link fr-link--download delivery-download-link", role: "link",
+          aria: {disabled: true})
+      end
+
       link_to teledossier_piece_path(delivery.id, attachment.id),
         class: "fr-link fr-link--download delivery-download-link",
         # Surtout pas `download` : il enregistrerait la réponse quelle qu'elle soit, page d'erreur
         # comprise. `turbo: false` : Turbo ne sait pas suivre une réponse qui n'est pas du HTML.
         data: {turbo: false} do
-        safe_join([t("portail.deliveries.attachments.download"),
-          tag.span(", #{delivery_attachment_name(attachment)}", class: "fr-sr-only")])
+        label
       end
     end
 
