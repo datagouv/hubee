@@ -7,6 +7,7 @@ module Portail
     include NestedInDelivery
     include DownloadRefusals
     include ChunkedSending
+    include DownloadStartSignal
 
     # Un seul callback pour les deux : la pièce se cherche dans le télédossier, l'ordre est ici.
     before_action :set_delivery_and_attachment, only: :show
@@ -25,6 +26,7 @@ module Portail
 
       # Un type neutre : le type annoncé par l'amont ne décide pas qu'un fichier s'ouvre dans
       # l'onglet de l'agent. Le contenu ne fait que traverser, sous `no-store`.
+      signal_download_start
       send_in_chunks(result.file, filename: SafeFilename.for(@attachment.filename), type: "application/octet-stream")
     end
 
