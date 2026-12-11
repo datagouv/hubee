@@ -148,10 +148,23 @@ Fonctionnalité: Les abonnements de la structure
     Alors il lit "Les 5 adresses seront prévenues par courriel : « Une fois par jour »."
     Et la fiche liste les destinataires "nouveau@commune.fr, a@commune.fr, b@commune.fr, c@commune.fr, collegue@example.gouv.fr"
 
+  # Une adresse hors des suggestions s'ajoute sans connaître la touche Entrée : par l'option qui la propose en tête
+  # de liste. Le compte des adresses suit.
+  @javascript
+  Scénario: Une adresse hors des suggestions s'ajoute par l'option « Ajouter », comme une suggestion
+    Étant donné il est administrateur local habilité sur le seul flux "CERTDC"
+    Et l'API amont sert à sa structure l'abonnement "COURRIELS" qui prévient "contact@commune.fr"
+    Et il s'est connecté
+    Quand il ouvre la modification de l'abonnement "Flux à courriels – COURRIELS"
+    Alors il lit "1 adresse sera prévenue"
+    Quand il tape "nouveau@commune.fr" et choisit la suggestion "Ajouter « nouveau@commune.fr »"
+    Alors les adresses retenues sont "contact@commune.fr, nouveau@commune.fr"
+    Et il lit "2 adresses seront prévenues"
+
   # Rien n'est ignoré en silence : l'adresse refusée reste dans le champ, le message dit pourquoi, et le
   # bloc reste visible tant qu'il porte une erreur.
   @javascript
-  Scénario: Une adresse invalide ou en double reste dans le champ, signalée
+  Scénario: Une adresse invalide, en double ou au-delà de 12 reste dans le champ, signalée
     Étant donné il est administrateur local habilité sur le seul flux "CERTDC"
     Et l'API amont sert à sa structure l'abonnement "COURRIELS" qui prévient "contact@commune.fr"
     Et il s'est connecté
@@ -162,10 +175,15 @@ Fonctionnalité: Les abonnements de la structure
     Quand il saisit l'adresse "Contact@Commune.fr" puis Entrée
     Alors le champ des adresses contient "Contact@Commune.fr"
     Et il lit "Adresses destinataires : « Contact@Commune.fr » figure déjà dans la liste"
+    Quand il vide le champ des adresses
+    Et il colle les adresses "a1@commune.fr, a2@commune.fr, a3@commune.fr, a4@commune.fr, a5@commune.fr, a6@commune.fr, a7@commune.fr, a8@commune.fr, a9@commune.fr, a10@commune.fr, a11@commune.fr, a12@commune.fr"
+    Alors l'ajout est annoncé "11 adresses ajoutées"
+    Et le champ des adresses contient "a12@commune.fr"
+    Et il lit "Adresses destinataires : 12 adresses au plus, retirez-en une"
     Quand il choisit "Aucun courriel"
     Alors les adresses sont affichées
     Quand il vide le champ des adresses
-    Alors il ne lit pas "Adresses destinataires : « Contact@Commune.fr » figure déjà dans la liste"
+    Alors il ne lit pas "Adresses destinataires : 12 adresses au plus, retirez-en une"
     Et les adresses sont masquées
 
   # Aller chercher la fin de l'adresse dans un autre onglet ne la coupe pas : seule la sortie du champ

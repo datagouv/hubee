@@ -28,6 +28,13 @@ module Portail
       t("portail.subscriptions.email_frequencies.#{configuration.frequency}.hint", default: nil)
     end
 
+    # Combien d'adresses seront prévenues. Le français met 0 au singulier : « aucune » se dit à part.
+    def subscription_recipients_count(count)
+      return t("portail.subscriptions.settings_form.recipients_count.zero") if count.zero?
+
+      t("portail.subscriptions.settings_form.recipients_count", count:)
+    end
+
     # Un identifiant de connexion à l'écran : de quoi le reconnaître, pas de quoi le recopier. Le
     # masque est fixe, il ne trahit pas la longueur ; la valeur entière ne sert qu'à la copie.
     def masked_credential(value) = "#{value.first(4)}••••••••"

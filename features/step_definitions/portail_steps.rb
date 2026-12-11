@@ -1011,7 +1011,8 @@ end
 
 Alors("la fiche liste les destinataires {string}") do |addresses|
   expect(page).to have_current_path(%r{\A/abonnements/[^/]+\z})
-  expect(page.all("ul[aria-label='Destinataires'] li").map(&:text)).to eq(addresses.split(", "))
+  # Au-delà de trois, les adresses sont repliées : toutes comptent.
+  expect(page.all("#subscription-recipients li", visible: :all).map { it.text(:all) }).to eq(addresses.split(", "))
 end
 
 # Le référentiel de hub-api fait l'existence et le nom d'un éditeur ; la correspondance, en base, dit quelles

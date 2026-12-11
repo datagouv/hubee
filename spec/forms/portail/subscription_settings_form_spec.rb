@@ -263,12 +263,12 @@ RSpec.describe Portail::SubscriptionSettingsForm do
       expect(recipient_errors(settings)).to eq(["Adresses destinataires : « A@Commune.fr » figure déjà dans la liste"])
     end
 
-    it "accepts up to 10 000 characters of joined addresses, and no more" do
-      long = "#{"a" * 4995}@x.fr"
+    it "accepts up to 12 addresses, and no more" do
+      addresses = (1..13).map { "agent#{it}@commune.fr" }
 
-      expect(form(reading, emails: emails("daily"), notification_recipients: [long, "#{"b" * 4994}@x.fr"])).to be_valid
-      expect(recipient_errors(form(reading, emails: emails("daily"), notification_recipients: [long, "#{"b" * 4995}@x.fr"])))
-        .to eq(["Adresses destinataires : la liste dépasse 10 000 caractères, retirez des adresses"])
+      expect(form(reading, emails: emails("daily"), notification_recipients: addresses.first(12))).to be_valid
+      expect(recipient_errors(form(reading, emails: emails("daily"), notification_recipients: addresses)))
+        .to eq(["Adresses destinataires : 12 adresses au plus, retirez-en une"])
     end
 
     it "refuses an unknown frequency" do
@@ -319,6 +319,17 @@ RSpec.describe Portail::SubscriptionSettingsForm do
         notification_recipients_input: "b@commune.fr pas-une-adresse A@commune.fr b@commune.fr")
 
       expect(settings.recipient_input).to eq("pas-une-adresse, A@commune.fr, b@commune.fr")
+    end
+
+    it "leaves in the field the typed addresses beyond the maximum, with the message on the field" do
+      tags = (1..11).map { "agent#{it}@commune.fr" }
+      settings = form(reading, emails: emails("daily"), notification_recipients: tags,
+        notification_recipients_input: "agent12@commune.fr agent13@commune.fr")
+      settings.validate
+
+      expect(settings.recipient_tags).to eq(tags + ["agent12@commune.fr"])
+      expect(settings.recipient_input).to eq("agent13@commune.fr")
+      expect(settings.recipient_messages).to eq([["Adresses destinataires : 12 adresses au plus, retirez-en une", :field, nil]])
     end
 
     it "is empty without typed text" do

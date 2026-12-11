@@ -4,13 +4,13 @@ import { Controller } from "@hotwired/stimulus"
 const EMAIL = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/
 const SEPARATORS = /[\s,;]+/
 
-// Les adresses destinataires en tags. Une adresse invalide ou en double reste dans le champ, signalée : rien
+// Les adresses destinataires en tags. Une adresse invalide, en double ou au-delà du maximum reste dans le champ, signalée : rien
 // n'est jeté en silence. Chaque changement des messages est signalé (`email-recipients:changed`) : le bloc,
 // caché avec « Aucun courriel » sauf en erreur, se rejuge (contrôleur conditional-field).
 export default class extends Controller {
-  static targets = ["group", "tags", "tag", "template", "input", "listbox", "option", "messages", "status"]
+  static targets = ["group", "addOption", "count", "tags", "tag", "template", "input", "listbox", "option", "messages", "status"]
   static values = {
-    removeLabel: String, addedOne: String, addedMany: String, invalidMessage: String, takenMessage: String
+    removeLabel: String, addLabel: String, countNone: String, countOne: String, countMany: String, addedOne: String, addedMany: String, invalidMessage: String, takenMessage: String, max: Number, tooManyMessage: String
   }
 
   keydown(event) {
@@ -59,6 +59,9 @@ export default class extends Controller {
       } else if (this.chosen.includes(address.toLowerCase())) {
         kept.push(address)
         errors.push(this.takenMessageValue.replace("%{address}", address))
+      } else if (this.tagTargets.length >= this.maxValue) {
+        kept.push(address)
+        if (!errors.includes(this.tooManyMessageValue)) errors.push(this.tooManyMessageValue)
       } else {
         this.addTag(address)
         added.push(address)
@@ -69,6 +72,7 @@ export default class extends Controller {
     this.messagesTarget.append(...errors.map((error) => this.message(error)))
     this.announce(added)
     this.showState()
+    this.countTarget.textContent = this.countText(this.tagTargets.length)
   }
 
   // Le DSFR a déjà retiré le bouton et donné le focus au tag voisin ; sans voisin, le champ le reprend.
@@ -79,6 +83,7 @@ export default class extends Controller {
     event.currentTarget.remove()
     this.dropMessages((message) => message.dataset.place === "list" || message.dataset.address?.toLowerCase() === address)
     this.showState()
+    this.countTarget.textContent = this.countText(this.tagTargets.length)
     if (!this.hasTagTarget) this.inputTarget.focus()
   }
 
@@ -138,13 +143,29 @@ export default class extends Controller {
     else this.statusTarget.textContent = this.addedManyValue.replace("%{count}", added.length)
   }
 
+  // Les suggestions qui commencent par le texte tapé, et en tête l'adresse tapée elle-même, valide, quand aucune
+  // suggestion ne l'est déjà : de quoi l'ajouter sans connaître la touche Entrée.
   showMatchingOptions(typed) {
     const chosen = this.chosen
+    const suggested = this.optionTargets.filter((option) => option !== this.addOptionTarget)
+    const address = this.inputTarget.value.trim()
+    const addable = EMAIL.test(address) && !chosen.includes(typed) && !suggested.some((option) => option.dataset.address === typed)
+    this.addOptionTarget.dataset.address = address
+    this.addOptionTarget.textContent = this.addLabelValue.replace("%{address}", address)
+    this.addOptionTarget.hidden = !addable
     return this.optionTargets.filter((option) => {
       option.setAttribute("aria-selected", "false")
-      option.hidden = !option.dataset.address.startsWith(typed) || chosen.includes(option.dataset.address)
+      if (option !== this.addOptionTarget) {
+        option.hidden = !option.dataset.address.startsWith(typed) || chosen.includes(option.dataset.address)
+      }
       return !option.hidden
     })
+  }
+
+  countText(count) {
+    if (count === 0) return this.countNoneValue
+    if (count === 1) return this.countOneValue
+    return this.countManyValue.replace("%{count}", count)
   }
 
   move(step) {

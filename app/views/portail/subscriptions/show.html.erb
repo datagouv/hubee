@@ -109,25 +109,34 @@
       <h2 class="fr-h6 fr-mb-2w">
         <span class="fr-icon-mail-line fr-mr-1w" aria-hidden="true"></span><%= t(".emails") %>
       </h2>
-      <%# Un réglage, pas un statut : du texte, le badge reste à l'état de l'abonnement. %>
-      <p class="fr-text--lg fr-text--bold fr-mb-1v"><%= subscription_email_frequency(@emails) %></p>
-      <% if (hint = subscription_email_frequency_hint(@emails)) %>
-        <p class="fr-text--sm fr-text-mention--grey fr-mb-2w"><%= hint %></p>
-      <% end %>
-      <%# Sans courriel, les adresses conservées ne reçoivent rien : les montrer le ferait croire. %>
-      <% if @emails.sends_emails? %>
-        <% if @emails.recipients.any? %>
-          <ul class="fr-raw-list" aria-label="<%= t(".recipients") %>">
-            <% @emails.recipients.each do |recipient| %>
-              <li class="fr-mb-1v">
-                <span class="fr-icon-mail-line fr-icon--sm fr-mr-1w" aria-hidden="true"></span><%= recipient %>
-              </li>
+      <%# Un réglage, pas un statut : du texte, le badge reste à l'état de l'abonnement. Fréquence et destinataires
+          en couples intitulé/valeur, comme le récapitulatif du haut de la fiche. %>
+      <dl class="subscription-emails fr-mb-0">
+        <dt class="fr-hint-text fr-mb-1v"><%= t(".frequency") %></dt>
+        <dd class="<%= @emails.sends_emails? ? "fr-mb-2w" : "fr-mb-0" %>">
+          <p class="fr-text--bold fr-mb-0"><%= subscription_email_frequency(@emails) %></p>
+          <% if (hint = subscription_email_frequency_hint(@emails)) %>
+            <p class="fr-text--sm fr-text-mention--grey fr-mb-0"><%= hint %></p>
+          <% end %>
+        </dd>
+        <%# Sans courriel, les adresses conservées ne reçoivent rien : les montrer le ferait croire. %>
+        <% if @emails.sends_emails? %>
+          <dt class="fr-hint-text fr-mb-1v"><%= t(".recipients") %></dt>
+          <dd class="fr-mb-0" id="subscription-recipients">
+            <% if @emails.recipients.any? %>
+              <p class="fr-text--sm fr-mb-1w"><%= subscription_recipients_count(@emails.recipients.size) %></p>
+              <%# Toutes les adresses, en deux colonnes à filets : chacune se distingue de sa voisine. %>
+              <ul class="fr-raw-list subscription-recipients-list" aria-label="<%= t(".recipients") %>">
+                <% @emails.recipients.each do |recipient| %>
+                  <li class="fr-text--sm fr-mb-0 fr-py-1w"><%= recipient %></li>
+                <% end %>
+              </ul>
+            <% else %>
+              <p class="fr-text-mention--grey fr-mb-0"><%= t(".no_recipient") %></p>
             <% end %>
-          </ul>
-        <% else %>
-          <p class="fr-text-mention--grey fr-mb-0"><%= t(".no_recipient") %></p>
+          </dd>
         <% end %>
-      <% end %>
+      </dl>
     </section>
   </div>
 </div>
