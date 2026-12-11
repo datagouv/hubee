@@ -7,6 +7,11 @@ module Portail
     :id, :number, :state, :data_stream_code, :recipient, :transmitted_at, :updated_at,
     :applicant, :attachments, :events
   ) do
+    # L'amont refuse un événement au-delà de 57 ; l'annonce laisse deux places avant ce refus.
+    # `self::` : dans ce bloc, une constante nue irait se ranger dans `Portail`.
+    self::HISTORY_LIMIT = 57
+    self::HISTORY_ALERT_THRESHOLD = 55
+
     # `default:` : l'amont peut ajouter un état sans nous prévenir. `blank?` à part : I18n
     # résoudrait la clé tronquée vers son parent, le Hash entier des libellés.
     def self.state_label(state)
@@ -17,6 +22,15 @@ module Portail
 
     # Le dépôt d'abord : dans l'archive, ses pièces gardent leur nom face à une pièce ajoutée homonyme.
     def all_attachments = attachments + events.flat_map(&:attachments)
+
+    # Assez près de la limite pour griser les actions qui ajouteraient un événement.
+    def history_nearly_full? = events.size >= Delivery::HISTORY_ALERT_THRESHOLD
+
+    # Jamais négatif : l'amont peut servir plus que sa limite (relevé antérieur, limite abaissée).
+    def history_places_left = [Delivery::HISTORY_LIMIT - events.size, 0].max
+
+    # À la limite, le télédossier est déjà bloqué : l'annonce le dit autrement.
+    def history_full? = history_places_left.zero?
 
     def received_attachments = attachments.select(&:state_received?)
 
