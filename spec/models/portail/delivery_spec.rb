@@ -123,6 +123,37 @@ RSpec.describe Portail::Delivery do
     end
   end
 
+  describe "#history_nearly_full?" do
+    it "is false at 54 events" do
+      expect(build(:portail_delivery, events: build_list(:portail_event, 54)).history_nearly_full?).to be(false)
+    end
+
+    it "is true from 55 events" do
+      expect(build(:portail_delivery, events: build_list(:portail_event, 55)).history_nearly_full?).to be(true)
+    end
+  end
+
+  describe "#history_full?" do
+    it "is false with a place left" do
+      expect(build(:portail_delivery, events: build_list(:portail_event, 56)).history_full?).to be(false)
+    end
+
+    it "is true at the upstream limit" do
+      expect(build(:portail_delivery, events: build_list(:portail_event, 57)).history_full?).to be(true)
+    end
+  end
+
+  describe "#history_places_left" do
+    it "counts the events the upstream still takes" do
+      expect(build(:portail_delivery, events: build_list(:portail_event, 55)).history_places_left).to eq(2)
+    end
+
+    # L'amont peut servir plus que sa limite (relevé antérieur, limite abaissée) : jamais négatif.
+    it "is zero at the limit and beyond" do
+      expect(build(:portail_delivery, events: build_list(:portail_event, 58)).history_places_left).to eq(0)
+    end
+  end
+
   describe "#archive_filename" do
     # La convention nomme l'heure de Paris, quel que soit le fuseau de l'instant courant.
     seasons = {
