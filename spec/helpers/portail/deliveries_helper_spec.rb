@@ -182,6 +182,17 @@ RSpec.describe Portail::DeliveriesHelper, type: :helper do
       expect(Capybara.string(badge)).to have_css("p.fr-badge.fr-badge--sm.fr-badge--error", text: "Corrompue")
       expect(Capybara.string(badge)).to have_no_link
     end
+
+    # Le DSFR désactive un lien en lui ôtant son `href` ; le nom accessible reste celui de la pièce.
+    it "renders a disabled link, named after the piece, when the history is nearly full" do
+      full = build(:portail_delivery, events: build_list(:portail_event, 55))
+
+      page = Capybara.string(helper.delivery_attachment_access(build(:portail_attachment, filename: "recue.pdf"), full))
+
+      expect(page).to have_css("a.fr-link.fr-link--download.delivery-download-link[role='link'][aria-disabled='true']:not([href])")
+      expect(page).to have_css("a", exact_text: "Télécharger, recue.pdf")
+      expect(page).to have_no_css("a[href]")
+    end
   end
 
   describe "#delivery_archive_access" do
@@ -189,6 +200,16 @@ RSpec.describe Portail::DeliveriesHelper, type: :helper do
       build(:portail_delivery, id: "94b1b09d-b47f-4480-9b48-93b8b36108f2",
         attachments: states.map { |state| build(:portail_attachment, state:) },
         events: [build(:portail_event, attachments: added.map { |state| build(:portail_attachment, state:) })])
+    end
+
+    it "renders a disabled archive link, with its label, when the history is nearly full" do
+      full = build(:portail_delivery, events: build_list(:portail_event, 55))
+
+      page = Capybara.string(helper.delivery_archive_access(full))
+
+      expect(page).to have_css("a.fr-link--download.delivery-archive-link[role='link'][aria-disabled='true']:not([href])",
+        exact_text: "Télécharger l'archive de la pièce reçue (ZIP)")
+      expect(page).to have_no_css("a[href]")
     end
 
     # Le compte dit ce que l'agent recevra ; le total ne s'ajoute que quand il en manque. Le format

@@ -18,6 +18,10 @@
 
 <h1><%= t(".heading", number: @delivery.number) %></h1>
 
+<% if @delivery.history_nearly_full? %>
+  <%= render "portail/deliveries/history_limit_alert", delivery: @delivery %>
+<% end %>
+
 <h2 class="fr-h4"><%= t(".summary") %></h2>
 <%# Le dossier situé avant ce qu'on peut en faire. Une seule largeur pour les cinq champs : les
     colonnes s'alignent d'une ligne à l'autre à toutes les largeurs. Les icônes DSFR se posent en
@@ -79,6 +83,9 @@
     </div>
     <%= delivery_archive_access(@delivery) %>
   </div>
+  <% if @delivery.history_nearly_full? %>
+    <%= render "portail/deliveries/history_limit_notice", delivery: @delivery, notice: :downloads_notice %>
+  <% end %>
   <% if @delivery.attachments.any? %>
     <%# Caption « du dépôt » : elle distingue ce tableau de ceux des pièces ajoutées ensuite. %>
     <%= render "portail/deliveries/attachments", attachments: @delivery.attachments, caption: t(".deposit_attachments"),

@@ -97,6 +97,19 @@ RSpec.describe "Portail::Deliveries::States", type: :request do
       expect(Capybara.string(response.body)).to have_text("L'état du télédossier a été modifié")
     end
 
+    # Le détail rendu sur un refus est le même détail : l'annonce y reste.
+    it "keeps the nearly full announcement when it renders a refusal" do
+      sign_in_member
+      expect(Portail::HubAPI::Deliveries).to receive(:find)
+        .and_return(build(:portail_delivery, state: "in_progress", events: build_list(:portail_event, 55)))
+      expect(Portail::HubAPI::Deliveries).not_to receive(:change_state)
+
+      patch path, params: {etat: ""}
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(Capybara.string(response.body)).to have_text("L'historique de ce télédossier est presque plein")
+    end
+
     it "refuses a move with no state at all" do
       sign_in_member
       serve
