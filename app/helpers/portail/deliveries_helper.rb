@@ -144,7 +144,8 @@ module Portail
         class: "fr-link fr-link--download delivery-download-link",
         # Surtout pas `download` : il enregistrerait la réponse quelle qu'elle soit, page d'erreur
         # comprise. `turbo: false` : Turbo ne sait pas suivre une réponse qui n'est pas du HTML.
-        data: {turbo: false} do
+        data: download_wait_link_data(kind: "piece", name: delivery_attachment_name(attachment),
+          byte_size: attachment.byte_size) do
         label
       end
     end
@@ -156,6 +157,16 @@ module Portail
 
       render "portail/deliveries/archive_access", delivery:, label: delivery_archive_label(delivery),
         complete: delivery_archive_complete?(delivery)
+    end
+
+    # Ce que la fenêtre d'attente dit de l'archive : son contenu, et la somme des tailles des pièces
+    # reçues, inconnue dès qu'une manque. La taille compressée, elle, ne se sait qu'à la fin.
+    def delivery_archive_wait_data(delivery)
+      received = delivery.all_received_attachments
+      sizes = received.map(&:byte_size)
+      download_wait_link_data(kind: "archive",
+        name: t("portail.download_wait.archive_name", count: received.size),
+        byte_size: (sizes.sum unless sizes.include?(nil)))
     end
 
     def delivery_archive_label(delivery)

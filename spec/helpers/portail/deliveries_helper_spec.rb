@@ -183,6 +183,17 @@ RSpec.describe Portail::DeliveriesHelper, type: :helper do
       expect(Capybara.string(badge)).to have_no_link
     end
 
+    # Le clic ouvre la fenêtre d'attente si la préparation tarde : le lien dit ce qu'elle annoncera.
+    it "wires an active link to the waiting dialog" do
+      link = helper.delivery_attachment_access(build(:portail_attachment, filename: "recue.pdf"), delivery)
+
+      expect(Capybara.string(link)).to have_css(
+        "a[data-action='click->download-wait#start'][data-download-wait-target='link']" \
+        "[data-download-wait-kind-param='piece'][data-download-wait-name-param='recue.pdf']" \
+        "[data-download-wait-range-param=\"moins d'une minute\"][data-turbo='false']"
+      )
+    end
+
     # Le DSFR désactive un lien en lui ôtant son `href` ; le nom accessible reste celui de la pièce.
     it "renders a disabled link, named after the piece, when the history is nearly full" do
       full = build(:portail_delivery, events: build_list(:portail_event, 55))
@@ -192,6 +203,7 @@ RSpec.describe Portail::DeliveriesHelper, type: :helper do
       expect(page).to have_css("a.fr-link.fr-link--download.delivery-download-link[role='link'][aria-disabled='true']:not([href])")
       expect(page).to have_css("a", exact_text: "Télécharger, recue.pdf")
       expect(page).to have_no_css("a[href]")
+      expect(page).to have_no_css("a[data-action]")
     end
   end
 
@@ -202,6 +214,30 @@ RSpec.describe Portail::DeliveriesHelper, type: :helper do
         events: [build(:portail_event, attachments: added.map { |state| build(:portail_attachment, state:) })])
     end
 
+    # Le nom dit ce qui se prépare ; la taille, somme des pièces reçues, ne sert qu'à la fourchette.
+    it "wires the archive link to the waiting dialog, sized by the received pieces" do
+      delivery = build(:portail_delivery, attachments: [
+        build(:portail_attachment, byte_size: 30.megabytes),
+        build(:portail_attachment, byte_size: 2_000.megabytes),
+        build(:portail_attachment, state: "pending", byte_size: 5_000.megabytes)
+      ])
+
+      page = Capybara.string(helper.delivery_archive_access(delivery))
+
+      expect(page).to have_css("a.delivery-archive-link[data-action='click->download-wait#start']" \
+        "[data-download-wait-kind-param='archive'][data-download-wait-name-param='Archive des 2 pièces reçues']" \
+        "[data-download-wait-range-param='1 à 2 minutes']")
+    end
+
+    it "names no range for an archive with a piece of unknown size" do
+      delivery = build(:portail_delivery, attachments: [build(:portail_attachment, byte_size: nil)])
+
+      page = Capybara.string(helper.delivery_archive_access(delivery))
+
+      expect(page).to have_css("a.delivery-archive-link[data-download-wait-name-param='Archive de la pièce reçue']")
+      expect(page).to have_no_css("a[data-download-wait-range-param]")
+    end
+
     it "renders a disabled archive link, with its label, when the history is nearly full" do
       full = build(:portail_delivery, events: build_list(:portail_event, 55))
 
@@ -210,6 +246,7 @@ RSpec.describe Portail::DeliveriesHelper, type: :helper do
       expect(page).to have_css("a.fr-link--download.delivery-archive-link[role='link'][aria-disabled='true']:not([href])",
         exact_text: "Télécharger l'archive de la pièce reçue (ZIP)")
       expect(page).to have_no_css("a[href]")
+      expect(page).to have_no_css("a[data-action]")
     end
 
     # Le compte dit ce que l'agent recevra ; le total ne s'ajoute que quand il en manque. Le format
@@ -367,9 +404,9 @@ RSpec.describe Portail::DeliveriesHelper, type: :helper do
       expect(page).to have_css(".fr-alert.fr-alert--info h3.fr-alert__title", text: "Téléchargez une pièce pour faire avancer ce télédossier")
       expect(page).to have_css(".fr-alert p", text: "Les états « En cours », « Refusé » et « Traité » ne sont " \
         "proposés qu'une fois au moins une pièce jointe du télédossier téléchargée, par vous ou un autre agent")
-      # Un lien recharge la page, plutôt qu'une consigne de le faire.
-      expect(page.text.squish).to include("Téléchargement fait ? Actualiser la page")
-      expect(page).to have_link("Actualiser la page", href: "/teledossiers/94b1b09d-b47f-4480-9b48-93b8b36108f2")
+      # Le détail se met à jour seul après un téléchargement : plus de lien pour le recharger.
+      expect(page).to have_no_text("Téléchargement fait ?")
+      expect(page).to have_no_link("Actualiser la page")
       expect(page).to have_link(exact_text: "Télécharger l'archive de la pièce reçue (ZIP)",
         href: "/teledossiers/94b1b09d-b47f-4480-9b48-93b8b36108f2/archive")
       expect(page).to have_css("a.fr-link.fr-link--download.delivery-download-link.delivery-archive-link[data-turbo='false'] > span",
