@@ -73,12 +73,6 @@ module Hubee
     # Mot pour mot le message de l'exception levée ensuite, déjà journalisée.
     config.action_controller.log_warning_on_csrf_failure = false
 
-    # Les réglages d'un abonnement (réception, mode d'accès) ne sortent qu'avec l'éditeur délégué et les
-    # notifications : coupés tant que ceux-ci ne se règlent pas, sauf là où la variable les allume. Le
-    # développement et les tests les allument. À retirer, avec les routes et la fiche qui le lisent, quand
-    # tout se règle ensemble.
-    config.x.portail_subscription_settings = ENV["PORTAIL_SUBSCRIPTION_SETTINGS"] == "true"
-
     # config.eager_load_paths << Rails.root.join("extras")
 
     # Don't generate system test files.

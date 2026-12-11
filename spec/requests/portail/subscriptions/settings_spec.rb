@@ -1078,36 +1078,4 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       expect(ProviderSession.granted.sole.reauthentication_consumed_at).to be_nil
     end
   end
-
-  # Coupés, les réglages n'existent pas, même pour qui connaît l'adresse : ni l'amont ni ProConnect
-  # ne sont appelés, et la preuve reste intacte.
-  context "with the settings switched off" do
-    include_context "with the subscription settings switched off"
-
-    before do
-      sign_in_with_proof(data_stream_codes: ["CERTDC"])
-      expect(Portail::HubAPI::Subscriptions).not_to receive(:find)
-      expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
-      expect(Portail::ProConnect::Client).not_to receive(:reauthentication_logout_url)
-    end
-
-    it "answers not found to the form" do
-      get edit_path
-
-      expect(response).to have_http_status(:not_found)
-    end
-
-    it "answers not found to a submission, leaving the proof unused" do
-      submit(activation: "off")
-
-      expect(response).to have_http_status(:not_found)
-      expect(ProviderSession.granted.sole.reauthentication_consumed_at).to be_nil
-    end
-
-    it "answers not found to a departure for a reauthentication" do
-      post "#{edit_path}/reauthentification"
-
-      expect(response).to have_http_status(:not_found)
-    end
-  end
 end

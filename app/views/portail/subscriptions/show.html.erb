@@ -53,22 +53,19 @@
 </div>
 
 <%# La fiche n'est servie qu'à l'administrateur local, seul à pouvoir régler l'abonnement. Comme les
-    identifiants : sans preuve de réauthentification, ProConnect d'abord, qui ramène au formulaire.
-    Coupés (config/application.rb), les réglages n'apparaissent pas : leurs routes n'existent pas. %>
-<% if Rails.configuration.x.portail_subscription_settings %>
-  <section class="subscription-panel fr-p-3w fr-mb-4w fr-border-default--grey">
-    <h2 class="fr-h6 fr-mb-2w">
-      <span class="fr-icon-settings-5-line fr-mr-1w" aria-hidden="true"></span><%= t(".settings.heading") %>
-    </h2>
-    <p class="fr-mb-2w"><%= t(".settings.lead") %></p>
-    <% if @settings_reauthentication.unlocked? %>
-      <%= link_to t(".edit"), edit_abonnement_path(@subscription.id),
-            class: "fr-btn fr-btn--secondary fr-btn--icon-left fr-icon-edit-line" %>
-    <% else %>
-      <%= render "settings_reauthentication", subscription: @subscription %>
-    <% end %>
-  </section>
-<% end %>
+    identifiants : sans preuve de réauthentification, ProConnect d'abord, qui ramène au formulaire. %>
+<section class="subscription-panel fr-p-3w fr-mb-4w fr-border-default--grey">
+  <h2 class="fr-h6 fr-mb-2w">
+    <span class="fr-icon-settings-5-line fr-mr-1w" aria-hidden="true"></span><%= t(".settings.heading") %>
+  </h2>
+  <p class="fr-mb-2w"><%= t(".settings.lead") %></p>
+  <% if @settings_reauthentication.unlocked? %>
+    <%= link_to t(".edit"), edit_abonnement_path(@subscription.id),
+          class: "fr-btn fr-btn--secondary fr-btn--icon-left fr-icon-edit-line" %>
+  <% else %>
+    <%= render "settings_reauthentication", subscription: @subscription %>
+  <% end %>
+</section>
 
 <%# Deux blocs côte à côte : qui se connecte, qui est prévenu. Un petit titre chacun, la valeur
     mise en avant dessous. %>
@@ -93,12 +90,8 @@
           <% else %>
             <p class="fr-text--lg fr-text--bold fr-mb-0"><%= identifiers %></p>
           <% end %>
-        <%# Coupés, les réglages ne proposent pas « Solution interne » : l'ancien texte reste. %>
-        <% elsif Rails.configuration.x.portail_subscription_settings %>
-          <p class="fr-text--lg fr-text--bold fr-mb-0"><%= t(".editor_unset") %></p>
         <% else %>
-          <p class="fr-text--lg fr-text--bold fr-mb-1v"><%= t(".self_connected") %></p>
-          <p class="fr-text--sm fr-text-mention--grey fr-mb-0"><%= t(".self_connected_hint") %></p>
+          <p class="fr-text--lg fr-text--bold fr-mb-0"><%= t(".editor_unset") %></p>
         <% end %>
       </section>
     </div>

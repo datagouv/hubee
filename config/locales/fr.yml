@@ -629,8 +629,6 @@ fr:
         access_mode_unset: Non renseignée
         editor_identifiers: "SIRET %{siret} · Code INSEE %{insee_code}"
         editor_unset: Non renseigné
-        self_connected: Aucun
-        self_connected_hint: Votre structure se connecte elle-même à l'API.
         inactive: "Abonnement inactif : la structure ne reçoit pas de télédossiers par cet abonnement."
         scheduled: "Activation planifiée : la structure recevra les télédossiers de ce flux à partir du %{date}."
         no_recipient: Aucune adresse
