@@ -7,7 +7,8 @@ module Portail
     # conserve, même quand aucun courriel ne part.
     class DeliveryEmailConfiguration < Data.define(:frequency, :recipients)
       NO_EMAIL = "none"
-      FREQUENCIES = [NO_EMAIL, "daily", "twice_daily", "per_delivery"].freeze
+      # Dans l'ordre du formulaire : aucun courriel d'abord, puis de la plus fréquente à la moins fréquente.
+      FREQUENCIES = [NO_EMAIL, "per_delivery", "twice_daily", "daily"].freeze
 
       # Seule la fréquence « aucun » l'exclut : une fréquence inconnue ne permet pas d'affirmer
       # qu'aucun courriel ne part.

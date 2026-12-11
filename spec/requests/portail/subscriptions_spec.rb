@@ -392,17 +392,28 @@ RSpec.describe "Portail::Subscriptions", type: :request do
       end
 
       # La fréquence est un réglage, pas un statut : du texte, pas un badge.
-      it "names the frequency shortly, explains it beneath, and lists the recipients" do
+      it "names the frequency shortly, explains it beneath, and counts and lists the recipients" do
         show_subscription(delivery_email_configuration: build(:portail_delivery_email_configuration,
           frequency: "twice_daily", recipients: ["a@commune.fr", "b@commune.fr"]))
 
         expect(response).to have_http_status(:success)
         emails = block("Être prévenu par courriel")
-        expect(emails).to have_css("p.fr-text--bold", text: "Deux fois par jour")
         expect(emails).not_to have_css(".fr-badge")
-        expect(emails).to have_text("Un récapitulatif des télédossiers en attente, le matin et à midi")
-        expect(emails).to have_css("li", text: "a@commune.fr")
-        expect(emails).to have_css("li", text: "b@commune.fr")
+        expect(value_of("Fréquence")).to have_css("p.fr-text--bold", text: "Deux fois par jour")
+        expect(value_of("Fréquence")).to have_text("Un récapitulatif des télédossiers en attente, le matin et à midi")
+        expect(value_of("Destinataires")).to have_text("2 adresses seront prévenues")
+        expect(value_of("Destinataires").all("li").map(&:text)).to eq(["a@commune.fr", "b@commune.fr"])
+      end
+
+      # Toutes les adresses, sans repli : la liste est courte, et deux colonnes la tiennent.
+      it "lists every recipient, in two columns" do
+        recipients = %w[a b c d e].map { "#{it}@commune.fr" }
+        show_subscription(delivery_email_configuration: build(:portail_delivery_email_configuration, recipients:))
+
+        expect(response).to have_http_status(:success)
+        expect(value_of("Destinataires")).to have_text("5 adresses seront prévenues")
+        expect(value_of("Destinataires").all("ul.subscription-recipients-list li.fr-text--sm").map(&:text)).to eq(recipients)
+        expect(value_of("Destinataires")).not_to have_css("details")
       end
 
       it "hides the recipients when no email is sent" do
@@ -410,8 +421,9 @@ RSpec.describe "Portail::Subscriptions", type: :request do
           frequency: "none", recipients: ["a@commune.fr"]))
 
         expect(response).to have_http_status(:success)
-        expect(block("Être prévenu par courriel")).to have_text("Aucun courriel")
+        expect(value_of("Fréquence")).to have_text("Aucun courriel")
         expect(page).not_to have_text("a@commune.fr")
+        expect(page).not_to have_xpath("//dt[normalize-space(.)='Destinataires']")
       end
 
       it "shows the recipients of an unknown frequency" do
@@ -419,16 +431,16 @@ RSpec.describe "Portail::Subscriptions", type: :request do
           frequency: "unknown", recipients: ["a@commune.fr"]))
 
         expect(response).to have_http_status(:success)
-        expect(block("Être prévenu par courriel")).to have_text("Non renseignée")
-        expect(block("Être prévenu par courriel")).to have_css("li", text: "a@commune.fr")
+        expect(value_of("Fréquence")).to have_text("Non renseignée")
+        expect(value_of("Destinataires")).to have_css("li", text: "a@commune.fr")
       end
 
       it "says when no address is set" do
         show_subscription(delivery_email_configuration: build(:portail_delivery_email_configuration, recipients: []))
 
         expect(response).to have_http_status(:success)
-        expect(block("Être prévenu par courriel")).to have_text("À chaque télédossier")
-        expect(block("Être prévenu par courriel")).to have_text("Aucune adresse")
+        expect(value_of("Fréquence")).to have_text("À chaque télédossier")
+        expect(value_of("Destinataires")).to have_text("Aucune adresse")
       end
 
       # Un doublon actif sur le même flux peut faire partir des courriels vers ces adresses : la

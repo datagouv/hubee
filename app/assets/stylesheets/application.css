@@ -9,13 +9,39 @@
  * Consider organizing styles into separate files for maintainability.
  */
 
-/* delivery-summary, subscription-summary : les récapitulatifs d'un télédossier
-   (portail/deliveries/show) et d'un abonnement (portail/subscriptions/show).
+/* delivery-summary, subscription-summary, subscription-emails : les récapitulatifs d'un télédossier
+   (portail/deliveries/show) et d'un abonnement (portail/subscriptions/show : en haut, et ses courriels).
    Le DSFR retire la marge des dd mais leur laisse un retrait en padding : c'est lui qu'on annule,
    sinon chaque valeur est décalée d'1rem sous son intitulé. */
 .delivery-summary dd,
-.subscription-summary dd {
+.subscription-summary dd,
+.subscription-emails dd {
   padding-inline-start: 0;
+}
+
+/* subscription-emails n'est pas une grille : la liste garde sinon le retrait que le DSFR lui donne. */
+.subscription-emails {
+  padding-inline-start: 0;
+}
+
+/* subscription-recipients-list : les destinataires de la fiche d'un abonnement, en deux colonnes à filets
+   dès le format tablette, une seule en dessous. */
+.subscription-recipients-list li {
+  break-inside: avoid;
+  border-bottom: 1px solid var(--border-default-grey);
+}
+
+@media (min-width: 48em) {
+  .subscription-recipients-list {
+    columns: 2;
+    column-gap: 2rem;
+  }
+}
+
+/* form-field-width : une longueur de lecture pour un champ dans une section qui prend toute la largeur
+   (portail/subscriptions/_settings_form : date d'activation, éditeur délégué, ajout d'une adresse). */
+.form-field-width {
+  max-width: 40rem;
 }
 
 /* subscription-panel : les blocs côte à côte du détail d'un abonnement (portail/subscriptions/show).

@@ -91,7 +91,7 @@ fr:
               blank: ": indiquez au moins une adresse, ou choisissez « Aucun courriel »"
               invalid: ": « %{address} » n'est pas une adresse électronique valide"
               taken: ": « %{address} » figure déjà dans la liste"
-              too_long: ": la liste dépasse %{max} caractères, retirez des adresses"
+              too_many: ": %{count} adresses au plus, retirez-en une"
             editor:
               blank: ": choisissez qui se connecte à l'API pour votre structure"
               inclusion: ": choisissez un des éditeurs proposés"
@@ -623,6 +623,7 @@ fr:
         inactive: "Abonnement inactif : la structure ne reçoit pas de télédossiers par cet abonnement."
         scheduled: "Activation planifiée : la structure recevra les télédossiers de ce flux à partir du %{date}."
         no_recipient: Aucune adresse
+        frequency: Fréquence
         delegation: Éditeur délégué
         emails: Être prévenu par courriel
         recipients: Destinataires
@@ -644,22 +645,34 @@ fr:
         explanation: "Modifier un abonnement demande de confirmer votre identité avec ProConnect : vous serez déconnecté de ProConnect, y compris de vos autres services, puis invité à vous reconnecter."
       settings_form:
         activation_hint: À partir de quand la structure reçoit les télédossiers de ce flux.
-        access_mode_hint: "Par où les télédossiers arrivent : dans le portail, ou par l'API, dans votre logiciel ou celui de votre éditeur."
+        access_mode_hint: Par où les télédossiers arrivent.
+        access_mode_hints:
+          portal: Les agents les consultent dans le portail
+          api: Un logiciel, le vôtre ou celui d'un éditeur, les récupère automatiquement
         activations:
           reading: Active dès aujourd'hui
           read: Active
           scheduled: Active à partir du
           "off": Inactive
         off_warning: La structure cesse de recevoir les télédossiers de ce flux dès l'enregistrement.
-        notifications_hint: À quelle fréquence HubEE signale l'arrivée des télédossiers.
-        recipients_hint: "Saisissez une adresse puis Entrée, ou collez une liste. Les agents habilités sur ce flux vous sont suggérés."
+        notifications_heading: Être prévenu par courriel
+        notifications_hint: Qui HubEE prévient de l'arrivée des télédossiers, et à quelle fréquence.
+        frequency_legend: Fréquence
+        no_email_hint: Les adresses restent enregistrées
+        recipients_hint: "Un agent habilité sur ce flux, ou toute autre adresse, %{max} au plus. Vous pouvez coller une liste."
         recipients_chosen: Adresses retenues
-        recipient_input: Ajouter une adresse
+        recipient_input: Ajouter une adresse électronique
+        recipient_add_option: "Ajouter « %{address} »"
+        # Le français met 0 au singulier : « aucune » se dit à part.
+        recipients_count:
+          zero: Aucune adresse ne sera prévenue
+          one: 1 adresse sera prévenue
+          other: "%{count} adresses seront prévenues"
         recipient_suggestions: Agents habilités sur ce flux
         remove_recipient: "Retirer %{address}"
         recipient_added: "Adresse ajoutée : %{address}"
         recipients_added: "%{count} adresses ajoutées"
-        editor_hint: "Qui se connecte à l'API pour votre structure : un éditeur de logiciel qui sert cette démarche, ou « Solution interne » si votre structure se connecte elle-même. Obligatoire en mode API."
+        editor_hint: Un éditeur de logiciel qui sert cette démarche, ou « Solution interne » si votre structure se connecte elle-même.
         editor_unset: Non renseigné
         current_editor: "%{editor} (éditeur actuel)"
         editor_change_notice_html: "Changer d'éditeur ne retire pas l'accès à l'éditeur précédent : il garde les identifiants de votre structure. Pour les renouveler, écrivez à %{email}."

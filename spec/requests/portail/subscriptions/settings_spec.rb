@@ -169,15 +169,21 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       expect(page).to have_field("Active dès aujourd'hui", type: "radio")
       expect(page).to have_field("Active à partir du", type: "radio")
       expect(page).to have_field("Inactive", type: "radio", checked: true)
-      # Des questions qui se suivent : chacune sous une légende en gras, avec sa phrase d'aide ; la réception et le
-      # mode d'accès côte à côte.
-      expect(page).to have_css("legend.fr-fieldset__legend:not(.fr-fieldset__legend--regular)", count: 4)
-      expect(page).to have_css(".fr-grid-row > .fr-col-md-6 > fieldset#subscription-activation")
-      expect(page).to have_css(".fr-grid-row > .fr-col-md-6 > fieldset#subscription-access-mode")
+      # Une colonne, un réglage par section bordée, son titre dans la légende de sa question.
+      expect(page.all("form section.fr-border-default--grey h2").map(&:text))
+        .to eq(["Réception des télédossiers", "Mode d'accès", "Être prévenu par courriel"])
+      expect(page).to have_css("section > fieldset#subscription-activation > legend > h2", text: "Réception des télédossiers")
+      expect(page).to have_css("section > fieldset#subscription-access-mode > legend > h2", text: "Mode d'accès")
+      # Les sections prennent toute la largeur ; les champs à saisir, une longueur de lecture.
+      expect(page).to have_css(".form-field-width [name='subscription[activation_date]']")
+      expect(page).to have_css("#subscription-editor.form-field-width", visible: :all)
+      expect(page).to have_css(".form-field-width > .subscription-recipients-combobox", visible: :all)
       expect(page).to have_css("#subscription-activation-legend .fr-hint-text",
         text: "À partir de quand la structure reçoit les télédossiers de ce flux.")
-      expect(page).to have_css("#subscription-access-mode-legend .fr-hint-text",
-        text: "Par où les télédossiers arrivent : dans le portail, ou par l'API, dans votre logiciel ou celui de votre éditeur.")
+      expect(page).to have_css("#subscription-access-mode-legend .fr-hint-text", text: "Par où les télédossiers arrivent.")
+      expect(page).to have_field("API", type: "radio")
+      expect(page).to have_css("label[for='subscription_access_mode_api'] .fr-hint-text",
+        text: "Un logiciel, le vôtre ou celui d'un éditeur, les récupère automatiquement")
       expect(page).to have_css("input[type='date'][name='subscription[activation_date]'][min='2026-12-06']")
       expect(page).to have_text("La structure cesse de recevoir les télédossiers de ce flux dès l'enregistrement.")
 
@@ -203,11 +209,15 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       get edit_path
 
       expect(response).to have_http_status(:success)
-      expect(page).to have_css("#subscription-notifications-legend", text: "Être prévenu par courriel")
-      expect(page).to have_field("Aucun courriel", type: "radio")
+      expect(page).to have_css("section[aria-labelledby='subscription-notifications-heading'] " \
+        "h2#subscription-notifications-heading", text: "Être prévenu par courriel")
+      expect(page).to have_css("#subscription-notifications-legend", exact_text: "Fréquence")
+      expect(page).to have_css("label[for='subscription_notification_frequency_none'] .fr-hint-text",
+        text: "Les adresses restent enregistrées")
+      # Aucun courriel d'abord, puis de la plus fréquente à la moins fréquente.
+      expect(page.all("input[type='radio'][name='subscription[notification_frequency]']").map(&:value))
+        .to eq(%w[none per_delivery twice_daily daily])
       expect(page).to have_field("Une fois par jour", type: "radio", checked: true)
-      expect(page).to have_field("Deux fois par jour", type: "radio")
-      expect(page).to have_field("À chaque télédossier", type: "radio")
       expect(page).to have_css("#subscription-notification-recipients:not([hidden])")
       expect(page).to have_css("ul.fr-tags-group button.fr-tag.fr-tag--dismiss[type='button'][aria-label='Retirer a@commune.fr']",
         exact_text: "a@commune.fr")
@@ -216,7 +226,16 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       expect(page).to have_css("input#subscription_notification_recipients_input[role='combobox'][aria-expanded='false']" \
         "[aria-controls='subscription-notification-recipients-suggestions'][name='subscription[notification_recipients_input]']")
       expect(page).to have_css("#subscription-notification-recipients fieldset > legend", text: "Adresses destinataires")
-      expect(page).to have_css("label[for='subscription_notification_recipients_input']", exact_text: "Ajouter une adresse")
+      expect(page).to have_css("label[for='subscription_notification_recipients_input']", text: "Ajouter une adresse électronique")
+      # Le maximum se dit avant la saisie, et le navigateur le tient dans les mots du serveur.
+      expect(page).to have_css("label[for='subscription_notification_recipients_input'] .fr-hint-text", text: "12 au plus")
+      expect(page).to have_css("[data-email-recipients-max-value='12']" \
+        "[data-email-recipients-too-many-message-value='Adresses destinataires : 12 adresses au plus, retirez-en une']")
+      # Une adresse hors des suggestions s'ajoute par une ligne de la même liste : pas de bouton à côté du champ.
+      expect(page).to have_css("#subscription-notification-recipients-suggestions > " \
+        "li#subscription-notification-recipients-suggestion-add[role='option'][hidden]:first-child", visible: :all)
+      expect(page).not_to have_css("#subscription-notification-recipients button", text: "Ajouter", visible: :all)
+      expect(page).to have_css("[data-email-recipients-target='count']", text: "2 adresses seront prévenues")
     end
 
     # Cachées par « Aucun courriel », les adresses enregistrées restent dans le formulaire : elles repartent.
@@ -247,7 +266,8 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       get edit_path
 
       expect(response).to have_http_status(:success)
-      options = page.all("ul#subscription-notification-recipients-suggestions[role='listbox'] li[role='option']", visible: :all)
+      options = page.all("ul#subscription-notification-recipients-suggestions[role='listbox'] li[role='option'][data-address]",
+        visible: :all)
       expect(options.map { it.text(:all) }).to eq([admin.email, "membre@commune.fr"])
     end
 
@@ -268,8 +288,9 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       get edit_path
 
       expect(response).to have_http_status(:success)
-      expect(page).to have_css("#subscription-editor:not([hidden]) label[for='subscription_editor'] .fr-text--bold",
-        text: "Éditeur délégué")
+      # Sous l'option API, en retrait.
+      expect(page).to have_css("section #subscription-access-mode + #subscription-editor.fr-ml-4w:not([hidden]) " \
+        "label[for='subscription_editor']", text: "Éditeur délégué")
       expect(page.all("select#subscription_editor.fr-select option").map { [it.text, it.value, it.selected?] }).to eq([
         ["ARPÈGE (éditeur actuel)", "35142130000036-44109", true],
         ["Solution interne", "00000000000000-00000", false]
@@ -961,8 +982,8 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
 
       expect(response).to have_http_status(:success)
       expect(page).to have_css(".fr-alert", text: "Les 2 adresses seront prévenues par courriel : « Deux fois par jour ».")
-      expect(page).to have_css("ul[aria-label='Destinataires'] li", count: 2)
-      expect(page).to have_css("ul[aria-label='Destinataires'] li", text: "a@commune.fr")
+      expect(page).to have_css("#subscription-recipients li", count: 2)
+      expect(page).to have_css("#subscription-recipients li", text: "a@commune.fr")
       expect(page).to have_text("Deux fois par jour")
     end
 
