@@ -177,6 +177,14 @@
   margin-bottom: 0;
 }
 
+/* delivery-history-badge : le compte d'événements à côté du titre de l'historique, quand il arrive
+   en limite (portail/deliveries/_history). Le badge DSFR est un bloc en ligne calé sur la ligne de
+   base : sans ce réglage, il flotte au-dessus du titre plus grand que lui. */
+.delivery-history-badge {
+  vertical-align: middle;
+  margin-left: 0.5rem;
+}
+
 /* delivery-attachments__archive : le lien de l'archive à droite du titre des pièces
    (portail/deliveries/_archive_access). Le DSFR n'a pas de colonne à la largeur de son contenu :
    dès le point de rupture MD, la colonne se réduit au lien et le titre prend le reste. */

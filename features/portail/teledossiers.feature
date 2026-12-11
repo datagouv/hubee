@@ -387,10 +387,19 @@ Fonctionnalité: Les télédossiers de l'organisation
     Alors la pièce "acte.pdf" est signalée "En attente"
     Et aucune archive n'est proposée
 
-  # Un refus arrive en page, jamais en fichier enregistré sur le disque de l'agent.
-  Scénario: Une archive dont la récupération ne peut pas être tracée n'est pas remise
+  # L'annonce précède le refus : les téléchargements se grisent avant que l'amont ne les refuse.
+  Scénario: Un télédossier à l'historique plein suspend ses téléchargements
     Étant donné l'historique du télédossier "DGS-CERTDC-0000000000001-01" est saturé
     Et il s'est connecté
     Quand il ouvre le télédossier "DGS-CERTDC-0000000000001-01"
-    Et il télécharge l'archive "Télécharger l'archive de la pièce reçue (ZIP)"
+    Alors il est prévenu que l'historique est plein
+    Et l'archive "Télécharger l'archive de la pièce reçue (ZIP)" est grisée
+
+  # L'amont reste seul juge : une page ouverte avant que l'historique ne se remplisse propose encore
+  # l'archive. Le refus arrive en page, jamais en fichier enregistré sur le disque de l'agent.
+  Scénario: Une archive dont la récupération ne peut pas être tracée n'est pas remise
+    Étant donné il s'est connecté
+    Et il ouvre le télédossier "DGS-CERTDC-0000000000001-01"
+    Mais l'historique du télédossier "DGS-CERTDC-0000000000001-01" est saturé
+    Quand il télécharge l'archive "Télécharger l'archive de la pièce reçue (ZIP)"
     Alors il voit que l'archive ne peut pas être remise

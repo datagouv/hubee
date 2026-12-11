@@ -622,6 +622,17 @@ Alors("il obtient l'archive {string} avec les pièces {string}") do |archive, fi
   end)
 end
 
+Alors("il est prévenu que l'historique est plein") do
+  expect(page).to have_css(".fr-alert--warning h2", exact_text: "L'historique de ce télédossier est plein")
+end
+
+# Le DSFR désactive un lien en lui ôtant son `href` : rien à cliquer.
+Alors("l'archive {string} est grisée") do |label|
+  within(".delivery-attachments__archive") do
+    expect(page).to have_css("a[aria-disabled='true']:not([href])", exact_text: label)
+  end
+end
+
 Alors("aucune archive n'est proposée") do
   expect(page).to have_no_css("a[href$='/archive']")
   expect(page).to have_no_text("ZIP")
