@@ -243,6 +243,55 @@ fr:
         title: Portail HubEE
         heading: Portail HubEE
         lead: Espace de gestion réservé aux administrations.
+    # La fenêtre d'attente d'un téléchargement qui tarde (portail/deliveries/_download_wait).
+    download_wait:
+      titles:
+        piece: Préparation du téléchargement
+        archive: Préparation de l'archive
+        fallback: Vérifiez vos téléchargements
+      steps:
+        piece:
+          - Demande transmise à HubEE
+          - Récupération du fichier
+          - Envoi vers votre navigateur
+        archive:
+          - Demande transmise à HubEE
+          - Rassemblement des pièces dans l'archive
+          - Envoi vers votre navigateur
+      step_state: "Étape %{current} sur %{total}"
+      next_step: "Étape suivante :"
+      # Un conseil toutes les 8 secondes : la page n'est pas figée.
+      tips:
+        piece:
+          - Le fichier est récupéré depuis le stockage sécurisé de HubEE.
+          - "Le fichier est volumineux : sa récupération prend un peu de temps."
+          - "Le téléchargement démarrera tout seul : inutile de cliquer à nouveau."
+          - Vous pouvez passer à un autre onglet, mais gardez celui-ci ouvert.
+        archive:
+          - Les pièces sont récupérées une à une et ajoutées à l'archive ZIP.
+          - L'archive ne part qu'une fois toutes les pièces rassemblées.
+          - "Le téléchargement démarrera tout seul : inutile de cliquer à nouveau."
+          - Vous pouvez passer à un autre onglet, mais gardez celui-ci ouvert.
+      overdue: "C'est un peu plus long que prévu. Patientez encore : le téléchargement n'est pas perdu."
+      started: "Le téléchargement démarre : le fichier arrive dans les téléchargements de votre navigateur."
+      warning: "Ne quittez pas cette page et ne cliquez pas à nouveau : chaque nouvel essai relance la préparation et ajoute un événement à l'historique."
+      elapsed: "En préparation depuis %{elapsed}"
+      range: "· durée prévue : %{range}"
+      seconds: "%{seconds} s"
+      minutes: "%{minutes} min %{seconds}"
+      preparing: Préparation…
+      fallback:
+        check_html: "Le téléchargement a peut-être démarré sans que cette page le voie. <strong>Regardez d'abord dans les téléchargements de votre navigateur</strong> : si le fichier y est, tout va bien."
+        retry: Sinon, fermez cette fenêtre et relancez le téléchargement. Si cela se reproduit, contactez le support.
+      close: Fermer
+      ranges:
+        under_a_minute: moins d'une minute
+        one_to_two_minutes: 1 à 2 minutes
+        two_to_five_minutes: 2 à 5 minutes
+        several_minutes: plusieurs minutes
+      archive_name:
+        one: Archive de la pièce reçue
+        other: "Archive des %{count} pièces reçues"
     deliveries:
       states:
         transmitted: Nouveau
@@ -328,8 +377,6 @@ fr:
         text:
           one: "L'état %{states} n'est proposé qu'une fois au moins une pièce jointe du télédossier téléchargée, par vous ou un autre agent : une décision portée à l'émetteur repose sur un dossier lu."
           other: "Les états %{states} ne sont proposés qu'une fois au moins une pièce jointe du télédossier téléchargée, par vous ou un autre agent : une décision portée à l'émetteur repose sur un dossier lu."
-        reload_lead: Téléchargement fait ?
-        reload: Actualiser la page
         quoted_state: "« %{state} »"
       state_form:
         label: Nouvel état

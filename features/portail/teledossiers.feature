@@ -403,3 +403,94 @@ Fonctionnalité: Les télédossiers de l'organisation
     Mais l'historique du télédossier "DGS-CERTDC-0000000000001-01" est saturé
     Quand il télécharge l'archive "Télécharger l'archive de la pièce reçue (ZIP)"
     Alors il voit que l'archive ne peut pas être remise
+
+  # Un téléchargement qui tarde : le navigateur ne montre rien tant que le premier octet n'est pas
+  # parti. La fenêtre d'attente retient l'agent de quitter la page ou de recliquer.
+  @javascript
+  Scénario: L'agent patiente devant une pièce qui tarde
+    Étant donné l'API amont met 5 secondes à remettre une pièce
+    Et il s'est connecté
+    Quand il ouvre le télédossier "DGS-CERTDC-0000000000001-01"
+    Et il télécharge la pièce "certificat.pdf"
+    Alors la fenêtre "Préparation du téléchargement" s'ouvre à l'étape "Récupération du fichier"
+    Et son titre a le focus
+    Et elle annonce une durée prévue
+    Et elle ne propose pas encore de la fermer
+    Et les autres téléchargements sont suspendus pendant la préparation
+    Et la fenêtre d'attente se ferme d'elle-même
+    Et la pièce "certificat.pdf" est à nouveau téléchargeable
+    Et le lien de la pièce "certificat.pdf" a de nouveau le focus
+
+  @javascript
+  Scénario: Une pièce rapide n'ouvre aucune fenêtre
+    Étant donné il s'est connecté
+    Quand il ouvre le télédossier "DGS-CERTDC-0000000000001-01"
+    Et il télécharge la pièce "certificat.pdf"
+    Alors aucune fenêtre d'attente ne s'ouvre
+    Et la pièce "certificat.pdf" est à nouveau téléchargeable
+
+  # Sans signal, la fenêtre ne retient jamais l'agent : elle dit quoi vérifier et rend la main.
+  @javascript
+  Scénario: L'agent n'est jamais prisonnier de la fenêtre
+    Étant donné l'API amont met 12 secondes à remettre une pièce
+    Et le délai de secours de la fenêtre d'attente est de 6 secondes
+    Et il s'est connecté
+    Quand il ouvre le télédossier "DGS-CERTDC-0000000000001-01"
+    Et il télécharge la pièce "certificat.pdf"
+    Alors la fenêtre lui dit de vérifier ses téléchargements
+    Quand il ferme la fenêtre d'attente
+    Alors aucune fenêtre d'attente n'est ouverte
+
+  @javascript
+  Scénario: Un clic modifié n'arme rien
+    Étant donné l'API amont met 5 secondes à remettre une pièce
+    Et il s'est connecté
+    Quand il ouvre le télédossier "DGS-CERTDC-0000000000001-01"
+    Et il ouvre la pièce "certificat.pdf" dans un nouvel onglet
+    Alors aucune fenêtre d'attente ne s'ouvre
+    Et la pièce "certificat.pdf" est à nouveau téléchargeable
+
+  # Le détail se relit seul quand le fichier part : l'historique et les actions suivent, sans que la
+  # page se recharge et sans rien perdre de ce que l'agent avait commencé.
+  @javascript
+  Scénario: L'historique montre le téléchargement sans recharger la page
+    Étant donné il s'est connecté
+    Quand il ouvre le télédossier "DGS-CERTDC-0000000000001-01"
+    Et il télécharge la pièce "certificat.pdf"
+    Alors l'historique porte "Alex MARTIN a téléchargé « certificat.pdf »"
+    Et l'explication du téléchargement attendu a disparu
+    Et la page ne s'est pas rechargée
+
+  @javascript
+  Scénario: Le téléchargement qui remplit l'historique grise les actions
+    Étant donné l'API amont sert aussi un télédossier "DGS-CERTDC-0000000000009-01" à 54 événements
+    Et il s'est connecté
+    Et il est connecté au portail
+    Quand il ouvre directement le télédossier "DGS-CERTDC-0000000000009-01"
+    Et il télécharge la pièce "certificat.pdf"
+    Alors l'historique de 55 événements est annoncé presque plein
+    Et la pièce "certificat.pdf" est grisée
+
+  @javascript
+  Scénario: Une saisie en cours n'est jamais perdue
+    Étant donné il s'est connecté
+    Quand il ouvre le télédossier "DGS-CERTDC-0000000000001-01"
+    Et il ouvre les autres états
+    Et il choisit l'état "En attente de compléments" et écrit "Merci d'ajouter l'acte"
+    Et il télécharge la pièce "certificat.pdf"
+    Alors l'historique porte "Alex MARTIN a téléchargé « certificat.pdf »"
+    Et l'état "En attente de compléments" et le message "Merci d'ajouter l'acte" sont toujours là
+    Et les états débloqués par le téléchargement lui sont proposés
+    Et il peut encore refermer puis rouvrir les autres états
+
+  # Le formulaire enregistré repart à vide : rien ne doit pouvoir être envoyé deux fois.
+  @javascript
+  Scénario: Un changement d'état enregistré repart d'un formulaire vide
+    Étant donné il s'est connecté
+    Quand il ouvre le télédossier "DGS-CERTDC-0000000000001-01"
+    Et il télécharge la pièce "certificat.pdf"
+    Et il ouvre les autres états
+    Et il choisit l'état "En cours" et écrit "Dossier pris en charge"
+    Et il enregistre le changement d'état
+    Alors le formulaire d'état est toujours proposé
+    Et le message "Dossier pris en charge" n'est plus dans le formulaire
