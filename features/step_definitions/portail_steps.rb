@@ -45,6 +45,8 @@ end
   visit "/"
   click_button "S'identifier avec ProConnect"
   follow_proconnect_relays
+  # Sous Chrome, les relais partent d'eux-mêmes : l'étape suivante n'attend pas qu'ils aient fini.
+  expect(page).to have_css(".fr-header__tools-links", text: "Se déconnecter") unless Capybara.current_driver == :rack_test
 end
 
 Quand("il se rend sur l'accueil") do
@@ -265,6 +267,7 @@ end
 
 Quand("il ouvre le télédossier {string}") do |number|
   click_link number
+  mark_page
 end
 
 Étantdonné("l'API amont sert aussi un télédossier en erreur d'intégration pour son organisation") do
@@ -526,6 +529,7 @@ end
 
 Quand("il ouvre directement le télédossier {string}") do |number|
   visit "/teledossiers/#{e2e_delivery_id(number)}"
+  mark_page
 end
 
 Quand("il télécharge l'archive proposée par l'explication") do
@@ -1064,4 +1068,162 @@ end
 
 Alors("les adresses sont masquées") do
   expect(page).to have_no_field("Ajouter une adresse")
+end
+
+# La fenêtre d'attente (scénarios @javascript). L'amont bouchonné tarde comme une grosse pièce :
+# le portail lit tout le contenu avant d'en envoyer le premier octet.
+Étantdonné("l'API amont met {int} secondes à remettre une pièce") do |seconds|
+  allow(Portail::HubAPI::Attachments).to receive(:download).and_wrap_original do |original, **arguments|
+    sleep seconds
+    original.call(**arguments)
+  end
+end
+
+Étantdonné("le délai de secours de la fenêtre d'attente est de {int} secondes") do |seconds|
+  stub_const("Portail::DownloadWaitHelper::FALLBACK_MINIMUM", seconds.seconds)
+end
+
+Alors("la fenêtre {string} s'ouvre à l'étape {string}") do |title, step|
+  within("dialog#download-wait[open]", wait: 6) do
+    expect(page).to have_css("h2", text: title)
+    expect(page).to have_css(".fr-stepper__title", text: step)
+  end
+end
+
+Alors("elle annonce une durée prévue") do
+  expect(page).to have_css("dialog#download-wait[open]", text: "durée prévue : moins d'une minute")
+end
+
+# Un second clic ferait abandonner le premier téléchargement, dont l'amont a déjà écrit la trace.
+# Le bouton Fermer n'apparaît qu'au délai de secours.
+Alors("elle ne propose pas encore de la fermer") do
+  within("dialog#download-wait[open]") { expect(page).to have_no_button("Fermer", wait: 0) }
+end
+
+Alors("les autres téléchargements sont suspendus pendant la préparation") do
+  expect(page).to have_no_css("a[data-download-wait-target='link'][href]", visible: :all)
+  expect(page).to have_css("a[data-download-wait-target='link'][aria-disabled='true']", visible: :all, minimum: 2)
+end
+
+Alors("la fenêtre d'attente se ferme d'elle-même") do
+  expect(page).to have_no_css("dialog#download-wait[open]", wait: 10)
+end
+
+# Le délai d'ouverture passé, sans fenêtre : le fichier est parti avant.
+Alors("aucune fenêtre d'attente ne s'ouvre") do
+  sleep Portail::DownloadWaitHelper::OPEN_DELAY + 1.second
+  expect(page).to have_no_css("dialog#download-wait[open]", wait: 0)
+end
+
+Alors("aucune fenêtre d'attente n'est ouverte") do
+  expect(page).to have_no_css("dialog#download-wait[open]")
+end
+
+Alors("la pièce {string} est à nouveau téléchargeable") do |filename|
+  within("tr", text: filename) do
+    expect(page).to have_link("Télécharger", href: %r{/pieces/[^?]+\z}, wait: 10)
+  end
+end
+
+Alors("la fenêtre lui dit de vérifier ses téléchargements") do
+  within("dialog#download-wait[open]", wait: 10) do
+    expect(page).to have_css("h2", text: "Vérifiez vos téléchargements", wait: 10)
+    expect(page).to have_button("Fermer")
+  end
+end
+
+Quand("il ferme la fenêtre d'attente") do
+  within("dialog#download-wait[open]") { click_button "Fermer" }
+end
+
+Quand("il ouvre la pièce {string} dans un nouvel onglet") do |filename|
+  within("tr", text: filename) { find_link("Télécharger").click(shortcut_key) }
+end
+
+Alors("l'explication du téléchargement attendu a disparu") do
+  expect(page).to have_no_text("Téléchargez une pièce pour faire avancer ce télédossier")
+end
+
+# Une marque posée dans la page survit à un rafraîchissement Turbo, pas à un rechargement.
+Alors("la page ne s'est pas rechargée") do
+  expect(page.evaluate_script("window.portailPageMark")).to eq("posée")
+end
+
+Étantdonné("l'API amont sert aussi un télédossier {string} à {int} événements") do |number, count|
+  events = Array.new(count) do |position|
+    build_v2_event(id: format("e0000000-0000-4000-8000-%012d", position + 1), created_at: (count - position).hours.ago)
+  end
+  HubApiV1.client.add_case(e2e_delivery(number, events:))
+end
+
+Alors("l'historique de {int} événements est annoncé presque plein") do |count|
+  expect(page).to have_css(".fr-alert--warning h2", text: "L'historique de ce télédossier est presque plein", wait: 10)
+  expect(page).to have_css(".fr-alert--warning", text: "Il compte #{count} événements")
+end
+
+Alors("la pièce {string} est grisée") do |filename|
+  within("tr", text: filename) { expect(page).to have_css("a[aria-disabled='true']:not([href])", text: "Télécharger") }
+end
+
+Quand("il ouvre les autres états") do
+  expect(page).to have_no_css("dialog#download-wait[open]", wait: 10)
+  within("#instruction") { find(".fr-accordion__btn").click }
+end
+
+Quand("il choisit l'état {string} et écrit {string}") do |state, message|
+  within("#delivery-state-form") do
+    select state, from: "Nouvel état"
+    fill_in "Message à la personne concernée (facultatif)", with: message
+  end
+end
+
+Alors("l'état {string} et le message {string} sont toujours là") do |state, message|
+  within("#delivery-state-form") do
+    expect(page).to have_select("Nouvel état", selected: state)
+    expect(page).to have_field("Message à la personne concernée (facultatif)", with: message)
+  end
+end
+
+# Sous Chrome seulement : rack_test n'exécute aucun script.
+def mark_page
+  return if Capybara.current_driver == :rack_test
+
+  expect(page).to have_css("h1", text: "Télédossier")
+  page.execute_script("window.portailPageMark = 'posée'")
+end
+
+Alors("son titre a le focus") do
+  expect(page).to have_css("dialog#download-wait[open] #download-wait-title:focus")
+end
+
+Alors("le lien de la pièce {string} a de nouveau le focus") do |filename|
+  within("tr", text: filename) { expect(page).to have_css("a[href]:focus", text: "Télécharger") }
+end
+
+# La pièce téléchargée débloque les décisions : la liste suit, même dans un champ déjà touché.
+Alors("les états débloqués par le téléchargement lui sont proposés") do
+  within("#delivery-state-form") { expect(page).to have_select("Nouvel état", with_options: ["Traité"]) }
+end
+
+# Le DSFR garde la main sur l'accordéon après la relecture.
+Alors("il peut encore refermer puis rouvrir les autres états") do
+  within("#instruction") do
+    find(".fr-accordion__btn").click
+    expect(page).to have_no_select("Nouvel état")
+    find(".fr-accordion__btn").click
+    expect(page).to have_select("Nouvel état", selected: "En attente de compléments")
+  end
+end
+
+Quand("il enregistre le changement d'état") do
+  within("#delivery-state-form") { click_button "Enregistrer" }
+  expect(page).to have_text("L'état du télédossier a été modifié")
+end
+
+Alors("le formulaire d'état est toujours proposé") do
+  expect(page).to have_field("Message à la personne concernée (facultatif)", visible: :all)
+end
+
+Alors("le message {string} n'est plus dans le formulaire") do |message|
+  expect(page).to have_no_field(with: message, visible: :all)
 end

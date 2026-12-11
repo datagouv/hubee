@@ -177,6 +177,67 @@
   margin-bottom: 0;
 }
 
+/* download-wait : la fenêtre d'attente d'un téléchargement (portail/deliveries/_download_wait).
+   Le DSFR n'a pas d'indicateur de chargement : un filet bleu glisse en haut de la modale pour dire
+   que la page n'est pas figée ; plein une fois le fichier parti. Arrêté si l'agent demande moins
+   d'animations. Le message tournant se fond plutôt que de sauter. */
+.download-wait__loader {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  overflow: hidden;
+  background: var(--background-contrast-blue-france);
+}
+
+.download-wait__loader::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 35%;
+  background: var(--background-action-high-blue-france);
+  animation: download-wait-slide 1.6s ease-in-out infinite;
+}
+
+.download-wait__loader.is-done::before {
+  animation: none;
+  width: 100%;
+}
+
+@keyframes download-wait-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(290%); }
+}
+
+/* Le DSFR affiche ses blocs de modale (pied, détails de l'indicateur d'étapes) par une règle plus
+   précise que celle de l'attribut `hidden` : sans ceci, le bouton Fermer serait visible pendant
+   l'attente. */
+#download-wait [hidden] {
+  display: none !important;
+}
+
+.download-wait__message {
+  min-height: 3em;
+  transition: opacity 0.3s;
+}
+
+.download-wait__message.is-fading {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .download-wait__loader::before {
+    animation: none;
+    width: 100%;
+    opacity: 0.35;
+  }
+
+  .download-wait__message {
+    transition: none;
+  }
+}
+
 /* delivery-history-badge : le compte d'événements à côté du titre de l'historique, quand il arrive
    en limite (portail/deliveries/_history). Le badge DSFR est un bloc en ligne calé sur la ligne de
    base : sans ce réglage, il flotte au-dessus du titre plus grand que lui. */
