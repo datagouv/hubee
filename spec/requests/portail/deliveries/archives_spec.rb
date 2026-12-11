@@ -183,6 +183,53 @@ RSpec.describe "Portail::Deliveries::Archives", type: :request do
       expect(events_requests(client)).to be_empty
     end
 
+    describe "start signal" do
+      let(:token) { "0123456789abcdef0123456789abcdef" }
+
+      def start_cookies = Array(response.headers["Set-Cookie"]).flat_map { it.split("\n") }.grep(/\Atelechargement-/)
+
+      def serve_archive
+        client = serve_delivery
+        client.add_attachment_content(attachment_id: "a1111111-1111-1111-1111-111111111111",
+          body: "%PDF-1.7\n\xFF\xFE\x00binaire".b)
+        client.add_attachment_content(attachment_id: "b2222222-2222-2222-2222-222222222222", body: "<xml/>".b)
+        client
+      end
+
+      # Même signal que la pièce seule : posé par la réponse qui remet l'archive, et elle seule.
+      it "signals the start of the download to the page that asked for it" do
+        sign_in_member
+        serve_archive
+
+        get path, params: {jeton: token}
+
+        expect(response).to have_http_status(:success)
+        expect(start_cookies.size).to eq(1)
+        expect(start_cookies.first).to start_with("telechargement-#{token}=1;")
+        expect(start_cookies.first).not_to match(/httponly/i)
+      end
+
+      it "signals nothing with a malformed token" do
+        sign_in_member
+        serve_archive
+
+        get path, params: {jeton: "../#{token}"}
+
+        expect(response).to have_http_status(:success)
+        expect(start_cookies).to be_empty
+      end
+
+      it "signals nothing when the history of the delivery is full" do
+        sign_in_member
+        serve_archive.saturate_case(delivery_id)
+
+        get path, params: {jeton: token}
+
+        expect(response).to have_http_status(:conflict)
+        expect(start_cookies).to be_empty
+      end
+    end
+
     it "renders a not found page when the delivery does not exist" do
       sign_in_member
       client = use_hub_api_fake_client

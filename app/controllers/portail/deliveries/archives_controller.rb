@@ -8,6 +8,7 @@ module Portail
       include NestedInDelivery
       include DownloadRefusals
       include ChunkedSending
+      include DownloadStartSignal
 
       before_action :set_delivery, only: :show
 
@@ -22,6 +23,7 @@ module Portail
             unknown_author_alert: "portail.deliveries.archives.unknown_author")
         end
 
+        signal_download_start
         send_in_chunks(result.archive, filename: result.archive_filename, type: "application/zip")
       end
     end
