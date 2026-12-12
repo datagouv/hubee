@@ -161,7 +161,7 @@ GEM
       railties (>= 5)
     dotenv (3.2.0)
     drb (2.2.3)
-    dsfr-assets (1.15.3)
+    dsfr-assets (1.15.4)
     dsfr-form_builder (0.0.14)
       actionview (>= 6.1, < 9.0)
       activemodel (>= 6.1, < 9.0)
@@ -637,7 +637,7 @@ CHECKSUMS
   doorkeeper (5.9.10) sha256=6345423418223edb196d1609dc31165315e40b96945ab2c77850b98eea3f1375
   dotenv (3.2.0) sha256=e375b83121ea7ca4ce20f214740076129ab8514cd81378161f11c03853fe619d
   drb (2.2.3) sha256=0b00d6fdb50995fe4a45dea13663493c841112e4068656854646f418fda13373
-  dsfr-assets (1.15.3) sha256=19e8b337346cb602fae12c84afda09772f0bcb74f36fd37b7b7c9256c2456629
+  dsfr-assets (1.15.4) sha256=1b796f6fd4768cdf548e66a9208cb7d3dd3dcbfa3bc317c55cc414f161f5f73c
   dsfr-form_builder (0.0.14) sha256=d0acd0ee8bca09643b6025ea624ae62c632b9e15be9fb9ef891df54dd3386cda
   erb (6.0.7) sha256=c5ca6dc25b0ef974a44dc8f59fe847577122483b1968a38dec305c60bf91ee92
   erubi (1.13.1) sha256=a082103b0885dbc5ecf1172fede897f9ebdb745a4b97a5e8dc63953db1ee4ad9
