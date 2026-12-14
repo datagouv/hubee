@@ -25,22 +25,34 @@ module Portail
       when :not_found then not_found
       when :event_limit_reached then event_limit_reached(subject)
       when :content_unavailable then content_unavailable(subject)
-      when :unknown_author then redirect_to teledossier_path(@delivery.id), alert: t(unknown_author_alert)
+      when :unknown_author then refuse_unknown_author(unknown_author_alert)
       else unavailable
       end
+    end
+
+    # Ce que le courriel au support dit du téléchargement refusé. L'archive n'a pas de pièce.
+    def support_facts = {delivery: @delivery.number, attachment: @attachment&.filename}
+
+    # La référence part avec l'alerte : la page qui l'affiche n'est pas la requête refusée. Le nom de la
+    # pièce est tronqué dès ici : le flash vit dans le cookie de session, limité à 4 Ko.
+    def refuse_unknown_author(alert)
+      flash[:support] = {"situation" => "unknown_author", "reference" => request.request_id,
+        "delivery" => @delivery.number,
+        "attachment" => @attachment&.filename&.truncate(Portail::SupportHelper::TRUNCATED_LENGTH)}
+      redirect_to teledossier_path(@delivery.id), alert: t(alert)
     end
 
     # 409 et non 503 : l'état de la ressource s'oppose à la demande, aucun réessai n'y changera rien.
     def event_limit_reached(subject)
       render("portail/errors/delivery_event_limit_reached", status: :conflict,
-        locals: {delivery_path: teledossier_path(@delivery.id), subject:})
+        locals: {delivery_path: teledossier_path(@delivery.id), subject:, support_facts:})
     end
 
     # 503, faute de savoir : l'amont ne distingue pas une pièce purgée d'un stockage en panne. La
     # page le dit à l'agent au lieu d'annoncer un service qui ne répond pas.
     def content_unavailable(subject)
       render("portail/errors/attachment_content_unavailable", status: :service_unavailable,
-        locals: {delivery_path: teledossier_path(@delivery.id), subject:})
+        locals: {delivery_path: teledossier_path(@delivery.id), subject:, support_facts:})
     end
   end
 end

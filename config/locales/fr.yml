@@ -398,8 +398,8 @@ fr:
           state_not_allowed_by_stream: Ce flux n'autorise pas le statut « %{state} ».
           attachments_not_retrieved: "Ce changement d'état n'est pas encore possible : téléchargez d'abord au moins une pièce jointe du télédossier pour le passer au statut « %{state} »."
           # Refus de l'amont, pas d'un geste : la récupération d'une pièce le dit avec la même
-          # phrase, plus bas. Une seule source, deux vocabulaires.
-          event_limit_reached: &event_limit_reached Ce télédossier ne peut plus enregistrer d'événement. Contactez le support.
+          # phrase, plus bas, où « le support » est un lien.
+          event_limit_reached: Ce télédossier ne peut plus enregistrer d'événement. Contactez le support.
           unknown_author: "Votre compte ne porte ni prénom ni nom. Contactez le support, l'émetteur du dossier doit pouvoir identifier qui agit."
           rejected: Ce changement n'a pas pu être enregistré. Le support en est informé.
           not_found: Ce télédossier n'est plus accessible.
@@ -873,6 +873,8 @@ fr:
           unknown: La modification a été refusée. Aucun réglage n'a changé.
     errors:
       back_home: Retour à l'accueil
+      # Le lien vers le courriel au support, dans la phrase qui le nomme.
+      support: le support
       stale_page: Cette page n'était plus à jour, elle a été rechargée.
       # `subject` : la pièce seule ou l'archive, qui vaut pour une pièce comme pour plusieurs.
       delivery_event_limit_reached:
@@ -882,18 +884,18 @@ fr:
         archive:
           title: Archive non remise - HubEE
           heading: L'archive ne peut pas être remise
-        lead: *event_limit_reached
+        lead_html: Ce télédossier ne peut plus enregistrer d'événement. Contactez %{support}.
         back_to_delivery: Retour au télédossier
       # Ni une panne, ni une absence : l'amont a répondu sans les octets et ne dit pas pourquoi.
       attachment_content_unavailable:
         attachment:
           title: Pièce non remise - HubEE
           heading: Cette pièce n'a pas pu être remise
-          lead: Le télédossier la référence, mais son contenu n'est pas disponible. Réessayez plus tard ; si le problème persiste, contactez le support.
+          lead_html: Le télédossier la référence, mais son contenu n'est pas disponible. Réessayez plus tard ; si le problème persiste, contactez %{support}.
         archive:
           title: Archive non remise - HubEE
           heading: L'archive n'a pas pu être remise
-          lead: "L'une des pièces reçues n'est pas disponible : l'archive n'est remise que si elle les contient toutes. Réessayez plus tard ; si le problème persiste, contactez le support."
+          lead_html: "L'une des pièces reçues n'est pas disponible : l'archive n'est remise que si elle les contient toutes. Réessayez plus tard ; si le problème persiste, contactez %{support}."
         back_to_delivery: Retour au télédossier
       # Une page par statut levé ; un statut sans page prend celle de sa famille.
       show:
