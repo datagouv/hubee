@@ -15,6 +15,8 @@ fr:
       list: "%d/%m/%Y %Hh%M"
       month: "%B %Y"
       hour: "%H h %M"
+      # L'heure d'une demande au support, à la seconde : elle sert à retrouver la requête au journal.
+      support: "%d/%m/%Y à %H:%M:%S"
 
   activerecord:
     attributes:
@@ -550,6 +552,57 @@ fr:
         heading: La connexion a échoué
         body: Une erreur est survenue pendant l'authentification. Aucune session n'a été ouverte. Vous pouvez réessayer.
         support_html: "Si le problème persiste, écrivez à %{email} en précisant l'heure de votre tentative."
+    # Les courriels au support préremplis (Portail::SupportHelper#support_mail_to), par situation.
+    support_requests:
+      greeting: Bonjour,
+      closing: Décrivez ce que vous faisiez juste avant. Si possible, joignez une capture d'écran de la page.
+      link: Écrire au support
+      signed_in_organization: "SIRET %{siret}, code guichet %{insee_code}"
+      facts:
+        message: Message affiché
+        reason: Motif technique
+        email: Adresse de connexion
+        organization: Organisation
+        siret: SIRET
+        data_stream: Démarche
+        editor: Éditeur choisi
+        delivery: Télédossier
+        attachment: Pièce
+        time: Date et heure
+        reference: Référence
+      sign_in_denied:
+        subject: Connexion refusée au portail HubEE
+        intro: Je n'arrive pas à me connecter au portail HubEE.
+      sign_in_failed:
+        subject: Échec de la connexion au portail HubEE
+        intro: Ma connexion au portail HubEE a échoué.
+      credentials_refused:
+        subject: Identifiants d'API non fournis
+        intro: Le portail ne me fournit pas les identifiants de connexion à l'API de cet abonnement.
+      credentials_unavailable:
+        subject: Identifiants d'API indisponibles
+        intro: Je n'arrive pas à obtenir les identifiants de connexion à l'API de cet abonnement.
+      credentials_copy_failed:
+        subject: Copie des identifiants d'API impossible
+        intro: Je n'arrive pas à copier les identifiants de connexion à l'API de cet abonnement.
+      editor_change:
+        subject: Renouvellement des identifiants d'API après un changement d'éditeur
+        intro: J'ai changé l'éditeur de cet abonnement et je souhaite renouveler les identifiants de connexion à l'API de ma structure.
+      editor_not_found:
+        subject: Éditeur inconnu de HubEE
+        intro: L'éditeur que j'ai choisi pour cet abonnement n'est pas connu de HubEE.
+      attachment_unavailable:
+        subject: Pièce d'un télédossier indisponible
+        intro: Je n'arrive pas à télécharger une pièce de ce télédossier.
+      archive_unavailable:
+        subject: Archive d'un télédossier indisponible
+        intro: Je n'arrive pas à télécharger l'archive des pièces de ce télédossier.
+      event_limit_reached:
+        subject: Télédossier bloqué, limite d'événements atteinte
+        intro: "Je ne peux plus agir sur ce télédossier : il ne peut plus enregistrer d'événement."
+      unknown_author:
+        subject: Compte sans prénom ni nom
+        intro: "Mon compte ne porte ni prénom ni nom : je ne peux pas agir sur ce télédossier."
     memberships:
       roles:
         local_administrator: Administrateur local
