@@ -35,6 +35,8 @@ Les fichiers suivants décrivent l'état de l'API V2 gelée — à consulter pou
 - `docs/DATABASE.md` — schéma complet, relations, états machines
 - `docs/API.md` — endpoints, authentification, pattern flat responses
 
+`docs/support/pages-erreur.md` est le catalogue des pages d'erreur et des bandeaux du portail, tenu pour le support. Tout changement d'un de ces messages, de ce qui le déclenche ou de la conduite à tenir met le catalogue à jour dans la même PR : texte, cause, réponse du support, motif technique et capture (données fictives). Si un message ne correspond plus au cas qui le déclenche, ajouter une phrase « À voir avec le support » au lieu de changer le texte sans le support.
+
 ## Conventions de développement
 
 Les conventions Ruby/Rails, TDD, sécurité, git et patterns Rails sont fournis par le plugin **hubee-claude-plugin** (chargé automatiquement via les skills Claude Code).
