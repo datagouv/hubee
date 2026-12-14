@@ -2261,15 +2261,15 @@ RSpec.describe "Portail::Deliveries", type: :request do
 
         expect(response).to have_http_status(:success)
         page = Capybara.string(response.body)
-        wrapper = "[data-controller='download-wait'][data-download-wait-open-delay-value='3000']" \
-          "[data-download-wait-started-duration-value='1000'][data-download-wait-poll-interval-value='500']" \
+        wrapper = "[data-controller='download-wait'][data-download-wait-open-delay-value='1000']" \
+          "[data-download-wait-started-duration-value='1000'][data-download-wait-poll-interval-value='250']" \
           "[data-download-wait-tip-interval-value='8000']"
         expect(page).to have_css("#{wrapper} a[data-download-wait-target='link']", count: 3)
         expect(page).to have_css("#{wrapper} dialog#download-wait.fr-modal[data-fr-concealing-backdrop='false']" \
           "[data-download-wait-target='dialog'][aria-labelledby='download-wait-title']:not([open])", visible: :all)
         dialog = page.find("dialog#download-wait", visible: :all)
         expect(dialog).to have_no_css(".fr-btn--close", visible: :all)
-        expect(dialog).to have_css(".fr-stepper [data-download-wait-target='stepper'][data-fr-steps='3']", visible: :all)
+        expect(dialog).to have_css(".fr-stepper [data-download-wait-target='stepper'][data-fr-steps='2']", visible: :all)
         expect(dialog).to have_css("[data-download-wait-target='message'][role='status']", visible: :all)
         expect(dialog).to have_css("[data-download-wait-target='fallback'][hidden]", visible: :all)
         expect(dialog).to have_css("[data-download-wait-target='footer'][hidden] button", visible: :all, exact_text: "Fermer")
@@ -2279,6 +2279,7 @@ RSpec.describe "Portail::Deliveries", type: :request do
         expect(texts).to include("Préparation du téléchargement", "Préparation de l'archive",
           "Vérifiez vos téléchargements", "Récupération du fichier", "Rassemblement des pièces dans l'archive",
           "En préparation depuis %{elapsed}")
+        expect(texts).not_to include("Demande transmise à HubEE")
       end
     end
 

@@ -77,7 +77,7 @@
 <%= tag.div data: {controller: "download-wait",
       download_wait_open_delay_value: Portail::DownloadWaitHelper::OPEN_DELAY.in_milliseconds.to_i,
       download_wait_started_duration_value: Portail::DownloadWaitHelper::STARTED_DURATION.in_milliseconds.to_i,
-      download_wait_poll_interval_value: 500, download_wait_tip_interval_value: 8000} do %>
+      download_wait_poll_interval_value: 250, download_wait_tip_interval_value: 8000} do %>
 <%= render "portail/deliveries/instruction", delivery: @delivery, data_stream: @data_stream,
       message: @state_message, form_open: @state_form_open.present? %>
 

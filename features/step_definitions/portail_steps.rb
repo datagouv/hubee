@@ -1079,6 +1079,29 @@ end
   end
 end
 
+# Cookie perdu ou bloqué : la fenêtre reste ouverte jusqu'au délai de secours.
+Étantdonné("le signal de départ ne parvient pas à la page") do
+  allow_any_instance_of(Portail::AttachmentsController).to receive(:signal_download_start)
+end
+
+# Chrome piloté gèle la page tant que le fichier n'est pas parti : l'étape suivante ne la voit
+# qu'après. La page note donc chaque étape que la fenêtre affiche, ouverte.
+Quand("la page note les étapes de la fenêtre d'attente") do
+  page.execute_script(<<~JS)
+    window.downloadWaitSteps = []
+    const dialog = document.getElementById("download-wait")
+    const text = (target) => dialog.querySelector(`[data-download-wait-target='${target}']`).textContent
+    new MutationObserver(() => {
+      const seen = `${text("stepState")} : ${text("stepTitle")}`
+      if (dialog.open && window.downloadWaitSteps.at(-1) !== seen) window.downloadWaitSteps.push(seen)
+    }).observe(dialog, {subtree: true, childList: true, characterData: true, attributes: true})
+  JS
+end
+
+Alors("la fenêtre a montré {string} puis {string}") do |first, second|
+  expect(page.evaluate_script("window.downloadWaitSteps")).to eq([first, second])
+end
+
 Étantdonné("le délai de secours de la fenêtre d'attente est de {int} secondes") do |seconds|
   stub_const("Portail::DownloadWaitHelper::FALLBACK_MINIMUM", seconds.seconds)
 end
@@ -1088,6 +1111,11 @@ Alors("la fenêtre {string} s'ouvre à l'étape {string}") do |title, step|
     expect(page).to have_css("h2", text: title)
     expect(page).to have_css(".fr-stepper__title", text: step)
   end
+end
+
+# La fenêtre s'ouvre au début de l'attente : aucune étape sautée.
+Alors("elle en est à l'étape {int} sur {int}") do |current, total|
+  expect(page).to have_css("dialog#download-wait[open] .fr-stepper__state", text: "Étape #{current} sur #{total}")
 end
 
 Alors("elle annonce une durée prévue") do
