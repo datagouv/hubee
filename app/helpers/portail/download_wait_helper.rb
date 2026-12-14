@@ -8,7 +8,9 @@ module Portail
     # Par seconde. Mesures du 11/12 : le portail lit toute la pièce avant d'en envoyer le premier
     # octet, à ce débit, quelle que soit la taille. À revoir quand il relaiera au fil de l'eau.
     PREPARATION_RATE = 19.megabytes
-    OPEN_DELAY = 3.seconds
+    # Le moment où l'on commence à percevoir l'attente. Pas d'éclair pour autant : une fenêtre
+    # ouverte reste au moins STARTED_DURATION, le temps de lire que le fichier part.
+    OPEN_DELAY = 1.second
     STARTED_DURATION = 1.second
     # Au-delà, la fenêtre cesse d'attendre un signal qui peut ne jamais venir.
     FALLBACK_MINIMUM = 2.minutes

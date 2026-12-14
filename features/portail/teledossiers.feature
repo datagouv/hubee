@@ -405,19 +405,34 @@ Fonctionnalité: Les télédossiers de l'organisation
     Alors il voit que l'archive ne peut pas être remise
 
   # Un téléchargement qui tarde : le navigateur ne montre rien tant que le premier octet n'est pas
-  # parti. La fenêtre d'attente retient l'agent de quitter la page ou de recliquer.
+  # parti. La fenêtre d'attente retient l'agent de quitter la page ou de recliquer. Chrome piloté ne
+  # rend la main qu'une fois la réponse arrivée : sans signal de départ, la fenêtre est encore
+  # telle que l'agent la voit pendant l'attente.
   @javascript
   Scénario: L'agent patiente devant une pièce qui tarde
-    Étant donné l'API amont met 5 secondes à remettre une pièce
+    Étant donné l'API amont met 3 secondes à remettre une pièce
+    Et le signal de départ ne parvient pas à la page
     Et il s'est connecté
     Quand il ouvre le télédossier "DGS-CERTDC-0000000000001-01"
     Et il télécharge la pièce "certificat.pdf"
     Alors la fenêtre "Préparation du téléchargement" s'ouvre à l'étape "Récupération du fichier"
+    Et elle en est à l'étape 1 sur 2
     Et son titre a le focus
     Et elle annonce une durée prévue
     Et elle ne propose pas encore de la fermer
     Et les autres téléchargements sont suspendus pendant la préparation
-    Et la fenêtre d'attente se ferme d'elle-même
+
+  # Le départ se joue pendant que Chrome piloté ne rend pas la main : la page note elle-même les
+  # étapes que la fenêtre affiche.
+  @javascript
+  Scénario: La fenêtre accompagne l'attente jusqu'au départ du fichier
+    Étant donné l'API amont met 3 secondes à remettre une pièce
+    Et il s'est connecté
+    Quand il ouvre le télédossier "DGS-CERTDC-0000000000001-01"
+    Et la page note les étapes de la fenêtre d'attente
+    Et il télécharge la pièce "certificat.pdf"
+    Alors la fenêtre d'attente se ferme d'elle-même
+    Et la fenêtre a montré "Étape 1 sur 2 : Récupération du fichier" puis "Étape 2 sur 2 : Envoi vers votre navigateur"
     Et la pièce "certificat.pdf" est à nouveau téléchargeable
     Et le lien de la pièce "certificat.pdf" a de nouveau le focus
 
