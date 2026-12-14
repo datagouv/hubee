@@ -10,6 +10,11 @@
     <% @settings.errors.full_messages_for(:base).each do |message| %>
       <p><%= message %></p>
     <% end %>
+    <% if @support_situation == :editor_not_found %>
+      <p><%= support_mail_to(:editor_not_found, t("portail.support_requests.link"),
+               data_stream: data_stream_label(@subscription.data_stream_code, @subscription.data_stream_name),
+               editor: @settings.chosen_editor&.then { subscription_editor_name(it) }) %></p>
+    <% end %>
   </div>
 <% end %>
 
