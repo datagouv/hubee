@@ -292,6 +292,56 @@ RSpec.describe "Portail::Sessions", type: :request do
       expect(Capybara.string(response.body)).to have_text("Votre compte n'est pas reconnu")
     end
 
+    it "prefills the support mail of a denial with the address, organization, SIRET, reason and reference" do
+      travel_to Time.zone.local(2026, 12, 14, 15, 42, 7)
+      mock_proconnect(sub: "sub-unknown", email: "agent@exemple.gouv.fr", organization_label: "Mairie de Démo",
+        siret: "21750056000016")
+      proconnect_callback
+      callback_request_id = response.headers["X-Request-Id"]
+
+      follow_redirect!
+
+      expect(response).to have_http_status(:forbidden)
+      link = Capybara.string(response.body).find_link("support@hubee.numerique.gouv.fr")
+      expect(support_mail(link)).to eq(
+        subject: "Connexion refusée au portail HubEE",
+        body: <<~BODY.chomp
+          Bonjour,
+
+          Je n'arrive pas à me connecter au portail HubEE.
+
+          Message affiché : Votre compte n'est pas reconnu
+          Motif technique : unknown_agent
+          Adresse de connexion : agent@exemple.gouv.fr
+          Organisation : Mairie de Démo
+          SIRET : 21750056000016
+          Date et heure : 14/12/2026 à 15:42:07
+          Référence : #{callback_request_id}
+
+          Décrivez ce que vous faisiez juste avant. Si possible, joignez une capture d'écran de la page.
+        BODY
+      )
+    end
+
+    # La requête affichée n'est plus celle qui a échoué : mieux vaut aucune référence qu'une fausse.
+    it "keeps the denial mail prefilled on reload, without SIRET nor reference" do
+      travel_to Time.zone.local(2026, 12, 14, 15, 42, 7)
+      mock_proconnect(sub: "sub-unknown", email: "agent@exemple.gouv.fr", organization_label: "Mairie de Démo",
+        siret: "21750056000016")
+      proconnect_callback
+      follow_redirect!
+      travel 5.minutes
+
+      get denied_path
+
+      expect(response).to have_http_status(:forbidden)
+      body = support_mail(Capybara.string(response.body).find_link("support@hubee.numerique.gouv.fr"))[:body]
+      expect(body).to include("Adresse de connexion : agent@exemple.gouv.fr\nOrganisation : Mairie de Démo\n")
+      expect(body).to include("Date et heure : 14/12/2026 à 15:42:07\n")
+      expect(body).not_to include("SIRET")
+      expect(body).not_to include("Référence")
+    end
+
     it "sends the visitor home when no refusal is pending" do
       get denied_path
 
@@ -366,6 +416,22 @@ RSpec.describe "Portail::Sessions", type: :request do
       # Réessayer ne changera rien à une panne du fournisseur : sans le support, l'agent
       # n'a aucun recours.
       expect(response.body).to include("support@hubee.numerique.gouv.fr")
+    end
+
+    it "gives the failure page a mail with the reference of the failed callback" do
+      mock_proconnect_transport
+      depart_for_proconnect
+      get "/connexion/proconnect/retour", params: {error: "access_denied", state: ProConnectTestHelper::STATE}
+      callback_request_id = response.headers["X-Request-Id"]
+
+      follow_redirect!
+
+      expect(response).to have_http_status(:unauthorized)
+      mail = support_mail(Capybara.string(response.body).find_link("support@hubee.numerique.gouv.fr"))
+      expect(mail[:subject]).to eq("Échec de la connexion au portail HubEE")
+      expect(mail[:body]).to include("Ma connexion au portail HubEE a échoué.\n")
+      expect(mail[:body]).to include("Référence : #{callback_request_id}\n")
+      expect(mail[:body]).not_to include("Adresse de connexion")
     end
   end
 
