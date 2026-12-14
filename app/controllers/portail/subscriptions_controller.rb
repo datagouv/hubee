@@ -121,6 +121,7 @@ module Portail
       else
         # La preuve est consommée : la page le dit en alerte et propose de se réauthentifier.
         @settings.errors.add(:base, update_failure_message(result))
+        @support_situation = result.reason if result.reason == :editor_not_found
         render_edit UPDATE_FAILURE_STATUSES.fetch(result.error)
       end
     end

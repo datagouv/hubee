@@ -34,8 +34,9 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
     sign_in_local_administrator(...).tap { grant_reauthentication(purpose: "credentials:#{id}") }
   end
 
-  def serve_subscription_detail(access_mode: "api", trait: nil, read_package: true, read_package_from: nil)
-    subscription = build(:portail_subscription, *trait, access_mode:, read_package:, read_package_from:)
+  def serve_subscription_detail(access_mode: "api", trait: nil, read_package: true, read_package_from: nil,
+    data_stream_name: nil)
+    subscription = build(:portail_subscription, *trait, access_mode:, read_package:, read_package_from:, data_stream_name:)
     allow(Portail::HubAPI::Subscriptions).to receive(:find).and_return(build(:portail_subscription_detail, subscription:))
   end
 
@@ -228,7 +229,7 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
 
     expect(response).to have_http_status(:conflict)
     expect(page).to have_text("Les identifiants de cet abonnement ne peuvent pas être fournis automatiquement.")
-    expect(page).to have_link("support@hubee.numerique.gouv.fr", href: "mailto:support@hubee.numerique.gouv.fr")
+    expect(page).to have_link("support@hubee.numerique.gouv.fr")
     expect(page).to have_link("Retour à l'abonnement", href: "/abonnements/#{id}")
   end
 
@@ -256,7 +257,51 @@ RSpec.describe "Portail::Subscriptions::CredentialConsultations", type: :request
     expect(response).to have_http_status(:service_unavailable)
     expect(page).to have_text("Les identifiants ne peuvent pas être lus pour le moment. Réessayez plus tard ; " \
       "si le problème persiste, écrivez à support@hubee.numerique.gouv.fr.")
-    expect(page).to have_link("support@hubee.numerique.gouv.fr", href: "mailto:support@hubee.numerique.gouv.fr")
+    expect(page).to have_link("support@hubee.numerique.gouv.fr")
+  end
+
+  it "prefills the support mail of refused credentials with the data stream" do
+    agent = sign_in_with_proof(data_stream_codes: ["CERTDC"])
+    serve_subscription_detail(data_stream_name: "Certificat de décès")
+    expect(Portail::HubAPI::Subscriptions).to receive(:credentials).and_raise(Portail::HubAPI::CredentialsRefused)
+
+    reveal
+
+    expect(response).to have_http_status(:conflict)
+    mail = support_mail(page.find(".fr-alert--warning").find_link("support@hubee.numerique.gouv.fr"))
+    expect(mail[:subject]).to eq("Identifiants d'API non fournis")
+    expect(mail[:body]).to include("Le portail ne me fournit pas les identifiants de connexion à l'API de cet abonnement.\n")
+    expect(mail[:body]).to include("Adresse de connexion : #{agent.email}\n" \
+      "Organisation : SIRET 99999999911111, code guichet 00001\nDémarche : Certificat de décès – CERTDC\n")
+  end
+
+  it "prefills the support mail of unavailable credentials with the data stream" do
+    sign_in_with_proof(data_stream_codes: ["CERTDC"])
+    serve_subscription_detail(data_stream_name: "Certificat de décès")
+    expect(Portail::HubAPI::Subscriptions).to receive(:credentials).and_raise(Portail::HubAPI::Unavailable)
+
+    reveal
+
+    expect(response).to have_http_status(:service_unavailable)
+    mail = support_mail(page.find(".fr-alert--error").find_link("support@hubee.numerique.gouv.fr"))
+    expect(mail[:subject]).to eq("Identifiants d'API indisponibles")
+    expect(mail[:body]).to include("Démarche : Certificat de décès – CERTDC\n")
+  end
+
+  # Le message d'échec de la copie n'est inséré que par le script : le lien est écrit d'avance dans son <template>.
+  it "prefills the support mail of a failed copy with the data stream" do
+    sign_in_with_proof(data_stream_codes: ["CERTDC"])
+    serve_subscription_detail(data_stream_name: "Certificat de décès")
+    serve_credentials
+
+    reveal
+
+    expect(response).to have_http_status(:success)
+    links = Nokogiri::HTML5(response.body).css("template[data-clipboard-target='failed'] a")
+    expect(links.map(&:text)).to eq(["support@hubee.numerique.gouv.fr"] * 2)
+    mail = support_mail(links.first)
+    expect(mail[:subject]).to eq("Copie des identifiants d'API impossible")
+    expect(mail[:body]).to include("Démarche : Certificat de décès – CERTDC\n")
   end
 
   # La raison du POST : sans le jeton de la page, une requête forgée ailleurs au nom de l'agent

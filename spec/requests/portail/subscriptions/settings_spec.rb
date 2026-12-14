@@ -301,6 +301,22 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       expect(page).to have_css("select#subscription_editor[aria-describedby='subscription-editor-messages']")
     end
 
+    it "prefills the editor change notice" do
+      agent = sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve_editors(internal_solution, arpege)
+      serve(build(:portail_subscription, access_mode: "api", data_stream_name: "Certificat de décès"),
+        delegation: delegation_to(arpege))
+
+      get edit_path
+
+      expect(response).to have_http_status(:success)
+      link = page.find("#subscription-editor-messages .fr-message--info").find_link("support@hubee.numerique.gouv.fr")
+      mail = support_mail(link)
+      expect(mail[:subject]).to eq("Renouvellement des identifiants d'API après un changement d'éditeur")
+      expect(mail[:body]).to include("Adresse de connexion : #{agent.email}\n" \
+        "Organisation : SIRET 99999999911111, code guichet 00001\nDémarche : Certificat de décès – CERTDC\n")
+    end
+
     # « Non renseigné » reste choisissable : on y revient après avoir essayé un éditeur.
     it "says the editor of an API subscription without one is not filled in" do
       sign_in_with_proof(data_stream_codes: ["CERTDC"])
@@ -798,6 +814,39 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
         expect(response).to have_http_status(:conflict)
         expect(page).to have_css(".fr-alert--error[role='alert'] p", exact_text: message)
       end
+    end
+
+    it "links the editor_not_found refusal to a prefilled mail naming the chosen editor" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve_editors(arpege, internal_solution)
+      serve(build(:portail_subscription, access_mode: "api", data_stream_name: "Certificat de décès"),
+        delegation: delegation_to(internal_solution))
+      expect(Portail::HubAPI::Subscriptions).to receive(:update)
+        .and_raise(Portail::HubAPI::SubscriptionUpdateRefused.new("refused", reason: :editor_not_found))
+
+      submit(activation: "reading", access_mode: "api", editor: arpege.key)
+
+      expect(response).to have_http_status(:conflict)
+      alert = page.find(".fr-alert--error[role='alert']")
+      expect(alert).to have_css("p", exact_text: "L'éditeur choisi n'est pas connu de HubEE : choisissez-en un autre, " \
+        "ou écrivez au support. Aucun réglage n'a changé.")
+      mail = support_mail(alert.find_link("Écrire au support"))
+      expect(mail[:subject]).to eq("Éditeur inconnu de HubEE")
+      expect(mail[:body]).to include("Démarche : Certificat de décès – CERTDC\nÉditeur choisi : ARPÈGE\n")
+    end
+
+    it "links no support mail under another refusal" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      serve(new_subscription)
+      expect(Portail::HubAPI::Subscriptions).to receive(:update)
+        .and_raise(Portail::HubAPI::SubscriptionUpdateRefused.new("refused", reason: :not_allowed))
+
+      submit(activation: "reading", access_mode: "portal")
+
+      expect(response).to have_http_status(:conflict)
+      alert = page.find(".fr-alert--error[role='alert']")
+      expect(alert).to have_text("Cette modification n'est pas permise pour cet abonnement.")
+      expect(alert).not_to have_link
     end
 
     it "says the change cannot be recorded for now when the upstream is failing" do
