@@ -251,11 +251,9 @@ fr:
         fallback: Vérifiez vos téléchargements
       steps:
         piece:
-          - Demande transmise à HubEE
           - Récupération du fichier
           - Envoi vers votre navigateur
         archive:
-          - Demande transmise à HubEE
           - Rassemblement des pièces dans l'archive
           - Envoi vers votre navigateur
       step_state: "Étape %{current} sur %{total}"

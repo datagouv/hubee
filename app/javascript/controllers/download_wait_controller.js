@@ -10,7 +10,8 @@ import { Controller } from "@hotwired/stimulus"
 // actions suivent, sans rien perdre de ce que l'agent avait commencé. Posé sur la page, le morphing
 // vaudrait aussi pour le retour d'un changement d'état, et garderait la saisie qui vient de partir.
 const COOKIE_PREFIX = "telechargement-"
-const STEPS = 3
+// Les deux seuls moments que la page connaît : la demande partie, le fichier parti.
+const STEPS = 2
 const SECOND = 1000
 // Le temps du fondu du message tournant (application.css).
 const FADE = 300
@@ -88,7 +89,7 @@ export default class extends Controller {
     if (!opened) return this.done()
 
     // Le fichier part : la dernière étape reste lisible une seconde avant que la fenêtre ne se ferme.
-    this.showStep(3)
+    this.showStep(STEPS)
     this.loaderTarget.classList.add("is-done")
     this.say(this.text("started"))
     this.later(() => {
@@ -138,8 +139,7 @@ export default class extends Controller {
     this.footerTarget.hidden = true
     this.loaderTarget.hidden = false
     this.loaderTarget.classList.remove("is-done")
-    // La demande est partie depuis le délai d'ouverture : l'attente en est à la récupération.
-    this.showStep(2)
+    this.showStep(1)
     this.tip = 0
     this.messageTarget.textContent = this.texts(`${kind}-tip`)[0]
     this.tick()
