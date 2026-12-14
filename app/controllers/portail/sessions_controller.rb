@@ -28,8 +28,8 @@ module Portail
 
       # Les refus ProConnect arrivent en paramètre ; enchaîner l'échange du code
       # échouerait plus loin sous un motif trompeur.
-      return redirect_to auth_failure_path if params[:error].present?
-      return redirect_to auth_failure_path unless valid_state?
+      return redirect_to_failure if params[:error].present?
+      return redirect_to_failure unless valid_state?
 
       result = Portail::Sessions::Create.call(code: params[:code], nonce: session.delete(:proconnect_nonce))
 
@@ -39,14 +39,17 @@ module Portail
         adopt_session(result.provider_session)
         redirect_to target, notice: t(".signed_in")
       elsif TECHNICAL_FAILURES.include?(result.error)
-        redirect_to auth_failure_path
+        redirect_to_failure
       else
         denial = Portail::Sessions::Deny.call(denial_attributes(result))
         # Sans adresse, la page de refus n'aurait rien à montrer — page d'échec plutôt
         # qu'une erreur serveur.
-        return redirect_to auth_failure_path if denial.failure?
+        return redirect_to_failure if denial.failure?
 
         adopt_session(denial.provider_session)
+        # Pour le courriel au support : la page de refus ne connaît ni la requête qui a échoué, ni le SIRET
+        # présenté, que rien ne conserve.
+        flash[:support] = {"reference" => request.request_id, "siret" => result.siret}
         redirect_to denied_path
       end
     end
@@ -77,6 +80,11 @@ module Portail
     def failure = render(:failure, status: :unauthorized)
 
     private
+
+    def redirect_to_failure
+      flash[:support] = {"reference" => request.request_id}
+      redirect_to auth_failure_path
+    end
 
     # Conclut une réauthentification. Ce que vaut un refus, et s'il ferme la session, est décidé par
     # Reauthentications::Deny ; il ne reste ici que la session HTTP et la réponse.
