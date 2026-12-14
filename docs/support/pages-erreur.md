@@ -4,7 +4,9 @@ Ce catalogue recense les pages d'erreur et les bandeaux d'alerte qu'un agent peu
 
 Les données visibles sur les captures sont fictives.
 
-**Réflexe :** demander à l'agent l'heure de sa tentative et, sur une page de refus, l'adresse affichée sous « Adresse utilisée ». Le motif technique, en petit sous chaque entrée, permet de retrouver la tentative dans les journaux.
+**Courriel prérempli :** sur ces pages et bandeaux, le lien vers le support ouvre un courriel déjà rempli, que l'agent relit avant l'envoi. Il porte la date et l'heure à la seconde, une référence de la requête en échec, l'adresse et l'organisation (SIRET, code guichet) de l'agent connecté, et ce que la page sait de la situation, précisé sous chaque entrée. L'agent est invité à décrire ce qu'il faisait et à joindre une capture d'écran.
+
+**Réflexe :** demander à l'agent l'heure de sa tentative et, sur une page de refus, l'adresse affichée sous « Adresse utilisée », si son courriel ne les porte pas. La référence et le motif technique, en petit sous chaque entrée, permettent de retrouver la tentative dans les journaux.
 
 Les phrases « **À voir avec le support** » signalent un message qui ne correspond pas exactement au cas qui le déclenche.
 
@@ -30,6 +32,8 @@ Les phrases « **À voir avec le support** » signalent un message qui ne corres
 
 **Que répondre :** réessayer depuis l'accueil, dans un seul onglet. Si l'échec persiste, transmettre l'heure de la tentative à l'équipe HubEE.
 
+**Courriel prérempli :** la référence de la tentative, quand l'agent écrit depuis la page affichée juste après l'échec. Une page rechargée ne la porte plus.
+
 **À voir avec le support :** un abandon ou un refus de l'agent chez ProConnect affiche aussi cette page, qui parle d'une erreur.
 
 <sub>Motifs : `invalid_token`, `provider_unavailable`, `sign_in_conflict` (ou aucun, pour un abandon ou un retour non reconnu) · HTTP 401</sub>
@@ -50,6 +54,8 @@ L'agent s'est bien identifié chez ProConnect, mais HubEE refuse l'entrée. Chaq
 
 - « Essayer avec un autre compte » déconnecte l'agent de ProConnect, donc de tous les services qu'il y a ouverts, puis le renvoie à l'accueil ;
 - « Retour à l'accueil » le laisse connecté à ProConnect : tant que la cause n'est pas corrigée, un nouveau clic sur « S'identifier avec ProConnect » le ramène au même refus, sans saisie.
+
+**Courriel prérempli :** le message affiché, le motif technique, l'adresse utilisée, l'organisation choisie chez ProConnect et l'heure du refus. Juste après le refus, il porte aussi le SIRET présenté et la référence de la tentative ; une page rechargée ne les porte plus.
 
 #### Votre compte n'est pas reconnu
 
@@ -217,6 +223,8 @@ Quand aucun flux ne remplit ces deux conditions, la liste est remplacée par un 
 
 **Quand :** le télédossier référence la pièce, mais son contenu n'a pas pu être fourni par le service amont (fichier purgé, stockage indisponible, transfert interrompu).
 
+**Courriel prérempli :** le numéro du télédossier et le nom de la pièce.
+
 **Que répondre :** réessayer plus tard. Si le problème persiste, transmettre à l'équipe HubEE le numéro du télédossier, le nom de la pièce et l'heure.
 
 <sub>Clé : `portail.errors.attachment_content_unavailable.attachment` · HTTP 503</sub>
@@ -227,6 +235,8 @@ Quand aucun flux ne remplit ces deux conditions, la liste est remplacée par un 
 
 **Quand :** même cause pour l'archive ZIP : l'archive n'est remise que si toutes les pièces reçues sont disponibles.
 
+**Courriel prérempli :** le numéro du télédossier.
+
 **Que répondre :** télécharger les pièces une à une pour identifier celle qui manque, puis procéder comme ci-dessus.
 
 <sub>Clé : `portail.errors.attachment_content_unavailable.archive` · HTTP 503</sub>
@@ -235,7 +245,9 @@ Quand aucun flux ne remplit ces deux conditions, la liste est remplacée par un 
 
 ![Page « Cette pièce ne peut pas être remise »](captures/teledossier-limite-evenements.png)
 
-**Quand :** le télédossier a atteint le nombre maximal d'événements de son historique. Chaque téléchargement et chaque changement d'état y ajoute un événement : plus rien ne peut y être enregistré. Le blocage est **définitif**. La même page existe pour l'archive (titre « L'archive ne peut pas être remise »), et un changement d'état affiche le bandeau « Ce télédossier ne peut plus enregistrer d'événement. Contactez le support. »
+**Quand :** le télédossier a atteint le nombre maximal d'événements de son historique. Chaque téléchargement et chaque changement d'état y ajoute un événement : plus rien ne peut y être enregistré. Le blocage est **définitif**. La même page existe pour l'archive (titre « L'archive ne peut pas être remise »), et un changement d'état affiche le bandeau « Ce télédossier ne peut plus enregistrer d'événement. Contactez le support. », suivi du lien « Écrire au support ».
+
+**Courriel prérempli :** le numéro du télédossier et, pour une pièce, son nom.
 
 **Que répondre :** réessayer ne changera rien. Transmettre le numéro du télédossier à l'équipe HubEE.
 
@@ -248,6 +260,8 @@ Quand aucun flux ne remplit ces deux conditions, la liste est remplacée par un 
 > Votre compte ne porte ni prénom ni nom. Contactez le support : l'émetteur du dossier doit pouvoir identifier qui a retiré la pièce.
 
 **Quand :** chaque téléchargement et chaque changement d'état est signé du nom de l'agent, visible par l'émetteur du télédossier. Le compte de l'agent n'a ni prénom ni nom, donc rien n'est remis. Le même message existe pour l'archive et pour un changement d'état.
+
+**Courriel prérempli :** le lien « Écrire au support », sous le bandeau, donne le numéro du télédossier et, pour une pièce, son nom.
 
 **Que répondre :** le prénom et le nom viennent de ProConnect et sont repris à chaque connexion. L'agent doit les renseigner dans son compte ProConnect (ou auprès de son fournisseur d'identité), puis se reconnecter.
 
