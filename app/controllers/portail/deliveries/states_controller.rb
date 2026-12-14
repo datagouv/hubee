@@ -10,6 +10,9 @@ module Portail
       # Ce qui ne se lit pas ne s'écrit pas.
       before_action :set_delivery, only: :update
 
+      # Les refus dont le message renvoie l'agent au support.
+      SUPPORT_SITUATIONS = %i[event_limit_reached unknown_author].freeze
+
       def update
         authorize(@delivery)
 
@@ -38,6 +41,9 @@ module Portail
           state: Portail::Delivery.state_label(result.state), max: Portail::Delivery::StateMessage::MAX_LENGTH)
         flash.now[:alert] = result.reply_event ?
           t("portail.deliveries.change_state.attachment_sent_state_unchanged", reason: reason) : reason
+        if SUPPORT_SITUATIONS.include?(result.error)
+          flash.now[:support] = {"situation" => result.error.to_s, "delivery" => @delivery.number}
+        end
         @data_stream = HubAPI::DataStreams.fetch(@delivery.data_stream_code)
         @state_message = result.message
         # Replié derrière l'étape proposée, le formulaire se rouvre : l'agent y retrouve sa saisie.

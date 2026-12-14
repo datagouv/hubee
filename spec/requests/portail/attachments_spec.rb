@@ -374,6 +374,58 @@ RSpec.describe "Portail::Attachments", type: :request do
       expect(page).to have_no_text("momentanément indisponible")
     end
 
+    it "prefills the support mail of an unavailable attachment with the delivery number and file name" do
+      agent = sign_in_member
+      expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(build(:portail_delivery))
+      expect(Portail::HubAPI::Attachments).to receive(:download).and_raise(Portail::HubAPI::ContentUnavailable)
+
+      get path
+
+      expect(response).to have_http_status(:service_unavailable)
+      mail = support_mail(Capybara.string(response.body).find(".fr-text--lead").find_link("le support"))
+      expect(mail[:subject]).to eq("Pièce d'un télédossier indisponible")
+      expect(mail[:body]).to include("Je n'arrive pas à télécharger une pièce de ce télédossier.\n")
+      expect(mail[:body]).to include("Adresse de connexion : #{agent.email}\n" \
+        "Organisation : SIRET 99999999911111, code guichet 00001\n" \
+        "Télédossier : DGS-CERTDC-0000000000001-01\nPièce : certificat.pdf\n")
+      expect(mail[:body]).to include("Référence : #{response.headers["X-Request-Id"]}\n")
+    end
+
+    it "prefills the support mail of a full history with the delivery number and file name" do
+      sign_in_member
+      expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(build(:portail_delivery))
+      expect(Portail::HubAPI::Attachments).to receive(:download).and_raise(Portail::HubAPI::EventLimitReached)
+
+      get path
+
+      expect(response).to have_http_status(:conflict)
+      mail = support_mail(Capybara.string(response.body).find(".fr-text--lead").find_link("le support"))
+      expect(mail[:subject]).to eq("Télédossier bloqué, limite d'événements atteinte")
+      expect(mail[:body]).to include("Télédossier : DGS-CERTDC-0000000000001-01\nPièce : certificat.pdf\n")
+    end
+
+    # La référence est celle du téléchargement refusé, pas celle du détail où l'alerte s'affiche.
+    it "links the unknown author alert to a prefilled mail after the redirect" do
+      agent = sign_in_member
+      agent.update!(first_name: nil, last_name: nil)
+      stub_data_stream
+      expect(Portail::HubAPI::Deliveries).to receive(:find).twice.and_return(build(:portail_delivery))
+      get path
+      refused_request_id = response.headers["X-Request-Id"]
+
+      follow_redirect!
+
+      expect(response).to have_http_status(:success)
+      alert = Capybara.string(response.body).find(".fr-alert--error[role='alert']")
+      expect(alert).to have_text("Votre compte ne porte ni prénom ni nom. Contactez le support")
+      mail = support_mail(alert.find_link("Écrire au support"))
+      expect(mail[:subject]).to eq("Compte sans prénom ni nom")
+      expect(mail[:body]).to include("Mon compte ne porte ni prénom ni nom : je ne peux pas agir sur ce télédossier.\n")
+      expect(mail[:body]).to include("Adresse de connexion : #{agent.email}\n")
+      expect(mail[:body]).to include("Télédossier : DGS-CERTDC-0000000000001-01\nPièce : certificat.pdf\n")
+      expect(mail[:body]).to include("Référence : #{refused_request_id}\n")
+    end
+
     # La matrice rôle × habilitation, sur la pièce et non déduite du détail : c'est ici que les
     # octets partiraient. Le refus tombe avant tout appel de contenu.
     {

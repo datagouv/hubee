@@ -164,6 +164,50 @@ RSpec.describe "Portail::Deliveries::States", type: :request do
       expect(Capybara.string(response.body)).to have_text("ne porte ni prénom ni nom")
     end
 
+    it "links a refused state change for the event limit to a prefilled mail" do
+      agent = sign_in_member
+      serve
+      expect(Portail::HubAPI::Deliveries).to receive(:change_state).and_raise(Portail::HubAPI::EventLimitReached)
+
+      update_state
+
+      expect(response).to have_http_status(:unprocessable_content)
+      alert = Capybara.string(response.body).find(".fr-alert--error[role='alert']")
+      expect(alert).to have_text("Ce télédossier ne peut plus enregistrer d'événement. Contactez le support.")
+      mail = support_mail(alert.find_link("Écrire au support"))
+      expect(mail[:subject]).to eq("Télédossier bloqué, limite d'événements atteinte")
+      expect(mail[:body]).to include("Adresse de connexion : #{agent.email}\n")
+      expect(mail[:body]).to include("Télédossier : DGS-CERTDC-0000000000001-01\n")
+      expect(mail[:body]).to include("Référence : #{response.headers["X-Request-Id"]}\n")
+    end
+
+    it "links a refused state change for an agent with no name to a prefilled mail" do
+      agent = sign_in_member
+      agent.update!(first_name: nil, last_name: nil)
+      serve
+
+      update_state
+
+      expect(response).to have_http_status(:unprocessable_content)
+      alert = Capybara.string(response.body).find(".fr-alert--error[role='alert']")
+      mail = support_mail(alert.find_link("Écrire au support"))
+      expect(mail[:subject]).to eq("Compte sans prénom ni nom")
+      expect(mail[:body]).to include("Télédossier : DGS-CERTDC-0000000000001-01\n")
+    end
+
+    it "renders no support link under an alert without support facts" do
+      sign_in_member
+      serve
+      expect(Portail::HubAPI::Deliveries).to receive(:change_state).and_raise(Portail::HubAPI::Unavailable)
+
+      update_state
+
+      expect(response).to have_http_status(:unprocessable_content)
+      alert = Capybara.string(response.body).find(".fr-alert--error[role='alert']")
+      expect(alert).to have_text("Le service est momentanément indisponible.")
+      expect(alert).not_to have_link
+    end
+
     it "shows the degraded page when the delivery cannot be read at all" do
       sign_in_member
       expect(Portail::HubAPI::Deliveries).to receive(:find).and_raise(Portail::HubAPI::Unavailable)

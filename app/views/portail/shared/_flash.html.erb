@@ -7,5 +7,9 @@
 <% if flash[:alert] %>
   <div class="fr-alert fr-alert--error fr-alert--sm fr-mb-4w" role="alert">
     <p><%= flash[:alert] %></p>
+    <% if (support = flash[:support]) && support["situation"] %>
+      <p><%= support_mail_to(support["situation"].to_sym, t("portail.support_requests.link"),
+               **support.except("situation").symbolize_keys) %></p>
+    <% end %>
   </div>
 <% end %>

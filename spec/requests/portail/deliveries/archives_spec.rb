@@ -283,6 +283,36 @@ RSpec.describe "Portail::Deliveries::Archives", type: :request do
       expect(files).to contain_exactly(be_released)
     end
 
+    it "prefills the support mail of an unavailable archive with the delivery number, without a piece" do
+      sign_in_member
+      serve_delivery
+      stub_hub_api_v2_attachment_downloaded("a1111111-1111-1111-1111-111111111111", body: "%PDF-1.7".b)
+      stub_hub_api_v2_attachment_unavailable("b2222222-2222-2222-2222-222222222222")
+
+      get path
+
+      expect(response).to have_http_status(:service_unavailable)
+      mail = support_mail(Capybara.string(response.body).find(".fr-text--lead").find_link("le support"))
+      expect(mail[:subject]).to eq("Archive d'un télédossier indisponible")
+      expect(mail[:body]).to include("Je n'arrive pas à télécharger l'archive des pièces de ce télédossier.\n")
+      expect(mail[:body]).to match(/^Télédossier : \S+$/)
+      expect(mail[:body]).not_to include("Pièce :")
+    end
+
+    it "prefills the support mail of a full history with the delivery number, without a piece" do
+      sign_in_member
+      client = serve_delivery
+      client.saturate_case(delivery_id)
+
+      get path
+
+      expect(response).to have_http_status(:conflict)
+      mail = support_mail(Capybara.string(response.body).find(".fr-text--lead").find_link("le support"))
+      expect(mail[:subject]).to eq("Télédossier bloqué, limite d'événements atteinte")
+      expect(mail[:body]).to match(/^Télédossier : \S+$/)
+      expect(mail[:body]).not_to include("Pièce :")
+    end
+
     it "renders a service unavailable page, untraced, when the upstream fails on a content" do
       sign_in_member
       client = serve_delivery
