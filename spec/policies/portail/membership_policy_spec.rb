@@ -16,6 +16,8 @@ RSpec.describe Portail::MembershipPolicy do
 
   def create?(added = addition_to(membership.organization_link)) = described_class.new(membership, added).create?
 
+  def show?(target) = described_class.new(membership, target).show?
+
   def update?(target) = described_class.new(membership, target).update?
 
   def update_access?(target) = described_class.new(membership, target).update_access?
@@ -47,6 +49,12 @@ RSpec.describe Portail::MembershipPolicy do
     describe "#create?" do
       it "refuses the addition" do
         expect(create?).to be(false)
+      end
+    end
+
+    describe "#show?" do
+      it "refuses the page of a colleague, and his own" do
+        expect([show?(colleague_of(membership)), show?(membership)]).to eq([false, false])
       end
     end
 
@@ -96,6 +104,13 @@ RSpec.describe Portail::MembershipPolicy do
         same_siret = create(:organization_link, siret: membership.organization_link.siret)
 
         expect(create?(addition_to(same_siret))).to be(false)
+      end
+    end
+
+    describe "#show?" do
+      it "accepts the page of a colleague and his own, refuses an agent of another organisation, even sharing the SIRET" do
+        expect([show?(colleague_of(membership)), show?(membership)]).to eq([true, true])
+        expect([show?(create(:membership)), show?(same_siret_outsider_of(membership))]).to eq([false, false])
       end
     end
 
@@ -156,6 +171,13 @@ RSpec.describe Portail::MembershipPolicy do
         same_siret = create(:organization_link, siret: membership.organization_link.siret)
 
         expect(create?(addition_to(same_siret))).to be(false)
+      end
+    end
+
+    describe "#show?" do
+      it "accepts the page of a colleague and his own, refuses an agent of another organisation, even sharing the SIRET" do
+        expect([show?(colleague_of(membership)), show?(membership)]).to eq([true, true])
+        expect([show?(create(:membership)), show?(same_siret_outsider_of(membership))]).to eq([false, false])
       end
     end
 

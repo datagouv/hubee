@@ -2,9 +2,9 @@
 
 require "rails_helper"
 
-# La modification d'un agent par l'administrateur local : sensible, ouverte 15 minutes par une réauthentification,
-# celle de l'ajout comme la sienne. Les rattachements sont en base ; les flux proposés viennent des abonnements de
-# l'organisation, bouchonnés à Portail::HubAPI (CERTDC et AEC, reçus par le portail).
+# La fiche d'un agent et sa modification par l'administrateur local : sensible, ouverte 15 minutes par une
+# réauthentification faite sur la fiche, ou par celle de l'ajout. Les rattachements sont en base ; les flux proposés
+# viennent des abonnements de l'organisation, bouchonnés à Portail::HubAPI (CERTDC et AEC, reçus par le portail).
 RSpec.describe "Portail::Memberships modification", type: :request do
   let(:logout_url) { "https://proconnect.test/api/v2/session/end" }
 
@@ -51,6 +51,168 @@ RSpec.describe "Portail::Memberships modification", type: :request do
     be_a_semantic_logger_event(level: :info, message: "Décision d'accès", payload_includes: {
       event: "Portail::Access::Refusal", reason: :out_of_perimeter, path:, membership_id: own_membership.id
     })
+  end
+
+  describe "GET /agents/:id" do
+    def summary(heading) = page.find("section", text: heading, match: :first)
+
+    def proconnect_departure(target) = "form[action='/agents/#{target.id}/modifier/reauthentification'][data-turbo='false']"
+
+    it "redirects a signed-out visitor to the home page" do
+      get "/agents/#{create(:membership).id}"
+
+      expect(response).to redirect_to(root_path)
+    end
+
+    # Une 404 comme sur la liste, avant toute lecture de l'amont.
+    it "refuses the page to a member habilitated on a data stream, the refusal logged" do
+      sign_in_member(data_stream_codes: ["CERTDC"])
+      target = colleague
+      expect(Portail::HubAPI::Subscriptions).not_to receive(:list)
+
+      events = capture_semantic_logger_events { get "/agents/#{target.id}" }
+
+      expect(response).to have_http_status(:not_found)
+      expect(page).to have_css("h1", text: "Page introuvable")
+      expect(events).to include(a_refusal_on("/agents/#{target.id}"))
+    end
+
+    {
+      "another organisation" => -> { create(:membership).id },
+      "an organisation sharing the SIRET" => -> {
+        create(:membership, organization_link: OrganizationLink.create!(siret: ProConnectTestHelper::TEST_SIRET, insee_code: "00002")).id
+      },
+      "an unknown identifier" => -> { "not-an-id" }
+    }.each do |case_name, target_id|
+      it "refuses the agent of #{case_name}, the refusal logged" do
+        sign_in_with_proof
+        id = instance_exec(&target_id)
+        expect(Portail::HubAPI::Subscriptions).not_to receive(:list)
+
+        events = capture_semantic_logger_events { get "/agents/#{id}" }
+
+        expect(response).to have_http_status(:not_found)
+        expect(page).to have_css("h1", text: "Page introuvable")
+        expect(events).to include(a_refusal_on("/agents/#{id}"))
+      end
+    end
+
+    {
+      "a local administrator habilitated on a data stream" => ["CERTDC"],
+      "a local administrator without habilitation" => []
+    }.each do |agent, codes|
+      it "shows a colleague read-only, locked behind the ProConnect button, to #{agent}" do
+        sign_in_local_administrator(data_stream_codes: codes)
+        target = colleague(job_title: "Juriste", phone_number: "+33142762000", data_stream_codes: ["CERTDC", "HORS"])
+        stub_organisation_subscriptions
+
+        get "/agents/#{target.id}"
+
+        expect(response).to have_http_status(:success)
+        expect(page).to have_title("Agent Alice Bernard - HubEE", exact: true)
+        expect(page).to have_css("h1", exact_text: "Alice Bernard")
+        expect(page.all(".fr-breadcrumb__list li").map(&:text)).to eq(["Accueil", "Les agents de ma structure", "Alice Bernard"])
+        expect(page).to have_css(".fr-breadcrumb__link[href='/agents']")
+        expect(page.all("section > h2").map { it.text.strip })
+          .to eq(["Agent", "Coordonnées", "Rôle et habilitations", "Accès au portail", "Modifier cet agent"])
+        expect(summary("Agent")).to have_text(/Prénom et nom\s+Alice Bernard\s+Adresse électronique\s+alice\.bernard@ville\.fr/)
+        expect(summary("Coordonnées")).to have_text(/Fonction\s+Juriste\s+Téléphone\s+\+33142762000\s+Téléphone mobile\s+—/)
+        expect(summary("Rôle et habilitations")).to have_css(".fr-badge", exact_text: "Membre")
+        expect(summary("Rôle et habilitations").all(".fr-tag").map(&:text))
+          .to eq(["Certificat de décès électronique", "HORS · non abonné"])
+        expect(summary("Accès au portail")).to have_text(/État de l'accès\s+Actif\s+Dernière connexion\s+Jamais/)
+        expect(page).to have_text("Sa fonction, ses téléphones, son rôle, ses habilitations et son accès au portail.")
+        expect(page).to have_css("#agent-modification-reauthentication",
+          text: "Modifier un agent demande de confirmer votre connexion avec ProConnect.")
+        expect(page).to have_css("#{proconnect_departure(target)} button.proconnect-button" \
+          "[aria-describedby='agent-modification-reauthentication']")
+        expect(page).not_to have_link("Modifier")
+        expect(page).not_to have_css("a[href='/agents/#{target.id}/modifier']")
+      end
+    end
+
+    it "stays locked with a proof that expires within 5 minutes" do
+      sign_in_local_administrator(data_stream_codes: ["CERTDC"])
+      grant_proof(age: 11.minutes)
+      target = colleague
+      stub_organisation_subscriptions
+
+      get "/agents/#{target.id}"
+
+      expect(response).to have_http_status(:success)
+      expect(page).to have_css("#{proconnect_departure(target)} button.proconnect-button")
+      expect(page).not_to have_link("Modifier")
+    end
+
+    {
+      "a proof of the update of an agent" => "agent_update",
+      "a proof made for the addition of an agent" => "agent_addition"
+    }.each do |case_name, action|
+      it "offers the form of a colleague, unlocked by #{case_name}" do
+        sign_in_local_administrator(data_stream_codes: ["CERTDC"])
+        grant_proof(purpose: "#{action}:#{local_link.id}")
+        target = colleague
+        stub_organisation_subscriptions
+        deadline = I18n.l(ProviderSession.granted.sole.reauthenticated_at + 15.minutes, format: :hour)
+
+        get "/agents/#{target.id}"
+
+        expect(response).to have_http_status(:success)
+        expect(page).to have_css("#membership-modification .fr-alert--info",
+          text: "Vous pouvez modifier des agents jusqu'à #{deadline}.")
+        expect(page).to have_css("a[href='/agents/#{target.id}/modifier'][data-turbo-prefetch='false']", exact_text: "Modifier")
+        expect(page).not_to have_css("button.proconnect-button")
+      end
+    end
+
+    it "shows his own page locked, then unlocked, his contact details only to modify" do
+      sign_in_local_administrator(data_stream_codes: ["CERTDC"])
+      stub_organisation_subscriptions
+      own_lead = "Votre fonction et vos téléphones. Votre rôle, vos habilitations et votre accès au portail se " \
+        "modifient par un autre administrateur local de la structure."
+
+      get "/agents/#{own_membership.id}"
+
+      expect(response).to have_http_status(:success)
+      expect(page).to have_css("h1", exact_text: "Alex Martin")
+      expect(summary("Rôle et habilitations")).to have_css(".fr-badge", exact_text: "Administrateur local")
+      expect(page).to have_text(own_lead)
+      expect(page).to have_css("#{proconnect_departure(own_membership)} button.proconnect-button")
+      expect(page).not_to have_link("Modifier")
+
+      grant_proof
+      get "/agents/#{own_membership.id}"
+
+      expect(response).to have_http_status(:success)
+      expect(page).to have_text(own_lead)
+      expect(page).to have_link("Modifier", href: "/agents/#{own_membership.id}/modifier", exact: true)
+      expect(page).not_to have_css("button.proconnect-button")
+    end
+
+    it "shows a deactivated agent without a name by his address" do
+      sign_in_local_administrator(data_stream_codes: ["CERTDC"])
+      target = colleague(first_name: nil, last_name: nil, email: "sans.nom@ville.fr", active: false)
+      stub_organisation_subscriptions
+
+      get "/agents/#{target.id}"
+
+      expect(response).to have_http_status(:success)
+      expect(page).to have_css("h1", exact_text: "sans.nom@ville.fr")
+      expect(summary("Agent")).to have_text(/Prénom et nom\s+—/)
+      expect(summary("Accès au portail")).to have_text(/État de l'accès\s+Désactivé/)
+    end
+
+    # Comme la liste : sans les abonnements, les codes seuls, la page est servie.
+    it "shows the codes of the habilitations when the subscriptions cannot be read" do
+      sign_in_local_administrator(data_stream_codes: ["CERTDC"])
+      target = colleague
+      expect(Portail::HubAPI::Subscriptions).to receive(:list).and_raise(Portail::HubAPI::Unavailable)
+
+      get "/agents/#{target.id}"
+
+      expect(response).to have_http_status(:success)
+      expect(summary("Rôle et habilitations").all(".fr-tag").map(&:text)).to eq(["CERTDC"])
+    end
   end
 
   describe "GET /agents/:id/modifier" do
@@ -109,7 +271,7 @@ RSpec.describe "Portail::Memberships modification", type: :request do
         expect(page).to have_css("#membership-active-hint", text: "Un agent désactivé ne peut plus se connecter au titre " \
           "de la structure, et ses sessions ouvertes sont fermées.")
         expect(page).to have_button("Enregistrer les modifications")
-        expect(page).to have_link("Annuler", href: "/agents", class: "fr-btn--secondary")
+        expect(page).to have_link("Annuler", href: "/agents/#{target.id}", class: "fr-btn--secondary")
       end
     end
 
@@ -261,20 +423,45 @@ RSpec.describe "Portail::Memberships modification", type: :request do
       "without a proof" => nil,
       "with a proof that expires within 5 minutes" => -> { grant_proof(age: 11.minutes) }
     }.each do |case_name, proof|
-      it "offers the ProConnect button without reading the subscriptions #{case_name}" do
+      it "sends back to the page of the agent to confirm the connection #{case_name}, reading nothing upstream" do
         sign_in_local_administrator(data_stream_codes: ["CERTDC"])
         instance_exec(&proof) if proof
         target = colleague
         expect(Portail::HubAPI::Subscriptions).not_to receive(:list)
+        expect(Portail::ProConnect::Client).not_to receive(:reauthentication_logout_url)
 
         get "/agents/#{target.id}/modifier"
 
-        expect(response).to have_http_status(:success)
-        expect(page).to have_css("h1", exact_text: "Modifier l'agent Alice Bernard")
-        expect(page).to have_text("Modifier un agent demande de confirmer votre connexion avec ProConnect.")
-        expect(page).to have_css("form[action='/agents/#{target.id}/modifier/reauthentification'] button.proconnect-button")
-        expect(page).not_to have_button("Enregistrer les modifications")
+        expect(response).to redirect_to("/agents/#{target.id}")
+        expect(flash[:alert]).to eq("Pour modifier un agent, confirmez d'abord votre connexion avec ProConnect.")
+        expect(session[:reauthentication]).to be_nil
       end
+    end
+
+    # Le rattachement est jugé d'abord : hors périmètre, la 404, pas le retour à la fiche.
+    it "refuses the agent of another organisation without a proof, the refusal logged" do
+      sign_in_local_administrator(data_stream_codes: ["CERTDC"])
+      target = create(:membership)
+
+      events = capture_semantic_logger_events { get "/agents/#{target.id}/modifier" }
+
+      expect(response).to have_http_status(:not_found)
+      expect(page).to have_css("h1", text: "Page introuvable")
+      expect(events).to include(a_refusal_on("/agents/#{target.id}/modifier"))
+    end
+
+    # Le garde de l'envoi revient sur le formulaire : son refus se lit sur la fiche où celui-ci renvoie.
+    it "keeps the refusal of a reauthentication made on submit when sending back to the page of the agent" do
+      agent = sign_in_local_administrator(data_stream_codes: ["CERTDC"])
+      target = colleague
+      mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas1", amr: ["pwd"])
+
+      reauthenticate(from: "/agents/#{target.id}", method: :patch)
+      follow_redirect!
+
+      expect(response).to redirect_to("/agents/#{target.id}")
+      expect(flash[:alert]).to eq("Modifier un agent exige une connexion avec un second facteur. " \
+        "Recommencez en le validant dans ProConnect.")
     end
 
     it "shows the form with a proof made for the addition of an agent" do
@@ -332,7 +519,7 @@ RSpec.describe "Portail::Memberships modification", type: :request do
         modify(target, job_title: "Greffière", phone_number: "01 42 76 20 00", mobile_phone_number: "0692 12 34 56",
           role: "member", data_stream_codes: ["AEC"], active: "true")
 
-        expect(response).to redirect_to("/agents")
+        expect(response).to redirect_to("/agents/#{target.id}")
         follow_redirect!
         expect(page).to have_css(".fr-alert--success", text: "Modifications enregistrées pour Alice Bernard.")
         expect(target.reload).to have_attributes(job_title: "Greffière", phone_number: "+33142762000",
@@ -356,7 +543,7 @@ RSpec.describe "Portail::Memberships modification", type: :request do
 
       modify(target, role: "local_administrator", data_stream_scope: "all")
 
-      expect(response).to redirect_to("/agents")
+      expect(response).to redirect_to("/agents/#{target.id}")
       expect(target.reload).to have_attributes(role: "local_administrator", data_stream_codes: [])
     end
 
@@ -367,7 +554,7 @@ RSpec.describe "Portail::Memberships modification", type: :request do
 
       modify(target, role: "member", data_stream_codes: ["CERTDC"], data_stream_scope: "all")
 
-      expect(response).to redirect_to("/agents")
+      expect(response).to redirect_to("/agents/#{target.id}")
       expect(target.reload).to have_attributes(role: "member", data_stream_codes: ["CERTDC"])
     end
 
@@ -379,7 +566,7 @@ RSpec.describe "Portail::Memberships modification", type: :request do
 
       modify(target, role: "member", data_stream_codes: ["CERTDC", "AEC"], active: "false")
 
-      expect(response).to redirect_to("/agents")
+      expect(response).to redirect_to("/agents/#{target.id}")
       expect(target.reload).to have_attributes(active: false, role: "member", data_stream_codes: contain_exactly("CERTDC", "AEC"))
       expect(Event.sole.metadata).to include("before" => {"active" => true}, "after" => {"active" => false})
 
@@ -399,7 +586,7 @@ RSpec.describe "Portail::Memberships modification", type: :request do
 
       modify(target, role: "member", data_stream_codes: ["CERTDC"], active: "false")
 
-      expect(response).to redirect_to("/agents")
+      expect(response).to redirect_to("/agents/#{target.id}")
       expect(ProviderSession.granted.sole.membership).to eq(own_membership)
 
       modify(target, role: "member", data_stream_codes: ["CERTDC"], active: "true")
@@ -421,7 +608,7 @@ RSpec.describe "Portail::Memberships modification", type: :request do
 
       modify(target, job_title: "Juriste", role: "member", data_stream_codes: ["CERTDC"])
 
-      expect(response).to redirect_to("/agents")
+      expect(response).to redirect_to("/agents/#{target.id}")
       expect(target.reload.job_title).to eq("Juriste")
     end
 
@@ -433,7 +620,7 @@ RSpec.describe "Portail::Memberships modification", type: :request do
 
       modify(target, job_title: "Juriste", role: "member", data_stream_codes: ["CERTDC"])
 
-      expect(response).to redirect_to("/agents")
+      expect(response).to redirect_to("/agents/#{target.id}")
       expect(target.reload.job_title).to eq("Juriste")
     end
 
@@ -469,7 +656,7 @@ RSpec.describe "Portail::Memberships modification", type: :request do
 
       modify(target, job_title: "Juriste", role: "member", data_stream_codes: ["CERTDC"], active: "true")
 
-      expect(response).to redirect_to("/agents")
+      expect(response).to redirect_to("/agents/#{target.id}")
       expect(Event.count).to eq(0)
     end
 
@@ -482,7 +669,7 @@ RSpec.describe "Portail::Memberships modification", type: :request do
       modify(target, job_title: "", phone_number: "", mobile_phone_number: "", role: "member",
         data_stream_codes: ["CERTDC"], active: "true")
 
-      expect(response).to redirect_to("/agents")
+      expect(response).to redirect_to("/agents/#{target.id}")
       expect(target.reload).to have_attributes(job_title: nil, phone_number: nil, mobile_phone_number: nil)
       expect(Event.count).to eq(0)
     end
@@ -506,7 +693,7 @@ RSpec.describe "Portail::Memberships modification", type: :request do
 
       modify(own_membership, job_title: "Secrétaire de mairie", phone_number: "05 90 12 34 56")
 
-      expect(response).to redirect_to("/agents")
+      expect(response).to redirect_to("/agents/#{own_membership.id}")
       expect(own_membership).to have_attributes(job_title: "Secrétaire de mairie", phone_number: "+590590123456",
         role: "local_administrator", data_stream_codes: ["CERTDC"], active: true)
       expect(Event.sole.metadata).to include("actor_agent_id" => administrator.id, "email" => administrator.email,
@@ -519,7 +706,7 @@ RSpec.describe "Portail::Memberships modification", type: :request do
 
       modify(own_membership, job_title: "", phone_number: "", mobile_phone_number: "")
 
-      expect(response).to redirect_to("/agents")
+      expect(response).to redirect_to("/agents/#{own_membership.id}")
       expect(own_membership).to have_attributes(job_title: nil, phone_number: nil, mobile_phone_number: nil)
       expect(Event.count).to eq(0)
     end
@@ -531,7 +718,7 @@ RSpec.describe "Portail::Memberships modification", type: :request do
 
       modify(own, job_title: "Secrétaire de mairie", phone_number: "", mobile_phone_number: "")
 
-      expect(response).to redirect_to("/agents")
+      expect(response).to redirect_to("/agents/#{own.id}")
       expect(own.reload).to have_attributes(job_title: "Secrétaire de mairie", role: "local_administrator", data_stream_codes: [])
 
       expect { modify(own, job_title: "Juriste", data_stream_codes: ["AEC"], data_stream_scope: "some") }.not_to change { written }
@@ -607,7 +794,7 @@ RSpec.describe "Portail::Memberships modification", type: :request do
       patch "/agents/#{target.id}", params: {membership: {role: "member", data_stream_codes: [1, "AEC"]}}.to_json,
         headers: {"CONTENT_TYPE" => "application/json"}
 
-      expect(response).to redirect_to("/agents")
+      expect(response).to redirect_to("/agents/#{target.id}")
       expect(target.reload.data_stream_codes).to eq(["AEC"])
     end
 
@@ -731,17 +918,19 @@ RSpec.describe "Portail::Memberships modification", type: :request do
   end
 
   describe "GET /agents" do
-    it "offers to modify every agent, himself included" do
+    # Le nom mène à la fiche, comme celui d'un abonnement : elle porte la confirmation avec ProConnect.
+    it "links every agent to his page, himself included, and offers no modification link" do
       sign_in_local_administrator
       target = colleague
       stub_organisation_subscriptions
 
       get "/agents"
 
-      expect(page).to have_css("a[href='/agents/#{target.id}/modifier'][data-turbo-prefetch='false']",
-        exact_text: "Modifier Alice Bernard")
-      expect(page).to have_css("a[href='/agents/#{own_membership.id}/modifier']", exact_text: "Modifier Alex Martin")
-      expect(page).to have_css("a[href='/agents/#{target.id}/modifier'] .fr-sr-only", text: "Alice Bernard")
+      expect(response).to have_http_status(:success)
+      expect(page).to have_css("a[href='/agents/#{target.id}'][data-turbo-prefetch='false']", exact_text: "BERNARD Alice")
+      expect(page).to have_link("MARTIN Alex", href: "/agents/#{own_membership.id}")
+      expect(page).to have_link("Ajouter un agent", href: "/agents/nouveau")
+      expect(page).not_to have_css("a[href$='/modifier']")
     end
   end
 end

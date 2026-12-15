@@ -2,18 +2,18 @@
 
 module Portail
   module Memberships
-    # Le départ vers ProConnect de la modification d'un agent, depuis le formulaire verrouillé. Le rattachement
+    # Le départ vers ProConnect de la modification d'un agent, depuis sa fiche verrouillée. Le rattachement
     # est lu et autorisé d'abord : on ne part pas se réauthentifier pour un agent qu'on ne pourra pas modifier.
-    # Avec une preuve valable (un autre onglet vient de la poser), l'administrateur retrouve le formulaire.
+    # Avec une preuve valable (un autre onglet vient de la poser), l'administrateur retrouve la fiche.
     class ModificationReauthenticationsController < Portail::BaseController
       before_action :require_local_administrator
       before_action :set_membership
       # Même objet que l'envoi du formulaire ; la marge est celle de la page qui l'ouvre.
       requires_reauthentication :agent_update, only: :create, margin: 5.minutes,
-        subject: -> { current_membership.organization_link_id }, return_to: -> { edit_agent_path(@membership) }
+        subject: -> { current_membership.organization_link_id }, return_to: -> { agent_path(@membership) }
 
       def create
-        redirect_to edit_agent_path(@membership)
+        redirect_to agent_path(@membership)
       end
 
       private

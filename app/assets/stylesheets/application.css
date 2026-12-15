@@ -9,18 +9,20 @@
  * Consider organizing styles into separate files for maintainability.
  */
 
-/* delivery-summary, subscription-summary, subscription-emails : les récapitulatifs d'un télédossier
-   (portail/deliveries/show) et d'un abonnement (portail/subscriptions/show : en haut, et ses courriels).
-   Le DSFR retire la marge des dd mais leur laisse un retrait en padding : c'est lui qu'on annule,
-   sinon chaque valeur est décalée d'1rem sous son intitulé. */
+/* delivery-summary, subscription-summary, subscription-emails, membership-summary : les récapitulatifs
+   d'un télédossier (portail/deliveries/show), d'un abonnement (portail/subscriptions/show : en haut, et ses
+   courriels) et d'un agent (portail/memberships/show). Le DSFR retire la marge des dd mais leur laisse un
+   retrait en padding : c'est lui qu'on annule, sinon chaque valeur est décalée d'1rem sous son intitulé. */
 .delivery-summary dd,
 .subscription-summary dd,
-.subscription-emails dd {
+.subscription-emails dd,
+.membership-summary dd {
   padding-inline-start: 0;
 }
 
-/* subscription-emails n'est pas une grille : la liste garde sinon le retrait que le DSFR lui donne. */
-.subscription-emails {
+/* Hors grille, la liste garde sinon le retrait que le DSFR lui donne. */
+.subscription-emails,
+.membership-summary {
   padding-inline-start: 0;
 }
 
@@ -263,13 +265,6 @@
 .membership-data-streams .membership-data-streams__unsubscribed {
   background-color: var(--background-contrast-warning);
   color: var(--text-default-warning);
-}
-
-/* membership-edit-link : le lien « Modifier » d'un agent (portail/memberships/index). Son nom en
-   `fr-sr-only`, positionné en absolu, se calait sinon sur l'emboîtement du tableau, hors de la zone qui
-   défile, et élargissait la page. Le DSFR fait de même pour `fr-link--download`. */
-.membership-edit-link {
-  position: relative;
 }
 
 /* Bloc marque de l'en-tête (portail/shared/_header) : jamais rogné. Quand la place manque entre
