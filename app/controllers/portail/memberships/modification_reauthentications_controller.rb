@@ -20,7 +20,7 @@ module Portail
 
       def set_membership
         @membership = policy_scope([:portail, Membership]).find_by(id: params[:id])
-        return not_found if @membership.nil?
+        return refuse_access if @membership.nil?
 
         authorize [:portail, @membership], :edit?
       end
