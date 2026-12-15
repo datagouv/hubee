@@ -698,6 +698,27 @@ RSpec.describe "Portail::Memberships modification", type: :request do
       expect(page).to have_checked_field("Membre")
     end
 
+    # Même refus quand l'auteur a été désactivé pendant qu'il désactivait l'autre administrateur local.
+    it "refuses to deactivate the last active local administrator, writing nothing" do
+      sign_in_with_proof
+      target = colleague(role: "local_administrator", data_stream_codes: [])
+      stub_organisation_subscriptions
+      expect(Portail::Memberships::Update::Register).to receive(:call!).and_wrap_original do |original, context|
+        own_membership.update_columns(active: false)
+        original.call(context)
+      end
+
+      expect {
+        modify(target, role: "local_administrator", data_stream_codes: [], data_stream_scope: "all", active: "false")
+      }.not_to change { written }
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(page).to have_css(".fr-alert--error", text: "La structure doit garder au moins un administrateur local " \
+        "actif : cette modification retirerait le dernier. Rien n'a été enregistré.")
+      expect(page).to have_checked_field("Désactivé")
+      expect(target.reload).to have_attributes(role: "local_administrator", active: true)
+    end
+
     it "renders the unavailability page when the subscriptions cannot be read on submit" do
       sign_in_with_proof
       target = colleague
