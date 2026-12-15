@@ -7,18 +7,27 @@ module Portail
   module HubAPI
     # Le contenu des pièces d'un télédossier, remis avec la trace de sa récupération.
     module Attachments
+      # hub-api refuse tout événement à un télédossier qui en compte autant, tous types confondus.
+      # Relevé amont que la gem garde privé : recopié pour refuser sans lire la pièce, la trace
+      # restant l'arbitre si l'historique s'est rempli entre-temps.
+      EVENT_LIMIT = 57
+
       class << self
-        # Rien n'est tracé sans pièce reçue entière, rien n'est rendu sans trace. `delivery` porte
-        # `attachment`, état et droits de l'agent vérifiés par l'appelant, qui ferme le fichier rendu.
-        def download(delivery:, attachment:, filename:, author:, siret:, insee_code:, client: HubApiV1.client)
-          file = unnamed_file("piece")
-          receive(delivery, attachment, client) { |chunk| file.write(chunk) }
-          # Vide le tampon de Ruby : un disque plein lève ici, avant la trace.
-          file.rewind
+        # La pièce, relayée vers l'agent dès son premier bloc : le relais rendu est le corps de la
+        # réponse, à fermer par l'appelant. La trace est écrite avant que rien ne parte ; sans elle,
+        # rien ne part. `delivery` porte `attachment`, état et droits de l'agent vérifiés par
+        # l'appelant ; `agent_id` ne sert qu'à la ligne de suivi.
+        def download(delivery:, attachment:, filename:, author:, siret:, insee_code:, agent_id:,
+          client: HubApiV1.client)
+          relay = AttachmentRelay.new(size: attachment.byte_size, delivery_id: delivery.id,
+            attachment_id: attachment.id, agent_id:)
+          refuse_full_history!(delivery)
+          refuse_unknown_size!(delivery, attachment)
+          relay.start { relay_content(relay, delivery, attachment, client) }.wait_first_block
           record(delivery.id, filename, author, siret, insee_code, client)
-          file
-        rescue
-          file&.close!
+          relay
+        rescue => error
+          relay&.refuse(error)
           raise
         end
 
@@ -43,6 +52,27 @@ module Portail
 
         private
 
+        def refuse_full_history!(delivery)
+          return if delivery.events.size < EVENT_LIMIT
+
+          raise EventLimitReached, "#{delivery.events.size} events in delivery #{delivery.id}"
+        end
+
+        # Sans taille, pas de Content-Length, donc pas de coupure visible chez l'agent.
+        def refuse_unknown_size!(delivery, attachment)
+          return if attachment.byte_size.is_a?(Integer) && !attachment.byte_size.negative?
+
+          incomplete!(:size_mismatch, delivery.id, attachment, 0)
+        end
+
+        # Une pièce plus longue que l'annonce s'arrête au bloc qui la dépasse.
+        def relay_content(relay, delivery, attachment, client)
+          receive(delivery, attachment, client) do |chunk, received|
+            incomplete!(:size_mismatch, delivery.id, attachment, received) if received > attachment.byte_size
+            relay.write(chunk)
+          end
+        end
+
         # Retiré de son répertoire dès sa création, lu par son descripteur : rien ne reste après un
         # arrêt brutal, et une purge du répertoire ne peut pas le couper en cours d'envoi.
         def unnamed_file(basename) = Tempfile.new(basename, binmode: true).tap(&:unlink)
@@ -63,7 +93,7 @@ module Portail
           received = 0
           read(delivery, attachment.id, client) do |chunk|
             received += chunk.bytesize
-            yield chunk
+            yield chunk, received
           end
           incomplete!(:size_mismatch, delivery.id, attachment, received) unless received == attachment.byte_size
         rescue HubApiV1::V2::AttachmentTransferInterruptedError => e

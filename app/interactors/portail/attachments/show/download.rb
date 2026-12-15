@@ -3,7 +3,7 @@
 module Portail
   module Attachments
     class Show
-      # La pièce, dans un fichier sans nom que le contrôleur remet puis ferme : ni journal, ni magasin.
+      # La pièce, relayée vers l'agent par un corps que le contrôleur remet puis ferme : ni magasin.
       class Download
         include Interactor
 
@@ -12,10 +12,10 @@ module Portail
           # n'écrit pas, donc on ne remet rien. Même règle que le changement d'état.
           return context.fail!(error: :unknown_author) if author.blank?
 
-          context.file = HubAPI::Attachments.download(delivery: context.delivery, attachment: context.attachment,
-            filename:, author:, siret: link.siret, insee_code: link.insee_code)
-          # L'identifiant et pas le nom : la supervision tourne sans donnée personnelle.
-          Rails.logger.info("Pièce récupérée", delivery_id:, id: attachment_id, agent_id: agent.id)
+          # L'identifiant et pas le nom pour la ligne de suivi : la supervision tourne sans donnée
+          # personnelle.
+          context.relay = HubAPI::Attachments.download(delivery: context.delivery, attachment: context.attachment,
+            filename:, author:, siret: link.siret, insee_code: link.insee_code, agent_id: agent.id)
         rescue HubAPI::Error => e
           context.fail!(error: failure_for(e))
         rescue Errno::ENOSPC => e

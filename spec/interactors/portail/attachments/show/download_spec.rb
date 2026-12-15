@@ -16,18 +16,20 @@ RSpec.describe Portail::Attachments::Show::Download do
   end
 
   # Les identifiants viennent de l'inventaire servi, jamais de l'URL. L'auteur vient de la session,
-  # jamais d'un paramètre de requête : aucun agent ne peut tracer sous une autre identité.
-  it "fetches the file of the piece within its delivery, signed by the agent of the session" do
-    file = instance_double(Tempfile)
+  # jamais d'un paramètre de requête : aucun agent ne peut tracer sous une autre identité. La ligne
+  # de suivi nomme l'agent par son identifiant, pas par son nom.
+  it "relays the piece within its delivery, signed by the agent of the session" do
+    relay = instance_double(Portail::HubAPI::AttachmentRelay)
     expect(Portail::HubAPI::Attachments).to receive(:download).with(
       delivery: delivery, attachment: attachment,
-      filename: "certificat.pdf", author: "Alice MARTIN", siret: "12345678901234", insee_code: "75056"
-    ).and_return(file)
+      filename: "certificat.pdf", author: "Alice MARTIN", siret: "12345678901234", insee_code: "75056",
+      agent_id: agent.id
+    ).and_return(relay)
 
     result = fetch
 
     expect(result).to be_success
-    expect(result.file).to be(file)
+    expect(result.relay).to be(relay)
   end
 
   # L'émetteur du dossier lit l'auteur : sans nom, on n'écrit pas, donc on ne remet rien. Jamais
@@ -51,7 +53,7 @@ RSpec.describe Portail::Attachments::Show::Download do
   it "traces the filename as the partner wrote it, never the sanitised one" do
     raw = build(:portail_attachment, filename: "..\\rap\r\nport.pdf")
     expect(Portail::HubAPI::Attachments).to receive(:download)
-      .with(hash_including(filename: "..\\rap\r\nport.pdf")).and_return(instance_double(Tempfile))
+      .with(hash_including(filename: "..\\rap\r\nport.pdf")).and_return(instance_double(Portail::HubAPI::AttachmentRelay))
 
     expect(fetch(attachment: raw)).to be_success
   end
@@ -61,7 +63,7 @@ RSpec.describe Portail::Attachments::Show::Download do
   it "traces a nameless piece under the shared fallback, logged as a warning" do
     nameless = build(:portail_attachment, filename: "")
     expect(Portail::HubAPI::Attachments).to receive(:download)
-      .with(hash_including(filename: "piece")).and_return(instance_double(Tempfile))
+      .with(hash_including(filename: "piece")).and_return(instance_double(Portail::HubAPI::AttachmentRelay))
 
     events = capture_semantic_logger_events { fetch(attachment: nameless) }
 
@@ -69,23 +71,6 @@ RSpec.describe Portail::Attachments::Show::Download do
       level: :warn, message: "Pièce sans nom tracée sous un nom de repli",
       payload_includes: {
         delivery_id: "94b1b09d-b47f-4480-9b48-93b8b36108f2", id: "a1111111-1111-1111-1111-111111111111"
-      }
-    ))
-  end
-
-  # La trace amont atteste que le PORTAIL a retiré le fichier ; cette ligne-ci, que cet agent l'a
-  # demandé. L'identifiant, pas le nom : le portail tourne sans donnée personnelle dans sa
-  # supervision.
-  it "logs a successful retrieval with the agent, the delivery and the piece" do
-    expect(Portail::HubAPI::Attachments).to receive(:download).and_return(instance_double(Tempfile))
-
-    events = capture_semantic_logger_events { fetch }
-
-    expect(events).to include(be_a_semantic_logger_event(
-      level: :info, message: "Pièce récupérée",
-      payload_includes: {
-        delivery_id: "94b1b09d-b47f-4480-9b48-93b8b36108f2", id: "a1111111-1111-1111-1111-111111111111",
-        agent_id: agent.id
       }
     ))
   end

@@ -13,12 +13,11 @@ RSpec.describe "Portail::Attachments", type: :request do
   # La lecture d'un télédossier vérifie que l'organisation reçoit son flux par le portail.
   before { stub_organisation_subscriptions }
 
-  # Ce que rend la frontière : la pièce dans un fichier sans nom, rembobiné.
-  def piece_file(content)
-    Tempfile.new("piece", binmode: true).tap do |file|
-      file.unlink
-      file.write(content)
-      file.rewind
+  # Ce que rend la frontière : la pièce relayée, entière dès sa création.
+  def relayed(content)
+    Portail::HubAPI::AttachmentRelay.new(size: content.bytesize, delivery_id: delivery_id,
+      attachment_id: attachment_id, agent_id: 1).tap do |relay|
+      relay.start { relay.write(content) }.wait_first_block
     end
   end
 
@@ -35,8 +34,8 @@ RSpec.describe "Portail::Attachments", type: :request do
       # jusqu'à la frontière.
       expect(Portail::HubAPI::Attachments).to receive(:download)
         .with(delivery: delivery, attachment: delivery.attachments.first, filename: "certificat.pdf",
-          author: "Alex MARTIN", siret: link.siret, insee_code: link.insee_code)
-        .and_return(piece_file("%PDF-1.7\n\xFF\xFE\x00binaire".b))
+          author: "Alex MARTIN", siret: link.siret, insee_code: link.insee_code, agent_id: agent.id)
+        .and_return(relayed("%PDF-1.7\n\xFF\xFE\x00binaire".b))
 
       get path
 
@@ -50,32 +49,34 @@ RSpec.describe "Portail::Attachments", type: :request do
       expect(response.headers["ETag"]).to be_nil
     end
 
-    # Le contenu ne fait que traverser : le fichier ne survit pas à son envoi.
-    it "leaves no file behind once the piece is sent" do
+    # Le contenu ne fait que traverser : ni le fichier ni le fil du relais ne survivent à l'envoi.
+    it "leaves no file nor reader behind once the piece is sent" do
       sign_in_member
       expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(build(:portail_delivery))
-      file = piece_file("octets".b)
-      expect(Portail::HubAPI::Attachments).to receive(:download).and_return(file)
+      files = watch_tempfiles
+      expect(Portail::HubAPI::Attachments).to receive(:download).and_return(relayed("octets".b))
 
       get path
 
       expect(response).to have_http_status(:success)
       expect(response.body).to eq("octets")
-      expect(file).to be_released
+      expect(files).to contain_exactly(be_released)
+      expect(relay_threads).to be_empty
     end
 
     # Une erreur après l'action, ici dans un `after_action` : le corps n'est jamais fermé, Rack
-    # ferme le fichier quand même.
-    it "leaves no file behind when an error occurs after the action" do
+    # ferme le relais quand même.
+    it "leaves no file nor reader behind when an error occurs after the action" do
       sign_in_member
       expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(build(:portail_delivery))
-      file = piece_file("octets".b)
-      expect(Portail::HubAPI::Attachments).to receive(:download).and_return(file)
+      files = watch_tempfiles
+      expect(Portail::HubAPI::Attachments).to receive(:download).and_return(relayed("octets".b))
       expect_any_instance_of(Portail::AttachmentsController).to receive(:verify_authorized)
         .and_raise(RuntimeError, "after the action")
 
       expect { get path }.to raise_error(RuntimeError, "after the action")
-      expect(file).to be_released
+      expect(files).to contain_exactly(be_released)
+      expect(relay_threads).to be_empty
     end
 
     # Une requête HEAD ne remet rien : lire la pièce la tracerait pour un agent qui ne la reçoit pas.
@@ -105,7 +106,7 @@ RSpec.describe "Portail::Attachments", type: :request do
       attachment = build(:portail_attachment, filename: "..\\..\\/tmp/rap\r\nport.pdf")
       expect(Portail::HubAPI::Deliveries).to receive(:find)
         .and_return(build(:portail_delivery, attachments: [attachment]))
-      expect(Portail::HubAPI::Attachments).to receive(:download).and_return(piece_file("octets".b))
+      expect(Portail::HubAPI::Attachments).to receive(:download).and_return(relayed("octets".b))
 
       get path
 
@@ -121,7 +122,7 @@ RSpec.describe "Portail::Attachments", type: :request do
       attachment = build(:portail_attachment, filename: "rap\u0000port.pdf")
       expect(Portail::HubAPI::Deliveries).to receive(:find)
         .and_return(build(:portail_delivery, attachments: [attachment]))
-      expect(Portail::HubAPI::Attachments).to receive(:download).and_return(piece_file("octets".b))
+      expect(Portail::HubAPI::Attachments).to receive(:download).and_return(relayed("octets".b))
 
       get path
 
@@ -137,7 +138,7 @@ RSpec.describe "Portail::Attachments", type: :request do
       attachment = build(:portail_attachment, filename: "rapport\u202Efdp.exe")
       expect(Portail::HubAPI::Deliveries).to receive(:find)
         .and_return(build(:portail_delivery, attachments: [attachment]))
-      expect(Portail::HubAPI::Attachments).to receive(:download).and_return(piece_file("octets".b))
+      expect(Portail::HubAPI::Attachments).to receive(:download).and_return(relayed("octets".b))
 
       get path
 
@@ -154,7 +155,7 @@ RSpec.describe "Portail::Attachments", type: :request do
       attachment = build(:portail_attachment, filename: "décision n°1.pdf")
       expect(Portail::HubAPI::Deliveries).to receive(:find)
         .and_return(build(:portail_delivery, attachments: [attachment]))
-      expect(Portail::HubAPI::Attachments).to receive(:download).and_return(piece_file("octets".b))
+      expect(Portail::HubAPI::Attachments).to receive(:download).and_return(relayed("octets".b))
 
       get path
 
@@ -169,7 +170,7 @@ RSpec.describe "Portail::Attachments", type: :request do
       attachment = build(:portail_attachment, filename: "..")
       expect(Portail::HubAPI::Deliveries).to receive(:find)
         .and_return(build(:portail_delivery, attachments: [attachment]))
-      expect(Portail::HubAPI::Attachments).to receive(:download).and_return(piece_file("octets".b))
+      expect(Portail::HubAPI::Attachments).to receive(:download).and_return(relayed("octets".b))
 
       get path
 
@@ -223,8 +224,8 @@ RSpec.describe "Portail::Attachments", type: :request do
       expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(delivery)
       expect(Portail::HubAPI::Attachments).to receive(:download)
         .with(delivery: delivery, attachment: piece, filename: "complement.pdf", author: "Alex MARTIN",
-          siret: link.siret, insee_code: link.insee_code)
-        .and_return(piece_file("octets".b))
+          siret: link.siret, insee_code: link.insee_code, agent_id: agent.id)
+        .and_return(relayed("octets".b))
 
       get "/teledossiers/#{delivery_id}/pieces/#{piece.id}"
 
@@ -338,6 +339,20 @@ RSpec.describe "Portail::Attachments", type: :request do
       expect(page).to have_link("Retour à l'accueil", href: root_path)
     end
 
+    # Le refus tombe avant toute lecture : l'agent n'attend pas la pièce pour l'apprendre.
+    it "renders the dedicated page at once, without reading the piece, when the history holds 57 events" do
+      sign_in_member
+      client = use_hub_api_fake_client
+      expect(Portail::HubAPI::Deliveries).to receive(:find)
+        .and_return(build(:portail_delivery, events: build_list(:portail_event, 57)))
+
+      get path
+
+      expect(response).to have_http_status(:conflict)
+      expect(Capybara.string(response.body)).to have_css("h1", exact_text: "Cette pièce ne peut pas être remise")
+      expect(client.requests).to be_empty
+    end
+
     it "renders a service unavailable page when the upstream fails on the content" do
       sign_in_member
       expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(build(:portail_delivery))
@@ -411,7 +426,7 @@ RSpec.describe "Portail::Attachments", type: :request do
         end
 
         def expect_the_piece_to_be_served
-          expect(Portail::HubAPI::Attachments).to receive(:download).and_return(piece_file("octets".b))
+          expect(Portail::HubAPI::Attachments).to receive(:download).and_return(relayed("octets".b))
 
           get path
 
@@ -513,13 +528,18 @@ RSpec.describe "Portail::Attachments", type: :request do
       "received whole" => {byte_size: 1024},
       "announced and received empty" => {byte_size: 0, body: ""}
     }
-    incomplete_pieces = {
-      "without size" => {byte_size: nil},
-      "with a negative size" => {byte_size: -1},
-      "of another size than announced" => {byte_size: 1024, body: "x" * 1000},
-      "cut before the first block" => {byte_size: 1024, cut_after: 0},
-      "cut in the middle" => {byte_size: 1024, cut_after: 512},
-      "cut just before the end" => {byte_size: 1024, cut_after: 1023},
+    # Rien n'est encore parti : la page dédiée répond.
+    refused_pieces = {
+      "without size" => {byte_size: nil, unread: true, reason: :size_mismatch},
+      "with a negative size" => {byte_size: -1, unread: true, reason: :size_mismatch},
+      "cut before the first block" => {byte_size: 1024, cut_after: 0, reason: :transfer_interrupted}
+    }
+    # Le premier bloc est parti, tracé : plus de page possible, le corps lève et le navigateur reçoit
+    # moins que le Content-Length annoncé.
+    pieces_cut_while_sending = {
+      "of another size than announced" => {byte_size: 1024, body: "x" * 1000, reason: :size_mismatch},
+      "cut in the middle" => {byte_size: 1024, cut_after: 512, reason: :transfer_interrupted},
+      "cut just before the end" => {byte_size: 1024, cut_after: 1023, reason: :transfer_interrupted},
       # Tous les octets, puis la coupure : la taille seule ne la trahit pas.
       "cut after the last byte" => {byte_size: 1024, cut_after: 1024, reason: :transfer_interrupted}
     }
@@ -563,15 +583,42 @@ RSpec.describe "Portail::Attachments", type: :request do
           end
         end
 
-        incomplete_pieces.each do |situation, piece|
+        # L'amont sert son premier bloc, puis attend la trace avant la suite : sans ce rendez-vous,
+        # le fake servirait tout avant que la requête ne lise le premier bloc.
+        def hold_upstream_until_traced(client)
+          traced = Queue.new
+          expect(HubApiV1::V2::Delivery).to receive(:record_attachment_download).and_wrap_original do |record, **args|
+            record.call(**args).tap { traced << true }
+          end
+          expect(client).to receive(:get_binary).and_wrap_original do |get_binary, *args, **options, &on_chunk|
+            waiting = true
+            get_binary.call(*args, **options) do |chunk|
+              on_chunk.call(chunk)
+              traced.pop if waiting
+              waiting = false
+            end
+          end
+        end
+
+        # Ce que Puma ferme en production, que rack-test ne ferme pas quand le corps lève.
+        def keep_relays
+          [].tap do |relays|
+            expect(Portail::HubAPI::Attachments).to receive(:download).and_wrap_original do |download, **args|
+              download.call(**args).tap { relays << it }
+            end
+          end
+        end
+
+        refused_pieces.each do |situation, piece|
           it "renders the dedicated page for a piece #{situation}, reported, untraced, leaving no file behind" do
             sign_in_member
-            client = serve_piece(**piece.except(:reason))
-            files = watch_tempfiles
+            client = serve_piece(**piece.except(:unread, :reason))
+            files = watch_tempfiles unless piece[:unread]
+            expect(Tempfile).not_to receive(:new) if piece[:unread]
             # `hash_including` : le contexte entier est éprouvé à la frontière.
             expect(Rails.error).to receive(:report).with(an_instance_of(Portail::HubAPI::IncompleteContent),
               handled: true,
-              context: hash_including(delivery_id: delivery_id, attachment_id: attachment_id, **piece.slice(:reason)))
+              context: hash_including(delivery_id: delivery_id, attachment_id: attachment_id, reason: piece[:reason]))
 
             get path
 
@@ -581,33 +628,54 @@ RSpec.describe "Portail::Attachments", type: :request do
             expect(page).to have_css("h1", exact_text: "Cette pièce n'a pas pu être remise")
             expect(page).to have_link("Retour au télédossier", href: "/teledossiers/#{delivery_id}")
             expect(trace_requests(client)).to be_empty
-            expect(files).to contain_exactly(be_released)
+            expect(files).to contain_exactly(be_released) unless piece[:unread]
           end
         end
 
-        # Le disque se remplit sur un bloc, ou au vidage du dernier resté dans le tampon de Ruby.
-        {"a block" => :write, "the last block" => :rewind}.each do |step, method|
-          it "renders a service unavailable page, untraced, when the disk is full on #{step}" do
+        pieces_cut_while_sending.each do |situation, piece|
+          it "cuts the response short for a piece #{situation}, reported, traced, leaving no file behind" do
             sign_in_member
-            client = serve_piece(byte_size: 1024)
-            files = []
-            expect(Tempfile).to receive(:new).and_wrap_original do |new, *args, **options|
-              new.call(*args, **options).tap do |file|
-                expect(file).to receive(method).and_raise(Errno::ENOSPC)
-                files << file
-              end
+            client = serve_piece(**piece.except(:reason))
+            hold_upstream_until_traced(client)
+            relays = keep_relays
+            files = watch_tempfiles
+            expect(Rails.error).to receive(:report).with(an_instance_of(Portail::HubAPI::IncompleteContent),
+              handled: true,
+              context: hash_including(delivery_id: delivery_id, attachment_id: attachment_id, reason: piece[:reason]))
+
+            events = capture_semantic_logger_events do
+              expect { get path }.to raise_error(Portail::HubAPI::AttachmentRelay::Interrupted)
+              relays.each(&:close)
             end
-            expect(Rails.error).to receive(:report).with(instance_of(Errno::ENOSPC), handled: true)
 
-            get path
-
-            expect(response).to have_http_status(:service_unavailable)
-            expect(response.media_type).to eq("text/html")
-            expect(response.headers["Content-Disposition"]).to be_nil
-            expect(Capybara.string(response.body)).to have_text("momentanément indisponible")
-            expect(trace_requests(client)).to be_empty
+            expect(events).to include(be_a_semantic_logger_event(level: :warn, message: "Téléchargement de pièce",
+              payload_includes: {outcome: :upstream_cut, reason: piece[:reason]}))
+            expect(trace_requests(client)).not_to be_empty
             expect(files).to contain_exactly(be_released)
+            expect(relay_threads).to be_empty
           end
+        end
+
+        it "renders a service unavailable page, untraced, when the disk is full on the first block" do
+          sign_in_member
+          client = serve_piece(byte_size: 1024)
+          files = []
+          expect(Tempfile).to receive(:new).and_wrap_original do |new, *args, **options|
+            new.call(*args, **options).tap do |file|
+              expect(file).to receive(:write).and_raise(Errno::ENOSPC)
+              files << file
+            end
+          end
+          expect(Rails.error).to receive(:report).with(instance_of(Errno::ENOSPC), handled: true)
+
+          get path
+
+          expect(response).to have_http_status(:service_unavailable)
+          expect(response.media_type).to eq("text/html")
+          expect(response.headers["Content-Disposition"]).to be_nil
+          expect(Capybara.string(response.body)).to have_text("momentanément indisponible")
+          expect(trace_requests(client)).to be_empty
+          expect(files).to contain_exactly(be_released)
         end
       end
     end
