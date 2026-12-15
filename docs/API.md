@@ -375,8 +375,10 @@ appel) ne passe donc par aucun état intermédiaire. `PUT` n'existe pas (404).
   `mobile_phone_number`. `siret` et `insee_code` sont admis s'ils sont ceux du rattachement, refusés
   sinon : l'organisation ne se modifie pas, on retire le rattachement et on en crée un autre ;
 - **avec `id` et `"active": false`** : désactivation. Le rattachement reste, avec ses habilitations et
-  ses traces, mais n'ouvre plus de session sur le portail. `"active": true` le réactive. Un rattachement
-  se crée toujours actif : `active` n'est lu que sur une modification ;
+  ses traces, mais n'ouvre plus de session sur le portail : les sessions ouvertes sur ce rattachement
+  sont fermées dans la même écriture, et une réactivation ne les rouvre pas, l'agent se reconnecte.
+  `"active": true` le réactive. Un rattachement se crée toujours actif : `active` n'est lu que sur une
+  modification ;
 - **avec `id` et `"_destroy": true`** : retrait. Les habilitations et les sessions ouvertes sur ce
   rattachement disparaissent avec lui ;
 - **sans `id`** : création. `siret`, `insee_code`, `role` et `data_stream_codes` sont obligatoires,
