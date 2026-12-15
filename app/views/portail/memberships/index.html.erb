@@ -56,7 +56,7 @@
                     préchargement : la page lit l'amont. %>
                 <td>
                   <%= link_to safe_join([t(".edit"), tag.span(" #{membership_full_name(membership)}", class: "fr-sr-only")]),
-                        edit_agent_path(membership), class: "fr-link", data: {turbo_prefetch: false} %>
+                        edit_agent_path(membership), class: "fr-link membership-edit-link", data: {turbo_prefetch: false} %>
                 </td>
               </tr>
             <% end %>

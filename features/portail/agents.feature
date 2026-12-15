@@ -31,7 +31,8 @@ Fonctionnalité: Les agents de la structure
     Et un collègue membre habilité sur le flux "CERTDC"
     Et il s'est connecté
     Quand il ouvre les agents depuis le menu
-    Alors les droits de chaque rôle sont repliés
+    Alors le tableau des agents défile seul, sans élargir la page
+    Et les droits de chaque rôle sont repliés
     Quand il clique sur "Droits de chaque rôle"
     Alors il lit les droits de chaque rôle
     Quand il appuie sur Échap
