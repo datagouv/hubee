@@ -112,12 +112,24 @@ RSpec.describe "Portail::Memberships", type: :request do
 
       expect(response).to have_http_status(:success)
       expect(rows).to eq([
-        ["BERNARD Alice", "alice.bernard@example.gouv.fr", "Juriste", "+33123456789", "+33612345678", "Membre",
+        ["BERNARD Alice", "alice.bernard@example.gouv.fr", "Juriste", "01 23 45 67 89", "06 12 34 56 78", "Membre",
           "Certificat de décès électronique", "Jamais"],
         # Sans habilitation, l'administrateur local lit ce que la structure reçoit par le portail.
         ["MARTIN Alex", administrator.email, "—", "—", "—", "Administrateur local",
           "AECCertificat de décès électronique", I18n.l(signed_in_at, format: :long)]
       ])
+    end
+
+    it "shows phones in the national form, overseas included, and a foreign one in the international form" do
+      sign_in_local_administrator
+      colleague(phone_number: "+32470123456", mobile_phone_number: "+262692123456", data_stream_codes: ["CERTDC"])
+      stub_organisation_subscriptions
+
+      get "/agents"
+
+      expect(response).to have_http_status(:success)
+      expect(rows.map { |row| row.values_at(0, 3, 4) })
+        .to eq([["BERNARD Alice", "+32470123456", "06 92 12 34 56"], ["MARTIN Alex", "—", "—"]])
     end
 
     # NULL en dernier : un agent dont l'import n'a pas donné le nom ne passe pas devant.
