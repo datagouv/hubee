@@ -226,11 +226,13 @@ Quand aucun flux ne remplit ces deux conditions, la liste est remplacée par un 
 
 **Quand :** la connexion a été coupée pendant l'envoi de la pièce : le service amont a interrompu le transfert ou servi une taille inattendue, le réseau de l'agent a coupé, le portail a redémarré, ou l'agent a fermé l'onglet ou annulé. Le téléchargement est déjà inscrit à l'historique du télédossier, puisqu'il l'est avant l'envoi du premier octet.
 
-**Que répondre :** relancer le téléchargement depuis le télédossier. Si l'échec se répète sur la même pièce, transmettre à l'équipe HubEE le numéro du télédossier, le nom de la pièce, sa taille et l'heure. Chaque tentative ajoute un événement à l'historique, qui est limité : ne pas réessayer en boucle.
+**Plusieurs traces pour un seul clic :** quand le service amont coupe pendant l'envoi, Chrome relance seul le téléchargement, jusqu'à 5 fois, en repartant de zéro à chaque fois. Pour le portail, chaque relance est un nouveau téléchargement, inscrit à l'historique comme le premier. L'historique peut donc afficher jusqu'à six « a téléchargé » pour la même pièce, à quelques secondes d'écart, alors que l'agent n'a cliqué qu'une fois et ne voit qu'un téléchargement, en échec. Le portail ne fusionne pas ces traces : rien ne distingue une relance du navigateur d'un vrai second téléchargement, et tout ce qui commence à être envoyé doit être tracé.
 
-**À voir avec le support :** l'historique du télédossier indique que l'agent a téléchargé la pièce, alors qu'il ne l'a pas reçue entière.
+**Que répondre :** relancer le téléchargement depuis le télédossier. Si l'échec se répète sur la même pièce, transmettre à l'équipe HubEE le numéro du télédossier, le nom de la pièce, sa taille et l'heure. Chaque tentative ajoute un événement à l'historique, qui est limité : ne pas réessayer en boucle. Des « a téléchargé » répétés en quelques dizaines de secondes sur une pièce que l'agent n'a pas reçue viennent des relances automatiques du navigateur : l'agent n'a pas la pièce, et chaque série consomme jusqu'à six des 57 places de l'historique. Si la panne se répète, prévenir l'équipe HubEE avant que l'historique soit plein.
 
-<sub>Journal : `Téléchargement de pièce`, `outcome=upstream_cut` (coupure du service amont), `failed` (erreur du portail) ou `agent_gone` (agent parti) · HTTP 200, corps plus court que la taille annoncée</sub>
+**À voir avec le support :** l'historique du télédossier indique que l'agent a téléchargé la pièce, alors qu'il ne l'a pas reçue entière, et peut l'indiquer plusieurs fois pour un seul clic.
+
+<sub>Journal : `Téléchargement de pièce`, `outcome=upstream_cut` (coupure du service amont), `failed` (erreur du portail) ou `agent_gone` (agent parti) ; une ligne par relance du navigateur, chacune avec son `request_id` · HTTP 200, corps plus court que la taille annoncée</sub>
 
 ### L'archive n'a pas pu être remise
 
