@@ -854,16 +854,101 @@ RSpec.describe "Portail::Memberships modification", type: :request do
       expect(page).to have_css("form[action='/agents/#{target.id}'] input[name='_method'][value='patch']", visible: :hidden)
     end
 
-    it "shows the missing habilitation of a member under the data streams" do
+    # Ni habilitations ni étendue dans l'envoi : l'accès ne change pas, quel que soit le client.
+    it "leaves the data streams of a local administrator restricted to some untouched when only his job title is sent" do
+      sign_in_with_proof
+      target = colleague(role: "local_administrator", data_stream_codes: ["AEC"])
+      stub_organisation_subscriptions
+
+      modify(target, job_title: "Juriste")
+
+      expect(response).to redirect_to("/agents/#{target.id}")
+      expect(target.reload).to have_attributes(job_title: "Juriste", role: "local_administrator", data_stream_codes: ["AEC"])
+      expect(Event.sole.metadata).to include("before" => {"job_title" => nil}, "after" => {"job_title" => "Juriste"})
+    end
+
+    it "leaves the habilitations of a member untouched when only his job title is sent" do
+      sign_in_with_proof
+      target = colleague(data_stream_codes: ["CERTDC", "OUBLIE"])
+      stub_organisation_subscriptions
+
+      modify(target, job_title: "Juriste")
+
+      expect(response).to redirect_to("/agents/#{target.id}")
+      expect(target.reload).to have_attributes(job_title: "Juriste", data_stream_codes: contain_exactly("CERTDC", "OUBLIE"))
+      expect(Event.sole.metadata).to include("before" => {"job_title" => nil}, "after" => {"job_title" => "Juriste"})
+    end
+
+    it "deactivates a colleague when only his access to the portal is sent, his habilitations kept" do
       sign_in_with_proof
       target = colleague
       stub_organisation_subscriptions
 
-      expect { modify(target, role: "member") }.not_to change { written }
+      modify(target, active: "false")
 
-      expect(response).to have_http_status(:unprocessable_content)
-      expect(page).to have_css("#membership-data-stream-codes-messages .fr-message--error",
-        text: "Habilitations doit compter au moins un flux pour un membre")
+      expect(response).to redirect_to("/agents/#{target.id}")
+      expect(target.reload).to have_attributes(active: false, role: "member", data_stream_codes: ["CERTDC"])
+      expect(Event.sole.metadata).to include("before" => {"active" => true}, "after" => {"active" => false})
+    end
+
+    context "with the form as displayed" do
+      # Ce qu'un navigateur envoie du formulaire affiché, une fois modifié : les champs actifs, les cases et
+      # boutons cochés seulement.
+      def submit_displayed_form(target)
+        form = Nokogiri::HTML(response.body).at_css("form[action='/agents/#{target.id}']")
+        yield form
+        fields = form.css("input[name]").reject { it[:disabled] || (it[:type].in?(%w[checkbox radio]) && !it[:checked]) }
+        patch "/agents/#{target.id}", params: URI.encode_www_form(fields.map { [it[:name], it[:value].to_s] })
+      end
+
+      def uncheck_data_streams(form)
+        form.css("input[type=checkbox][name='membership[data_stream_codes][]']").each { it.remove_attribute("checked") }
+      end
+
+      it "refuses a member with every data stream unchecked" do
+        sign_in_with_proof
+        target = colleague
+        stub_organisation_subscriptions
+        get "/agents/#{target.id}/modifier"
+
+        expect { submit_displayed_form(target) { uncheck_data_streams(it) } }.not_to change { written }
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(page).to have_css("#membership-data-stream-codes-messages .fr-message--error",
+          text: "Habilitations doit compter au moins un flux pour un membre")
+      end
+
+      it "refuses a local administrator restricted to some data streams with none checked" do
+        sign_in_with_proof
+        target = colleague(role: "local_administrator", data_stream_codes: ["AEC"])
+        stub_organisation_subscriptions
+        get "/agents/#{target.id}/modifier"
+
+        expect { submit_displayed_form(target) { uncheck_data_streams(it) } }.not_to change { written }
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(page).to have_css("#membership-data-stream-codes-messages .fr-message--error",
+          text: "Habilitations doit compter au moins un flux quand seuls certains flux sont choisis")
+        expect(page).to have_field("Seulement certains flux", type: "radio", checked: true)
+      end
+
+      # Le contrôleur Stimulus désactive les cases quand « tous les flux » est choisi : reproduit ici.
+      it "moves a local administrator restricted to some data streams to every data stream" do
+        sign_in_with_proof
+        target = colleague(role: "local_administrator", data_stream_codes: ["AEC"])
+        stub_organisation_subscriptions
+        get "/agents/#{target.id}/modifier"
+
+        submit_displayed_form(target) do |form|
+          form.at_css("#data-stream-scope-all")["checked"] = "checked"
+          form.at_css("#data-stream-scope-some").remove_attribute("checked")
+          form.css("input[type=checkbox][name='membership[data_stream_codes][]']").each { it["disabled"] = "disabled" }
+        end
+
+        expect(response).to redirect_to("/agents/#{target.id}")
+        expect(target.reload).to have_attributes(role: "local_administrator", data_stream_codes: [])
+        expect(Event.sole.metadata).to include("before" => {"data_stream_codes" => ["AEC"]}, "after" => {"data_stream_codes" => []})
+      end
     end
 
     it "shows an invalid phone on his own form, his access still read-only" do
