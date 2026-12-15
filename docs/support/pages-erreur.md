@@ -90,7 +90,7 @@ L'agent s'est bien identifié chez ProConnect, mais HubEE refuse l'entrée. Chaq
 - l'organisation choisie chez ProConnect (nommée dans le texte) n'est pas une organisation à laquelle l'agent est rattaché dans HubEE ;
 - le rattachement de l'agent à cette organisation a été désactivé.
 
-**Que répondre :** si l'agent appartient à plusieurs organisations, il doit choisir la bonne chez ProConnect. Si le rattachement est absent, l'administrateur local de cette organisation doit l'ajouter. S'il est désactivé, l'administrateur local de cette organisation peut le réactiver : menu « Agents », « Modifier » sur la ligne de l'agent, section « Accès au portail ». Un administrateur local ne modifie pas son propre accès : un administrateur local désactivé est réactivé par un autre administrateur local de la structure ; s'il n'en reste aucun d'actif, remonter à l'équipe HubEE.
+**Que répondre :** si l'agent appartient à plusieurs organisations, il doit choisir la bonne chez ProConnect. Si le rattachement est absent, l'administrateur local de cette organisation doit l'ajouter. S'il est désactivé, l'administrateur local de cette organisation peut le réactiver : menu « Agents », nom de l'agent, puis « Modifier » sur sa fiche, section « Accès au portail ». Un administrateur local ne modifie pas son propre accès : un administrateur local désactivé est réactivé par un autre administrateur local de la structure ; s'il n'en reste aucun d'actif, remonter à l'équipe HubEE.
 
 **À voir avec le support :** pour un rattachement désactivé, le texte ne dit pas qu'il est désactivé : il parle d'un rattachement absent.
 
@@ -177,7 +177,7 @@ Quand aucun flux ne remplit ces deux conditions, la liste est remplacée par un 
 
 **Quand :** un **membre** ouvre « Télédossiers », et aucun des flux sur lesquels il est habilité n'arrive au portail : la structure ne reçoit ces flux que par l'API, leur abonnement est inactif ou pas encore activé, ou elle n'y est pas abonnée (structure sans aucun abonnement comprise).
 
-**Que répondre :** l'administrateur local de la structure peut en voir la cause. Menu « Agents », colonne « Flux habilités » : un flux marqué « · par l'API » ou « · non abonné ». Menu « Abonnements » : colonnes « Accès » et « État ». Un flux reçu par l'API est normal : ses télédossiers sont traités dans le logiciel métier de la structure. Une habilitation à corriger : l'administrateur local la modifie, menu « Agents », « Modifier » sur la ligne de l'agent. Un abonnement absent ou inactif : remonter à l'équipe HubEE.
+**Que répondre :** l'administrateur local de la structure peut en voir la cause. Menu « Agents », colonne « Flux habilités » : un flux marqué « · par l'API » ou « · non abonné ». Menu « Abonnements » : colonnes « Accès » et « État ». Un flux reçu par l'API est normal : ses télédossiers sont traités dans le logiciel métier de la structure. Une habilitation à corriger : l'administrateur local la modifie, menu « Agents », nom de l'agent, puis « Modifier » sur sa fiche. Un abonnement absent ou inactif : remonter à l'équipe HubEE.
 
 **À voir avec le support :** le texte dit que l'agent n'est habilité sur aucun flux, alors qu'il l'est le plus souvent : ce sont les abonnements de la structure qui ne passent pas par le portail.
 
@@ -257,7 +257,7 @@ Quand aucun flux ne remplit ces deux conditions, la liste est remplacée par un 
 
 Un membre qui ouvre une page réservée à l'administrateur local voit la [page introuvable](#page-introuvable). Un administrateur local qui ne voit aucun télédossier : voir [Aucun flux de votre périmètre n'est reçu par le portail](#aucun-flux-de-votre-périmètre-nest-reçu-par-le-portail).
 
-Quatre actions de l'administrateur local demandent de confirmer son identité avec ProConnect, même s'il est déjà connecté : ajouter un agent, modifier un agent, obtenir les identifiants d'un abonnement API, modifier les réglages d'un abonnement. Pour les agents, une confirmation vaut 15 minutes, pour plusieurs agents à la suite : celle faite pour ajouter un agent permet aussi d'en modifier, et inversement. Le portail le déconnecte de ProConnect, puis le reconnecte. Il doit se reconnecter avec **le même compte et la même organisation** que sa session.
+Quatre actions de l'administrateur local demandent de confirmer son identité avec ProConnect, même s'il est déjà connecté : ajouter un agent, modifier un agent, obtenir les identifiants d'un abonnement API, modifier les réglages d'un abonnement. Pour modifier un agent, la confirmation se fait sur sa fiche (menu « Agents », nom de l'agent). Pour les agents, une confirmation vaut 15 minutes, pour plusieurs agents à la suite : celle faite pour ajouter un agent permet aussi d'en modifier, et inversement. Le portail le déconnecte de ProConnect, puis le reconnecte. Il doit se reconnecter avec **le même compte et la même organisation** que sa session.
 
 ### La vérification de votre identité n'a pas abouti
 
@@ -289,9 +289,9 @@ Quatre actions de l'administrateur local demandent de confirmer son identité av
 
 > Modifier un agent exige une connexion avec un second facteur. Recommencez en le validant dans ProConnect.
 
-**Quand :** la reconnexion demandée pour modifier un agent n'a pas été protégée par un second facteur, ou n'a pas atteint le niveau demandé.
+**Quand :** la reconnexion demandée pour modifier un agent n'a pas été protégée par un second facteur, ou n'a pas atteint le niveau demandé. Demandée depuis la fiche de l'agent, ou à l'envoi du formulaire si la confirmation a expiré entre-temps, elle ramène sur la fiche de l'agent, qui reste verrouillée.
 
-**Que répondre :** recommencer en allant au bout de la double authentification chez ProConnect.
+**Que répondre :** recommencer depuis la fiche de l'agent en allant au bout de la double authentification chez ProConnect.
 
 <sub>Clés : `portail.reauthentications.refused.agent_update.second_factor_required`, `…agent_update.insufficient_authentication_level`</sub>
 
@@ -355,6 +355,20 @@ Dans les trois cas suivants, l'agent est déconnecté du portail et revient à l
 
 Un administrateur local modifie les agents de sa structure, lui compris. Il ne modifie jamais son propre rôle, ses habilitations ni son accès au portail : un autre administrateur local de la structure, ou le support, s'en charge.
 
+Il passe par la fiche de l'agent : menu « Agents », puis le nom de l'agent. La fiche propose « S'identifier avec ProConnect » (voir [Administrateur local : vérification d'identité](#3-administrateur-local--vérification-didentité)) ; une fois la connexion confirmée, elle propose « Modifier ».
+
+### Pour modifier un agent, confirmez d'abord votre connexion avec ProConnect
+
+![Bandeau « Pour modifier un agent, confirmez d'abord votre connexion avec ProConnect »](captures/modification-agent-confirmation-requise.png)
+
+> Pour modifier un agent, confirmez d'abord votre connexion avec ProConnect.
+
+**Quand :** l'administrateur local a ouvert le formulaire de modification d'un agent sans confirmation récente : par un favori, un lien copié, ou plus de 10 minutes après sa confirmation. Le portail le ramène sur la fiche de l'agent, verrouillée.
+
+**Que répondre :** cliquer sur « S'identifier avec ProConnect » en bas de la fiche, puis sur « Modifier ».
+
+<sub>Clé : `portail.memberships.edit.confirmation_required`</sub>
+
 ### La structure doit garder au moins un administrateur local actif
 
 ![Bandeau « La structure doit garder au moins un administrateur local actif »](captures/modification-agent-dernier-administrateur.png)
@@ -377,7 +391,7 @@ Un administrateur local modifie les agents de sa structure, lui compris. Il ne m
 
 - un télédossier d'un flux sur lequel l'agent n'est pas habilité, ou d'une autre organisation ;
 - les pages « Abonnements » et « Agents », réservées à l'administrateur local, ouvertes par un membre ;
-- la modification d'un agent d'une autre structure ;
+- la fiche ou la modification d'un agent d'une autre structure ;
 - une pièce que le service amont ne sert plus.
 
 **Que répondre :** vérifier les habilitations et le rôle de l'agent. Un lien reçu d'un collègue peut mener à un télédossier que l'agent n'a pas le droit de lire.
