@@ -7,10 +7,16 @@ module Portail
   module HubAPI
     # Le contenu des pièces d'un télédossier, remis avec la trace de sa récupération.
     module Attachments
+      # hub-api refuse tout événement à un télédossier qui en compte autant, tous types confondus.
+      # Relevé amont que la gem garde privé : recopié pour refuser sans lire la pièce, la trace
+      # restant l'arbitre si l'historique s'est rempli entre-temps.
+      EVENT_LIMIT = 57
+
       class << self
         # Rien n'est tracé sans pièce reçue entière, rien n'est rendu sans trace. `delivery` porte
         # `attachment`, état et droits de l'agent vérifiés par l'appelant, qui ferme le fichier rendu.
         def download(delivery:, attachment:, filename:, author:, siret:, insee_code:, client: HubApiV1.client)
+          refuse_full_history!(delivery)
           file = unnamed_file("piece")
           receive(delivery, attachment, client) { |chunk| file.write(chunk) }
           # Vide le tampon de Ruby : un disque plein lève ici, avant la trace.
@@ -42,6 +48,12 @@ module Portail
         end
 
         private
+
+        def refuse_full_history!(delivery)
+          return if delivery.events.size < EVENT_LIMIT
+
+          raise EventLimitReached, "#{delivery.events.size} events in delivery #{delivery.id}"
+        end
 
         # Retiré de son répertoire dès sa création, lu par son descripteur : rien ne reste après un
         # arrêt brutal, et une purge du répertoire ne peut pas le couper en cours d'envoi.

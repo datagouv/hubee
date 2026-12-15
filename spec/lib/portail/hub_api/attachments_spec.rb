@@ -191,6 +191,33 @@ RSpec.describe Portail::HubAPI::Attachments do
       expect(files).to contain_exactly(be_released)
     end
 
+    # hub-api refuse tout événement à un télédossier qui en compte 57 : le portail le sait sans lire
+    # la pièce. Les événements comptés sont ceux que le détail affiche.
+    it "refuses a delivery whose history holds 57 events before any upstream call or file" do
+      client = HubApiV1::Testing::FakeClient.new
+      full = build(:portail_delivery, id: delivery_id, attachments: [attachment],
+        events: build_list(:portail_event, 57))
+      expect(Tempfile).not_to receive(:new)
+      expect(Rails.error).not_to receive(:report)
+
+      expect {
+        described_class.download(delivery: full, attachment: attachment, **trace, client: client)
+      }.to raise_error(Portail::HubAPI::EventLimitReached)
+      expect(client.requests).to be_empty
+    end
+
+    # En deçà, la trace reste l'arbitre : un SI déposant peut écrire entre la lecture et le clic.
+    it "reads and traces a piece of a delivery whose history holds 56 events" do
+      client = HubApiV1::Testing::FakeClient.new
+      add_served_case(client)
+      nearly_full = build(:portail_delivery, id: delivery_id, attachments: [attachment],
+        events: build_list(:portail_event, 56))
+
+      described_class.download(delivery: nearly_full, attachment: attachment, **trace, client: client).close!
+
+      expect(client.requests_to(events_path)).not_to be_empty
+    end
+
     # L'ordre est le contrat : sans octets, rien à tracer — une pièce que l'amont ne sert pas ne
     # doit pas consommer un des emplacements d'événements du dossier.
     it "writes no trace and closes the file when the content itself could not be served" do

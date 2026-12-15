@@ -338,6 +338,20 @@ RSpec.describe "Portail::Attachments", type: :request do
       expect(page).to have_link("Retour à l'accueil", href: root_path)
     end
 
+    # Le refus tombe avant toute lecture : l'agent n'attend pas la pièce pour l'apprendre.
+    it "renders the dedicated page at once, without reading the piece, when the history holds 57 events" do
+      sign_in_member
+      client = use_hub_api_fake_client
+      expect(Portail::HubAPI::Deliveries).to receive(:find)
+        .and_return(build(:portail_delivery, events: build_list(:portail_event, 57)))
+
+      get path
+
+      expect(response).to have_http_status(:conflict)
+      expect(Capybara.string(response.body)).to have_css("h1", exact_text: "Cette pièce ne peut pas être remise")
+      expect(client.requests).to be_empty
+    end
+
     it "renders a service unavailable page when the upstream fails on the content" do
       sign_in_member
       expect(Portail::HubAPI::Deliveries).to receive(:find).and_return(build(:portail_delivery))
