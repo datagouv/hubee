@@ -214,11 +214,23 @@ Quand aucun flux ne remplit ces deux conditions, la liste est remplacée par un 
 
 ![Page « Cette pièce n'a pas pu être remise »](captures/teledossier-piece-indisponible.png)
 
-**Quand :** le télédossier référence la pièce, mais son contenu n'a pas pu être fourni par le service amont (fichier purgé, stockage indisponible, transfert interrompu).
+**Quand :** le télédossier référence la pièce, mais son contenu n'a pas pu être fourni par le service amont avant le début du téléchargement (fichier purgé, stockage indisponible, transfert interrompu avant le premier octet, taille de la pièce inconnue). Une coupure après le début du téléchargement n'affiche pas cette page : voir [Téléchargement en échec, sans page d'erreur](#téléchargement-en-échec-sans-page-derreur).
 
 **Que répondre :** réessayer plus tard. Si le problème persiste, transmettre à l'équipe HubEE le numéro du télédossier, le nom de la pièce et l'heure.
 
 <sub>Clé : `portail.errors.attachment_content_unavailable.attachment` · HTTP 503</sub>
+
+### Téléchargement en échec, sans page d'erreur
+
+**Ce que voit l'agent :** le téléchargement de la pièce a commencé, puis le navigateur le marque en échec dans sa liste de téléchargements (par exemple « Échec - Erreur réseau » dans Chrome ou Edge, « Échec » dans Firefox). Aucune page d'erreur ne s'affiche. Le fichier n'est pas remis comme complet.
+
+**Quand :** la connexion a été coupée pendant l'envoi de la pièce : le service amont a interrompu le transfert ou servi une taille inattendue, le réseau de l'agent a coupé, le portail a redémarré, ou l'agent a fermé l'onglet ou annulé. Le téléchargement est déjà inscrit à l'historique du télédossier, puisqu'il l'est avant l'envoi du premier octet.
+
+**Que répondre :** relancer le téléchargement depuis le télédossier. Si l'échec se répète sur la même pièce, transmettre à l'équipe HubEE le numéro du télédossier, le nom de la pièce, sa taille et l'heure. Chaque tentative ajoute un événement à l'historique, qui est limité : ne pas réessayer en boucle.
+
+**À voir avec le support :** l'historique du télédossier indique que l'agent a téléchargé la pièce, alors qu'il ne l'a pas reçue entière.
+
+<sub>Journal : `Téléchargement de pièce`, `outcome=upstream_cut` (coupure du service amont), `failed` (erreur du portail) ou `agent_gone` (agent parti) · HTTP 200, corps plus court que la taille annoncée</sub>
 
 ### L'archive n'a pas pu être remise
 
@@ -234,7 +246,7 @@ Quand aucun flux ne remplit ces deux conditions, la liste est remplacée par un 
 
 ![Page « Cette pièce ne peut pas être remise »](captures/teledossier-limite-evenements.png)
 
-**Quand :** le télédossier a atteint le nombre maximal d'événements de son historique. Chaque téléchargement et chaque changement d'état y ajoute un événement : plus rien ne peut y être enregistré. Le blocage est **définitif**. La même page existe pour l'archive (titre « L'archive ne peut pas être remise »), et un changement d'état affiche le bandeau « Ce télédossier ne peut plus enregistrer d'événement. Contactez le support. »
+**Quand :** le télédossier a atteint le nombre maximal d'événements de son historique (57, tous types confondus). Chaque téléchargement et chaque changement d'état y ajoute un événement : plus rien ne peut y être enregistré. Le blocage est **définitif**. Pour une pièce seule, la page s'affiche aussitôt, sans attendre la pièce. La même page existe pour l'archive (titre « L'archive ne peut pas être remise »), et un changement d'état affiche le bandeau « Ce télédossier ne peut plus enregistrer d'événement. Contactez le support. »
 
 **Que répondre :** réessayer ne changera rien. Transmettre le numéro du télédossier à l'équipe HubEE.
 
