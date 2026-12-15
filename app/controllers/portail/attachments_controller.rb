@@ -16,6 +16,8 @@ module Portail
       # une pièce est celui de son télédossier, et la policy vérifie aussi l'organisation servie.
       authorize(@delivery, :show?)
 
+      # Avant la lecture : entre le relais rendu et son inscription auprès de Rack, rien ne doit lever.
+      filename = SafeFilename.for(@attachment.filename)
       result = Attachments::Show.call(delivery: @delivery, attachment: @attachment,
         membership: current_membership)
       unless result.success?
@@ -25,7 +27,7 @@ module Portail
 
       # Un type neutre : le type annoncé par l'amont ne décide pas qu'un fichier s'ouvre dans
       # l'onglet de l'agent. Le contenu ne fait que traverser, sous `no-store`.
-      send_in_chunks(result.file, filename: SafeFilename.for(@attachment.filename), type: "application/octet-stream")
+      send_relayed(result.relay, filename:, type: "application/octet-stream")
     end
 
     private

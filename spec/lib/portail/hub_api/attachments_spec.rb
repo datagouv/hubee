@@ -9,15 +9,26 @@ require "rails_helper"
 RSpec.describe Portail::HubAPI::Attachments do
   let(:delivery_id) { "94b1b09d-b47f-4480-9b48-93b8b36108f2" }
   let(:attachment_id) { "b7e3c2a0-5d1f-4c8e-9a6b-3f2e1d0c9b8a" }
-  # Ce que la trace porte, invariable d'un exemple à l'autre : seuls les exemples qui l'éprouvent
-  # citent ces valeurs.
+  # Ce que la trace porte, et l'agent que la ligne de suivi d'une pièce nomme, invariables d'un
+  # exemple à l'autre : seuls les exemples qui les éprouvent citent ces valeurs.
   let(:trace) do
-    {filename: "certificat.pdf", author: "Alice Martin", siret: "12345678901234", insee_code: "75056"}
+    {filename: "certificat.pdf", author: "Alice Martin", siret: "12345678901234", insee_code: "75056", agent_id: 42}
   end
 
   def events_path = "#{HubApiV1::Case::PATH}/#{delivery_id}/events"
 
   def causes_of(error) = error.cause ? [error.cause.class, *causes_of(error.cause)] : []
+
+  # Les rapports de tous les fils : le collecteur de Rails ne voit que celui de l'exemple.
+  def error_reports
+    reports = Queue.new
+    subscriber = Struct.new(:reports) { def report(error, context:, **) = reports << [error, context] }.new(reports)
+    Rails.error.subscribe(subscriber)
+    yield
+    Array.new(reports.size) { reports.pop }
+  ensure
+    Rails.error.unsubscribe(subscriber)
+  end
 
   # Les octets que le fake et les bouchons servent par défaut pour cette pièce, de la taille que
   # la factory annonce.
@@ -57,24 +68,6 @@ RSpec.describe Portail::HubAPI::Attachments do
     }
   }
 
-  # Une pièce reçue autrement qu'entière : ni remise ni tracée, mais signalée, à la différence d'un
-  # contenu non servi. Le fake sert 1024 octets ; `byte_size` est ce que l'inventaire annonce.
-  # Le fake coupe sans erreur réseau : la chaîne s'arrête à l'erreur du client de la gem, là où la
-  # production porte encore Net::ReadTimeout, Errno::ECONNRESET…
-  cut = {
-    reason: :transfer_interrupted,
-    chain: [HubApiV1::V2::AttachmentTransferInterruptedError, HubApiV1::Client::TransferInterruptedError],
-    cause: "HubApiV1::Client::TransferInterruptedError"
-  }
-  incomplete_pieces = {
-    "a transfer cut before the first block" => {cut_after: 0, received: 0, **cut},
-    "a transfer cut in the middle" => {cut_after: 512, received: 512, **cut},
-    "a transfer cut just before the end" => {cut_after: 1023, received: 1023, **cut},
-    "a size other than the announced one" => {byte_size: 1000, reason: :size_mismatch, received: 1024, chain: []},
-    "a size the inventory does not give" => {byte_size: nil, reason: :size_mismatch, received: 1024, chain: []},
-    "a negative size" => {byte_size: -1, reason: :size_mismatch, received: 1024, chain: []}
-  }
-
   # L'écriture a son propre rescue, et ses propres refus : ce qui survient APRÈS les octets se
   # traduit comme ce qui survient avant, sans quoi une panne de la trace passerait pour un fichier
   # absent.
@@ -100,47 +93,161 @@ RSpec.describe Portail::HubAPI::Attachments do
     let(:attachment) { build(:portail_attachment, id: attachment_id) }
     let(:delivery) { build(:portail_delivery, id: delivery_id, attachments: [attachment]) }
 
-    # Des octets qui ne sont pas de l'UTF-8 valide : un ré-encodage en route se verrait. Sans nom,
-    # le fichier ne peut être rouvert par personne : il se lit par son descripteur.
-    it "returns the bytes of the attachment untouched, in an unnamed file, rewound" do
+    def download_line(events) = events.find { it.message == "Téléchargement de pièce" }
+
+    def identifiers = {delivery_id: delivery_id, attachment_id: attachment_id, agent_id: 42}
+
+    def cut = HubApiV1::Client::TransferInterruptedError.new("Transfer interrupted")
+
+    # Aucun fil lecteur ne survit à un exemple, quelle qu'en soit l'issue.
+    after { expect(relay_threads).to be_empty }
+
+    # Des octets qui ne sont pas de l'UTF-8 valide : un ré-encodage en route se verrait.
+    it "relays the bytes of the attachment untouched, announcing the size of the inventory" do
       client = HubApiV1::Testing::FakeClient.new
       add_served_case(client)
       body = "%PDF-1.7\n\xFF\xFE\x00binaire".b
       client.add_attachment_content(attachment_id: attachment_id, body: body)
       piece = build(:portail_attachment, id: attachment_id, byte_size: body.bytesize)
 
-      file = described_class.download(delivery: delivery, attachment: piece, **trace, client: client)
+      relay = described_class.download(delivery: delivery, attachment: piece, **trace, client: client)
 
-      expect(file.path).to be_nil
-      expect(file.pos).to eq(0)
-      expect(file.read).to eq(body)
+      expect(relay.size).to eq(body.bytesize)
+      expect(chunks_sent_by(relay).join).to eq(body)
     ensure
-      file&.close!
+      relay&.close
     end
 
-    # La pièce n'est jamais entière en mémoire : chaque bloc part sur le disque dès son arrivée.
-    it "writes each block to the file as it arrives" do
+    # La pièce n'est jamais entière en mémoire : chaque bloc part sur le disque dès son arrivée,
+    # dans un fichier sans nom que la fermeture du relais libère.
+    it "buffers each block in an unnamed file as it arrives, released at the closing" do
       client = HubApiV1::Testing::FakeClient.new(download_chunk_size: 400)
       add_served_case(client)
       written = []
+      files = []
       expect(Tempfile).to receive(:new).and_wrap_original do |new, *args, **options|
         new.call(*args, **options).tap do |file|
+          files << file
           expect(file).to receive(:write).exactly(3).times.and_wrap_original { |write, block| written << write.call(block) }
         end
       end
 
-      described_class.download(delivery: delivery, attachment: attachment, **trace, client: client).close!
+      relay = described_class.download(delivery: delivery, attachment: attachment, **trace, client: client)
+      expect(files.first.path).to be_nil
+      chunks_sent_by(relay)
+      relay.close
 
       expect(written).to eq([400, 400, 224])
+      expect(files).to contain_exactly(be_released)
     end
 
-    # L'invariant du chantier : les octets reviennent ET l'historique du dossier a gagné la trace.
-    # Il s'éprouve contre le fake, pas par bouchon — c'est l'écriture réelle qui compte.
+    # Le cœur du ticket : l'agent reçoit le premier bloc pendant que l'amont sert encore la suite,
+    # et la trace est déjà écrite quand il part.
+    it "hands the first block over, traced, before the upstream has served the rest" do
+      client = HubApiV1::Testing::FakeClient.new
+      add_served_case(client)
+      body = served_body
+      upstream = pace_upstream(client, body.byteslice(0, 512))
+      traced_at_first_block = nil
+
+      relay = described_class.download(delivery: delivery, attachment: attachment, **trace, client: client)
+      chunks = chunks_sent_by(relay) do |sent|
+        next unless sent.one?
+
+        traced_at_first_block = client.requests_to(events_path).any?
+        upstream.push(body.byteslice(512, 512), :end)
+      end
+
+      expect(chunks).to eq([body.byteslice(0, 512), body.byteslice(512, 512)])
+      expect(traced_at_first_block).to be(true)
+    ensure
+      relay&.close
+    end
+
+    # Toute la pièce est arrivée, mais l'amont n'a pas encore dit qu'il avait fini : le dernier bloc
+    # attend, une coupure pourrait encore survenir.
+    it "holds the last block back until the upstream has finished" do
+      client = HubApiV1::Testing::FakeClient.new
+      add_served_case(client)
+      body = served_body
+      upstream = pace_upstream(client, body.byteslice(0, 512))
+      finisher = nil
+      finished_before_last_block = nil
+
+      relay = described_class.download(delivery: delivery, attachment: attachment, **trace, client: client)
+      body_thread = Thread.current
+      chunks_sent_by(relay) do |sent|
+        if sent.one?
+          upstream.push(body.byteslice(512, 512))
+          finisher = Thread.new do
+            upstream.wait_until_delivered(2)
+            wait_until_blocked(body_thread)
+            upstream.push(:end)
+          end
+        else
+          finished_before_last_block = upstream.served?
+        end
+      end
+
+      expect(finished_before_last_block).to be(true)
+    ensure
+      finisher&.join
+      relay&.close
+    end
+
+    it "never hands the last block over when the upstream cuts after having served it" do
+      client = HubApiV1::Testing::FakeClient.new
+      add_served_case(client)
+      body = served_body
+      upstream = pace_upstream(client, body.byteslice(0, 512))
+      expect(Rails.error).to receive(:report).with(an_instance_of(Portail::HubAPI::IncompleteContent),
+        handled: true, context: hash_including(reason: :transfer_interrupted, received_size: 1024))
+      finisher = nil
+      chunks = []
+
+      relay = described_class.download(delivery: delivery, attachment: attachment, **trace, client: client)
+      body_thread = Thread.current
+      expect {
+        relay.each do |chunk|
+          chunks << chunk
+          upstream.push(body.byteslice(512, 512))
+          finisher = Thread.new do
+            upstream.wait_until_delivered(2)
+            wait_until_blocked(body_thread)
+            upstream.push(cut)
+          end
+        end
+      }.to raise_error(Portail::HubAPI::AttachmentRelay::Interrupted)
+
+      expect(chunks).to eq([body.byteslice(0, 512)])
+    ensure
+      finisher&.join
+      relay&.close
+    end
+
+    # Un agent lent ou un navigateur qui cale ne ralentit pas la lecture : Tomcat couperait un
+    # lecteur muet après 60 s.
+    it "reads the upstream to the end without waiting for the agent" do
+      client = HubApiV1::Testing::FakeClient.new
+      add_served_case(client)
+      body = served_body
+      upstream = pace_upstream(client, body.byteslice(0, 512), body.byteslice(512, 512), :end)
+
+      relay = described_class.download(delivery: delivery, attachment: attachment, **trace, client: client)
+      upstream.wait_until_served
+
+      expect(chunks_sent_by(relay).join).to eq(body)
+    ensure
+      relay&.close
+    end
+
+    # L'invariant du chantier : la pièce part ET l'historique du dossier a gagné la trace. Il
+    # s'éprouve contre le fake, pas par bouchon — c'est l'écriture réelle qui compte.
     it "records the retrieval in the history of the delivery" do
       client = HubApiV1::Testing::FakeClient.new
       add_served_case(client)
 
-      described_class.download(delivery: delivery, attachment: attachment, **trace, client: client).close!
+      described_class.download(delivery: delivery, attachment: attachment, **trace, client: client).close
 
       history = HubApiV1::V2::Delivery.find(id: delivery_id, siret: trace[:siret],
         code_insee: trace[:insee_code], client: client).events
@@ -160,7 +267,7 @@ RSpec.describe Portail::HubAPI::Attachments do
         siret: "12345678901234", code_insee: "75056", notify: false, client: client
       ).and_return(build_v2_event)
 
-      described_class.download(delivery: delivery, attachment: attachment, **trace, client: client).close!
+      described_class.download(delivery: delivery, attachment: attachment, **trace, client: client).close
     end
 
     it "hands the gem its shared client when none is injected" do
@@ -173,37 +280,27 @@ RSpec.describe Portail::HubAPI::Attachments do
       expect(HubApiV1::V2::Delivery).to receive(:record_attachment_download)
         .with(hash_including(client: shared)).and_return(build_v2_event)
 
-      described_class.download(delivery: delivery, attachment: attachment, **trace).close!
-    end
-
-    # « Pas de trace, pas de fichier » : l'écriture refusée, l'appelant n'obtient rien. Le dossier
-    # plein est un état durable de l'amont, pas un incident — rien ne part vers la supervision.
-    it "serves nothing and closes the file when the history of the delivery is full" do
-      client = HubApiV1::Testing::FakeClient.new
-      add_served_case(client)
-      client.saturate_case(delivery_id)
-      files = watch_tempfiles
-      expect(Rails.error).not_to receive(:report)
-
-      expect {
-        described_class.download(delivery: delivery, attachment: attachment, **trace, client: client)
-      }.to raise_error(Portail::HubAPI::EventLimitReached)
-      expect(files).to contain_exactly(be_released)
+      described_class.download(delivery: delivery, attachment: attachment, **trace).close
     end
 
     # hub-api refuse tout événement à un télédossier qui en compte 57 : le portail le sait sans lire
     # la pièce. Les événements comptés sont ceux que le détail affiche.
-    it "refuses a delivery whose history holds 57 events before any upstream call or file" do
+    it "refuses a delivery whose history holds 57 events before any upstream call or file, logged" do
       client = HubApiV1::Testing::FakeClient.new
       full = build(:portail_delivery, id: delivery_id, attachments: [attachment],
         events: build_list(:portail_event, 57))
       expect(Tempfile).not_to receive(:new)
       expect(Rails.error).not_to receive(:report)
 
-      expect {
-        described_class.download(delivery: full, attachment: attachment, **trace, client: client)
-      }.to raise_error(Portail::HubAPI::EventLimitReached)
+      events = capture_semantic_logger_events do
+        expect {
+          described_class.download(delivery: full, attachment: attachment, **trace, client: client)
+        }.to raise_error(Portail::HubAPI::EventLimitReached)
+      end
+
       expect(client.requests).to be_empty
+      expect(download_line(events).payload).to match(**identifiers, outcome: :refused,
+        reason: :event_limit_reached, stage: :precheck, size: 1024, received: 0, sent: 0, elapsed_ms: an_instance_of(Integer))
     end
 
     # En deçà, la trace reste l'arbitre : un SI déposant peut écrire entre la lecture et le clic.
@@ -213,9 +310,32 @@ RSpec.describe Portail::HubAPI::Attachments do
       nearly_full = build(:portail_delivery, id: delivery_id, attachments: [attachment],
         events: build_list(:portail_event, 56))
 
-      described_class.download(delivery: nearly_full, attachment: attachment, **trace, client: client).close!
+      described_class.download(delivery: nearly_full, attachment: attachment, **trace, client: client).close
 
       expect(client.requests_to(events_path)).not_to be_empty
+    end
+
+    # « Pas de trace, pas de pièce » : l'historique s'est rempli entre la lecture du détail et le
+    # clic. La lecture déjà lancée s'arrête, rien ne part. État durable, pas un incident.
+    it "stops reading, serves nothing and closes the file when the trace is refused" do
+      client = HubApiV1::Testing::FakeClient.new
+      add_served_case(client)
+      client.saturate_case(delivery_id)
+      upstream = pace_upstream(client, served_body.byteslice(0, 512))
+      files = watch_tempfiles
+      expect(Rails.error).not_to receive(:report)
+
+      events = capture_semantic_logger_events do
+        expect {
+          described_class.download(delivery: delivery, attachment: attachment, **trace, client: client)
+        }.to raise_error(Portail::HubAPI::EventLimitReached)
+      end
+
+      expect(upstream).to be_abandoned
+      expect(files).to contain_exactly(be_released)
+      expect(download_line(events).payload).to match(**identifiers, outcome: :refused,
+        reason: :event_limit_reached, stage: :trace, size: 1024, received: 512, sent: 0,
+        first_block_ms: an_instance_of(Integer), elapsed_ms: an_instance_of(Integer))
     end
 
     # L'ordre est le contrat : sans octets, rien à tracer — une pièce que l'amont ne sert pas ne
@@ -226,69 +346,95 @@ RSpec.describe Portail::HubAPI::Attachments do
       files = watch_tempfiles
       expect(HubApiV1::V2::Delivery).not_to receive(:record_attachment_download)
 
-      expect {
-        described_class.download(delivery: delivery, attachment: attachment, **trace)
-      }.to raise_error(Portail::HubAPI::ContentUnavailable)
+      events = capture_semantic_logger_events do
+        expect {
+          described_class.download(delivery: delivery, attachment: attachment, **trace)
+        }.to raise_error(Portail::HubAPI::ContentUnavailable)
+      end
+
       expect(files).to contain_exactly(be_released)
+      expect(download_line(events).payload).to include(outcome: :refused, reason: :content_unavailable,
+        stage: :upstream, received: 0, sent: 0)
     end
 
     # Un fichier vide attend 0 octet : il est entier.
-    it "returns an empty file, traced, for a piece announced and received empty" do
+    it "relays an empty piece, traced, for a piece announced and received empty" do
       client = HubApiV1::Testing::FakeClient.new
       add_served_case(client)
       client.add_attachment_content(attachment_id: attachment_id, body: "")
       empty = build(:portail_attachment, id: attachment_id, byte_size: 0)
 
-      file = described_class.download(delivery: delivery, attachment: empty, **trace, client: client)
+      relay = described_class.download(delivery: delivery, attachment: empty, **trace, client: client)
 
-      expect(file.read).to eq("")
+      expect(chunks_sent_by(relay)).to be_empty
       expect(client.requests_to(events_path)).not_to be_empty
     ensure
-      file&.close!
+      relay&.close
     end
 
-    incomplete_pieces.each do |situation, piece|
-      it "raises IncompleteContent for #{situation}, reported and logged, untraced, the file closed" do
-        client = HubApiV1::Testing::FakeClient.new(download_chunk_size: 256)
-        add_served_case(client)
-        client.interrupt_next_download(after_bytes: piece[:cut_after]) if piece[:cut_after]
-        announced = build(:portail_attachment, id: attachment_id, byte_size: piece.fetch(:byte_size, 1024))
-        files = watch_tempfiles
-        # Les identifiants techniques, les tailles et la classe d'origine d'une coupure : ni l'agent,
-        # ni le nom de la pièce, ni message d'erreur.
-        details = {delivery_id: delivery_id, attachment_id: attachment_id, reason: piece[:reason],
-                   expected_size: announced.byte_size, received_size: piece[:received], **piece.slice(:cause)}
-        # Lue au signalement : le `raise` qui suit attacherait sinon la cause au même objet.
-        reported_chain = nil
-        expect(Rails.error).to receive(:report)
-          .with(an_instance_of(Portail::HubAPI::IncompleteContent), handled: true, context: details) do
-            reported_chain = causes_of(it)
-          end
+    # Une coupure avant le premier bloc : rien n'est parti, l'agent voit la page d'erreur. Ni
+    # l'agent, ni le nom de la pièce, ni message d'erreur au journal.
+    it "raises IncompleteContent for a transfer cut before the first block, reported and logged, untraced" do
+      client = HubApiV1::Testing::FakeClient.new(download_chunk_size: 256)
+      add_served_case(client)
+      client.interrupt_next_download(after_bytes: 0)
+      files = watch_tempfiles
+      details = {delivery_id: delivery_id, attachment_id: attachment_id, reason: :transfer_interrupted,
+                 expected_size: 1024, received_size: 0, cause: "HubApiV1::Client::TransferInterruptedError"}
+      # Lue au signalement : le `raise` qui suit attacherait sinon la cause au même objet.
+      reported_chain = nil
+      expect(Rails.error).to receive(:report)
+        .with(an_instance_of(Portail::HubAPI::IncompleteContent), handled: true, context: details) do
+          reported_chain = causes_of(it)
+        end
+
+      events = capture_semantic_logger_events do
+        expect {
+          described_class.download(delivery: delivery, attachment: attachment, **trace, client: client)
+        }.to raise_error(Portail::HubAPI::IncompleteContent, "transfer_interrupted")
+      end
+
+      expect(reported_chain).to eq([HubApiV1::V2::AttachmentTransferInterruptedError,
+        HubApiV1::Client::TransferInterruptedError])
+      expect(events).to include(be_a_semantic_logger_event(
+        level: :warn, message: "Pièce reçue incomplète", payload: details
+      ))
+      expect(download_line(events).payload).to include(outcome: :refused, reason: :transfer_interrupted,
+        stage: :upstream)
+      expect(client.requests_to(events_path)).to be_empty
+      expect(files).to contain_exactly(be_released)
+    end
+
+    # Sans taille, pas de Content-Length : une coupure ne se verrait pas chez l'agent. Refusée avant
+    # toute lecture, et signalée comme l'était la pièce reçue d'une autre taille.
+    {"a size the inventory does not give" => nil, "a negative size" => -1}.each do |situation, byte_size|
+      it "raises IncompleteContent for #{situation} before any upstream call or file, reported" do
+        client = HubApiV1::Testing::FakeClient.new
+        announced = build(:portail_attachment, id: attachment_id, byte_size: byte_size)
+        expect(Tempfile).not_to receive(:new)
+        expect(Rails.error).to receive(:report).with(an_instance_of(Portail::HubAPI::IncompleteContent),
+          handled: true, context: {delivery_id: delivery_id, attachment_id: attachment_id, reason: :size_mismatch,
+                                   expected_size: byte_size, received_size: 0})
 
         events = capture_semantic_logger_events do
           expect {
             described_class.download(delivery: delivery, attachment: announced, **trace, client: client)
-          }.to raise_error(Portail::HubAPI::IncompleteContent, piece[:reason].to_s)
+          }.to raise_error(Portail::HubAPI::IncompleteContent, "size_mismatch")
         end
 
-        expect(reported_chain).to eq(piece[:chain])
-        expect(events).to contain_exactly(be_a_semantic_logger_event(
-          level: :warn, message: "Pièce reçue incomplète", payload: details
-        ))
-        expect(client.requests_to(events_path)).to be_empty
-        expect(files).to contain_exactly(be_released)
+        expect(client.requests).to be_empty
+        expect(download_line(events).payload).to include(outcome: :refused, reason: :size_mismatch, stage: :precheck)
       end
     end
 
     it "names the network error at the end of the chain as the cause of a cut, logged and reported" do
       client = HubApiV1::Testing::FakeClient.new
       add_served_case(client)
-      expect(client).to receive(:get_binary) do |*, &on_chunk|
-        on_chunk.call(served_body.byteslice(0, 512))
+      expect(client).to receive(:get_binary) do
         raise HubApiV1::Client::TransferInterruptedError, "Transfer interrupted", cause: Net::ReadTimeout.new
       end
       details = {delivery_id: delivery_id, attachment_id: attachment_id, reason: :transfer_interrupted,
-                 expected_size: 1024, received_size: 512, cause: "Net::ReadTimeout"}
+                 expected_size: 1024, received_size: 0, cause: "Net::ReadTimeout"}
       expect(Rails.error).to receive(:report)
         .with(an_instance_of(Portail::HubAPI::IncompleteContent), handled: true, context: details)
 
@@ -301,41 +447,221 @@ RSpec.describe Portail::HubAPI::Attachments do
         }
       end
 
-      expect(events).to contain_exactly(be_a_semantic_logger_event(
+      expect(events).to include(be_a_semantic_logger_event(
         level: :warn, message: "Pièce reçue incomplète", payload: details
       ))
+    end
+
+    # Après le premier octet, plus de page possible : le corps lève une IOError, que Puma prend pour
+    # une connexion perdue. Le navigateur reçoit moins que le Content-Length annoncé, donc un échec.
+    # Le dernier bloc attend la fin de l'amont : une coupure après le dernier octet, ou un amont plus
+    # long que l'annonce, n'est jamais remise comme entière. La trace, écrite avant, reste.
+    {
+      "a cut in the middle" => {rest: ->(body, cut) { [cut] }, reason: :transfer_interrupted, received: 512, buffered: 512},
+      "a cut after the last byte" => {rest: ->(body, cut) { [body.byteslice(512, 512), cut] },
+                                      reason: :transfer_interrupted, received: 1024, buffered: 1024},
+      "more bytes than announced" => {rest: ->(body, _) { [body.byteslice(512, 512), "x" * 256, :end] },
+                                      reason: :size_mismatch, received: 1280, buffered: 1024},
+      "fewer bytes than announced, then a clean end" => {rest: ->(*) { [:end] }, reason: :size_mismatch,
+                                                         received: 512, buffered: 512}
+    }.each do |situation, failure|
+      it "raises an IOError after the first block for #{situation}, reported, traced, the file closed" do
+        client = HubApiV1::Testing::FakeClient.new
+        add_served_case(client)
+        body = served_body
+        upstream = pace_upstream(client, body.byteslice(0, 512))
+        files = watch_tempfiles
+        context = {delivery_id: delivery_id, attachment_id: attachment_id, reason: failure[:reason],
+                   expected_size: 1024, received_size: failure[:received]}
+        context[:cause] = "HubApiV1::Client::TransferInterruptedError" if failure[:reason] == :transfer_interrupted
+        expect(Rails.error).to receive(:report)
+          .with(an_instance_of(Portail::HubAPI::IncompleteContent), handled: true, context: context)
+        chunks = []
+
+        events = capture_semantic_logger_events do
+          relay = described_class.download(delivery: delivery, attachment: attachment, **trace, client: client)
+          expect {
+            relay.each do |chunk|
+              chunks << chunk
+              upstream.push(*failure[:rest].call(body, cut))
+            end
+          }.to raise_error(Portail::HubAPI::AttachmentRelay::Interrupted) { |error|
+            expect(error).to be_an(IOError)
+            expect(error.cause).to be_a(Portail::HubAPI::IncompleteContent)
+          }
+          relay.close
+        end
+
+        expect(chunks).to eq([body.byteslice(0, 512)])
+        expect(client.requests_to(events_path)).not_to be_empty
+        expect(files).to contain_exactly(be_released)
+        expect(download_line(events)).to be_a_semantic_logger_event(level: :warn, message: "Téléchargement de pièce")
+        expect(download_line(events).payload).to match(**identifiers, outcome: :upstream_cut,
+          reason: failure[:reason], size: 1024, received: failure[:buffered], sent: 512,
+          first_block_ms: an_instance_of(Integer), elapsed_ms: an_instance_of(Integer))
+      end
+    end
+
+    # L'agent ferme l'onglet ou perd le réseau : Puma ne peut plus écrire. La lecture amont n'a
+    # plus de destinataire, elle s'arrête au lieu de courir jusqu'au bout.
+    it "stops reading the upstream, ends the reader and closes the file when the agent leaves" do
+      client = HubApiV1::Testing::FakeClient.new
+      add_served_case(client)
+      upstream = pace_upstream(client, served_body.byteslice(0, 512))
+      files = watch_tempfiles
+      expect(Rails.error).not_to receive(:report)
+
+      events = capture_semantic_logger_events do
+        relay = described_class.download(delivery: delivery, attachment: attachment, **trace, client: client)
+        expect { relay.each { raise Errno::EPIPE } }.to raise_error(Errno::EPIPE)
+        relay.close
+      end
+
+      expect(upstream).to be_abandoned
+      expect(files).to contain_exactly(be_released)
+      expect(download_line(events)).to be_a_semantic_logger_event(level: :info, message: "Téléchargement de pièce")
+      expect(download_line(events).payload).to match(**identifiers, outcome: :agent_gone, size: 1024,
+        received: 512, sent: 0, first_block_ms: an_instance_of(Integer), elapsed_ms: an_instance_of(Integer))
+    end
+
+    # Puma n'a pas pu écrire les en-têtes, ou une erreur a suivi l'action : le corps n'est jamais lu.
+    it "logs an agent gone before sending when the relay is closed unread" do
+      client = HubApiV1::Testing::FakeClient.new
+      add_served_case(client)
+
+      events = capture_semantic_logger_events do
+        described_class.download(delivery: delivery, attachment: attachment, **trace, client: client).close
+      end
+
+      expect(download_line(events).payload).to include(outcome: :agent_gone, reason: :before_sending, sent: 0)
+    end
+
+    # Le disque du portail, pas l'amont : personne d'autre ne le signale.
+    it "raises an IOError, reported, when the disk fills up during the sending" do
+      client = HubApiV1::Testing::FakeClient.new
+      add_served_case(client)
+      body = served_body
+      upstream = pace_upstream(client, body.byteslice(0, 512))
+      writes = 0
+      expect(Tempfile).to receive(:new).and_wrap_original do |new, *args, **options|
+        new.call(*args, **options).tap do |file|
+          expect(file).to receive(:write).twice.and_wrap_original do |write, block|
+            ((writes += 1) == 2) ? raise(Errno::ENOSPC) : write.call(block)
+          end
+        end
+      end
+      # Le corps est lu après la sortie du middleware de Sentry : l'identifiant de la requête y supplée.
+      expect(Rails.error).to receive(:report)
+        .with(an_instance_of(Errno::ENOSPC), handled: true, context: {request_id: "requete-1"})
+
+      events = capture_semantic_logger_events do
+        relay = SemanticLogger.named_tagged(request_id: "requete-1") do
+          described_class.download(delivery: delivery, attachment: attachment, **trace, client: client)
+        end
+        expect {
+          relay.each { upstream.push(body.byteslice(512, 512)) }
+        }.to raise_error(Portail::HubAPI::AttachmentRelay::Interrupted)
+        relay.close
+      end
+
+      expect(download_line(events)).to be_a_semantic_logger_event(level: :error, message: "Téléchargement de pièce")
+      expect(download_line(events).payload).to include(outcome: :failed, reason: "Errno::ENOSPC", sent: 512)
+    end
+
+    # Le corps et le fil lecteur courent hors du middleware qui pose les tags : ils les reprennent
+    # pour que la ligne se rattache à sa requête.
+    it "logs the delivered download, and what the reader finds, under the tags of the request" do
+      client = HubApiV1::Testing::FakeClient.new
+      add_served_case(client)
+
+      events = capture_semantic_logger_events do
+        relay = SemanticLogger.named_tagged(request_id: "requete-1") do
+          described_class.download(delivery: delivery, attachment: attachment, **trace, client: client)
+        end
+        chunks_sent_by(relay)
+        relay.close
+      end
+
+      expect(download_line(events)).to be_a_semantic_logger_event(level: :info, message: "Téléchargement de pièce",
+        named_tags: {request_id: "requete-1"})
+      expect(download_line(events).payload).to match(**identifiers, outcome: :delivered, size: 1024,
+        received: 1024, sent: 1024, first_block_ms: an_instance_of(Integer), elapsed_ms: an_instance_of(Integer))
+    end
+
+    it "logs the incomplete content found by the reader under the tags of the request" do
+      client = HubApiV1::Testing::FakeClient.new
+      add_served_case(client)
+      client.interrupt_next_download(after_bytes: 0)
+
+      events = capture_semantic_logger_events do
+        SemanticLogger.named_tagged(request_id: "requete-1") do
+          described_class.download(delivery: delivery, attachment: attachment, **trace, client: client)
+        rescue Portail::HubAPI::IncompleteContent
+          nil
+        end
+      end
+
+      expect(events).to include(be_a_semantic_logger_event(message: "Pièce reçue incomplète",
+        named_tags: {request_id: "requete-1"}))
+    end
+
+    # Le fil lecteur court hors du middleware de Sentry : l'identifiant de la requête y supplée.
+    it "reports what the reader finds with the identifier of the request" do
+      client = HubApiV1::Testing::FakeClient.new
+      add_served_case(client)
+      client.interrupt_next_download(after_bytes: 0)
+
+      reports = error_reports do
+        SemanticLogger.named_tagged(request_id: "requete-1") do
+          described_class.download(delivery: delivery, attachment: attachment, **trace, client: client)
+        rescue Portail::HubAPI::IncompleteContent
+          nil
+        end
+      end
+
+      expect(reports).to contain_exactly([an_instance_of(Portail::HubAPI::IncompleteContent),
+        include(request_id: "requete-1", reason: :transfer_interrupted)])
     end
 
     it "lets a full disk at the creation of the file through, before any call" do
       client = HubApiV1::Testing::FakeClient.new
       expect(Tempfile).to receive(:new).and_raise(Errno::ENOSPC)
 
-      expect {
-        described_class.download(delivery: delivery, attachment: attachment, **trace, client: client)
-      }.to raise_error(Errno::ENOSPC)
-      expect(client.requests).to be_empty
-    end
-
-    # Une erreur qui n'est pas de la gem (disque plein…) remonte telle quelle, sans trace. Le
-    # dernier bloc peut attendre dans le tampon de Ruby : le disque plein ne se révèle qu'au vidage.
-    {"writing" => :write, "flushing" => :rewind}.each do |step, method|
-      it "closes the file and writes no trace when #{step} the file fails" do
-        client = HubApiV1::Testing::FakeClient.new
-        add_served_case(client)
-        files = []
-        expect(Tempfile).to receive(:new).and_wrap_original do |new, *args, **options|
-          new.call(*args, **options).tap do |file|
-            expect(file).to receive(method).and_raise(Errno::ENOSPC)
-            files << file
-          end
-        end
-
+      events = capture_semantic_logger_events do
         expect {
           described_class.download(delivery: delivery, attachment: attachment, **trace, client: client)
         }.to raise_error(Errno::ENOSPC)
-        expect(client.requests_to(events_path)).to be_empty
-        expect(files).to contain_exactly(be_released)
       end
+      expect(client.requests).to be_empty
+      expect(download_line(events).payload).to include(outcome: :refused, reason: "Errno::ENOSPC", stage: :upstream)
+    end
+
+    it "lets an error in building the relay through as is" do
+      expect(Portail::HubAPI::AttachmentRelay).to receive(:new).and_raise(ArgumentError, "relay")
+
+      expect {
+        described_class.download(delivery: delivery, attachment: attachment, **trace,
+          client: HubApiV1::Testing::FakeClient.new)
+      }.to raise_error(ArgumentError, "relay")
+    end
+
+    # Une erreur qui n'est pas de la gem (disque plein…) remonte telle quelle, sans trace.
+    it "closes the file and writes no trace when writing the first block fails" do
+      client = HubApiV1::Testing::FakeClient.new
+      add_served_case(client)
+      files = []
+      expect(Tempfile).to receive(:new).and_wrap_original do |new, *args, **options|
+        new.call(*args, **options).tap do |file|
+          expect(file).to receive(:write).and_raise(Errno::ENOSPC)
+          files << file
+        end
+      end
+
+      expect {
+        described_class.download(delivery: delivery, attachment: attachment, **trace, client: client)
+      }.to raise_error(Errno::ENOSPC)
+      expect(client.requests_to(events_path)).to be_empty
+      expect(files).to contain_exactly(be_released)
     end
 
     # Rien n'est bouchonné : c'est le vrai « non trouvé » de l'amont qui doit se produire. Le
@@ -344,14 +670,17 @@ RSpec.describe Portail::HubAPI::Attachments do
       client = HubApiV1::Testing::FakeClient.new
       add_served_case(client)
       missing_id = "c9d8e7f6-1a2b-4c3d-8e4f-5a6b7c8d9e0f"
-      expect(Rails.logger).to receive(:warn).with("Pièce introuvable chez l'amont",
-        delivery_id: delivery_id, attachment_id: missing_id)
       expect(Rails.error).not_to receive(:report)
 
-      expect {
-        described_class.download(delivery: delivery, attachment: build(:portail_attachment, id: missing_id),
-          **trace, client: client)
-      }.to raise_error(Portail::HubAPI::NotFound)
+      events = capture_semantic_logger_events do
+        expect {
+          described_class.download(delivery: delivery, attachment: build(:portail_attachment, id: missing_id),
+            **trace, client: client)
+        }.to raise_error(Portail::HubAPI::NotFound)
+      end
+
+      expect(events).to include(be_a_semantic_logger_event(level: :warn, message: "Pièce introuvable chez l'amont",
+        payload: {delivery_id: delivery_id, attachment_id: missing_id}))
     end
 
     it "lets an identifier that is not a UUID reach the upstream refusal before any call" do
@@ -369,12 +698,16 @@ RSpec.describe Portail::HubAPI::Attachments do
     it "logs an unserved content with what locates it, unreported" do
       use_hub_api_fake_client
       stub_hub_api_v2_attachment_unavailable(attachment_id)
-      expect(Rails.logger).to receive(:warn).with("Contenu de pièce non servi par l'amont",
-        delivery_id: delivery_id, attachment_id: attachment_id)
+      expect(Rails.error).not_to receive(:report)
 
-      expect {
-        described_class.download(delivery: delivery, attachment: attachment, **trace)
-      }.to raise_error(Portail::HubAPI::ContentUnavailable)
+      events = capture_semantic_logger_events do
+        expect {
+          described_class.download(delivery: delivery, attachment: attachment, **trace)
+        }.to raise_error(Portail::HubAPI::ContentUnavailable)
+      end
+
+      expect(events).to include(be_a_semantic_logger_event(level: :warn,
+        message: "Contenu de pièce non servi par l'amont", payload: {delivery_id: delivery_id, attachment_id: attachment_id}))
     end
 
     content_errors.each do |situation, error|
@@ -394,8 +727,9 @@ RSpec.describe Portail::HubAPI::Attachments do
     end
 
     trace_errors.each do |situation, error|
-      it "raises #{error[:translated].name.demodulize} for #{situation}, reported: #{error[:reported]}" do
+      it "raises #{error[:translated].name.demodulize} for #{situation}, reported: #{error[:reported]}, the file closed" do
         use_hub_api_fake_client
+        files = watch_tempfiles
         expect(HubApiV1::V2::Attachment).to receive(:download).and_yield(served_body)
         expect(HubApiV1::V2::Delivery).to receive(:record_attachment_download).and_raise(error[:raised])
         if error[:reported]
@@ -407,6 +741,7 @@ RSpec.describe Portail::HubAPI::Attachments do
         expect {
           described_class.download(delivery: delivery, attachment: attachment, **trace)
         }.to raise_error(error[:translated])
+        expect(files).to contain_exactly(be_released)
       end
     end
   end
@@ -428,19 +763,18 @@ RSpec.describe Portail::HubAPI::Attachments do
           attachments: [build_v2_attachment(id: attachment_id)])]))
     end
 
-    it "returns the bytes of the event attachment untouched, in an unnamed file" do
+    it "relays the bytes of the event attachment untouched" do
       client = HubApiV1::Testing::FakeClient.new
       add_case_with_event_piece(client)
       body = "%PDF-1.7\n\xFF\xFE\x00binaire".b
       client.add_attachment_content(attachment_id: attachment_id, body: body)
       piece = build(:portail_attachment, id: attachment_id, byte_size: body.bytesize)
 
-      file = described_class.download(delivery: delivery, attachment: piece, **trace, client: client)
+      relay = described_class.download(delivery: delivery, attachment: piece, **trace, client: client)
 
-      expect(file.path).to be_nil
-      expect(file.read).to eq(body)
+      expect(chunks_sent_by(relay).join).to eq(body)
     ensure
-      file&.close!
+      relay&.close
     end
 
     # La trace d'une pièce du dépôt, telle quelle : la lecture V1 apparie l'une et l'autre par le
@@ -500,10 +834,10 @@ RSpec.describe Portail::HubAPI::Attachments do
     it "raises IncompleteContent, reported, untraced, for a transfer cut on the route of the event" do
       client = HubApiV1::Testing::FakeClient.new
       add_case_with_event_piece(client)
-      client.interrupt_next_download(after_bytes: 512)
+      client.interrupt_next_download(after_bytes: 0)
       expect(Rails.error).to receive(:report).with(an_instance_of(Portail::HubAPI::IncompleteContent),
         handled: true, context: {delivery_id: delivery_id, attachment_id: attachment_id, reason: :transfer_interrupted,
-                                 expected_size: 1024, received_size: 512,
+                                 expected_size: 1024, received_size: 0,
                                  cause: "HubApiV1::Client::TransferInterruptedError"})
 
       expect {
@@ -556,7 +890,7 @@ RSpec.describe Portail::HubAPI::Attachments do
   end
 
   describe ".download_all" do
-    let(:archive_trace) { trace.except(:filename).merge(archive_filename: "20260923-14.05_DOSSIER-42.zip") }
+    let(:archive_trace) { trace.except(:filename, :agent_id).merge(archive_filename: "20260923-14.05_DOSSIER-42.zip") }
 
     def content_path(id) = "#{HubApiV1::Case::PATH}/#{delivery_id}/attachments/#{id}"
 
