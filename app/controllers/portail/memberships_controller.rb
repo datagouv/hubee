@@ -107,7 +107,9 @@ module Portail
 
     def update_params
       attributes = submitted_fields.except(:data_stream_codes)
-      attributes.delete(:active) unless attributes[:active].in?([nil, "true", "false"])
+      unless attributes[:active].nil? || attributes[:active].in?(%w[true false])
+        raise ActionController::BadRequest, "membership[active] must be true or false"
+      end
       attributes.to_h
     end
 
