@@ -37,6 +37,7 @@
               </th>
               <th scope="col" class="membership-data-streams-column"><%= t(".fields.data_streams") %></th>
               <th scope="col"><%= t(".fields.last_signed_in_at") %></th>
+              <th scope="col"><%= t(".fields.actions") %></th>
             </tr>
           </thead>
           <tbody>
@@ -51,6 +52,12 @@
                 <td><%= membership_data_streams(membership, names: @data_stream_names, subscribed_codes: @subscribed_data_stream_codes,
                       api_only_codes: @api_only_data_stream_codes, portal_codes: @portal_data_stream_codes) %></td>
                 <td><%= membership_last_signed_in_at(membership) %></td>
+                <%# Le nom pour le lecteur d'écran : un lien par ligne, et « Modifier » seul ne dit pas qui. Sans
+                    préchargement : la page lit l'amont. %>
+                <td>
+                  <%= link_to safe_join([t(".edit"), tag.span(" #{membership_full_name(membership)}", class: "fr-sr-only")]),
+                        edit_agent_path(membership), class: "fr-link", data: {turbo_prefetch: false} %>
+                </td>
               </tr>
             <% end %>
           </tbody>

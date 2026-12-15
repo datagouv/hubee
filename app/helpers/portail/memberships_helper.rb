@@ -21,6 +21,21 @@ module Portail
         class: "fr-badge fr-badge--sm fr-badge--error fr-badge--no-icon fr-mt-1v")])
     end
 
+    # Dans l'ordre de la phrase, l'adresse à défaut de nom.
+    def membership_full_name(membership) = agent_full_name(membership.agent) || membership.agent.email
+
+    # Le tiret de la liste à défaut de nom : l'adresse se lit déjà à côté.
+    def membership_name(membership) = agent_full_name(membership.agent) || MISSING
+
+    # Enregistré, la forme qu'on saisit à l'ajout ; saisi, tel qu'envoyé.
+    def membership_phone_input(membership, attribute)
+      if membership.new_record? || membership.attribute_changed?(attribute)
+        return membership.read_attribute_before_type_cast(attribute)
+      end
+
+      PhoneNumber.national(membership.public_send(attribute))
+    end
+
     # Sans repli : l'adresse est obligatoire, c'est elle qui résout l'agent à la connexion.
     def membership_email(membership) = membership.agent.email
 
@@ -87,6 +102,8 @@ module Portail
     end
 
     private
+
+    def agent_full_name(agent) = [agent.first_name, agent.last_name].compact_blank.join(" ").presence
 
     def all_data_streams_link
       link_to(t("portail.memberships.data_streams.all"), abonnements_path,

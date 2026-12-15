@@ -2,9 +2,9 @@
 
 require "rails_helper"
 
-RSpec.describe Portail::Memberships::Create::ResolveOrigin do
+RSpec.describe Portail::Memberships::Shared::ResolveOrigin do
   describe ".call" do
-    it "traces the administrator who adds and the request" do
+    it "traces the administrator who adds or updates, and the request" do
       actor = create(:agent, email: "admin@ville.fr")
 
       result = described_class.call(actor:, request_id: "req-1")

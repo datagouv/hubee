@@ -425,8 +425,8 @@ Event.expired.delete_all  # created_at <= il y a 1 an : la borne est incluse
 
 - **l'origine** : pour l'API, le client (`api_client`, `api_client_uid`), la requête (`request_id`) et,
   quand le client la déclare (en-tête `X-Actor-Id`), la personne (`declared_actor`) ; pour le portail,
-  la requête (`request_id`) et, quand l'acteur n'est pas l'agent désigné (un administrateur local qui
-  ajoute un agent), l'acteur : `actor_agent_id` et `actor_email`, pour qu'il reste lisible après sa
+  la requête (`request_id`) et, pour un geste d'administrateur local (ajouter ou modifier un agent, lui
+  compris), l'acteur : `actor_agent_id` et `actor_email`, pour qu'il reste lisible après sa
   suppression ;
 - **la désignation** de l'objet, lisible après sa suppression : `email`, et `siret` + `insee_code` pour
   un rattachement ;

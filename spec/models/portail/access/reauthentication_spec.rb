@@ -34,8 +34,9 @@ RSpec.describe Portail::Access::Reauthentication do
     expect(described_class.level(:subscription_settings)).to eq(:very_sensitive)
   end
 
-  it "classes the addition of an agent as sensitive" do
+  it "classes the addition and the update of an agent as sensitive" do
     expect(described_class.level(:agent_addition)).to eq(:sensitive)
+    expect(described_class.level(:agent_update)).to eq(:sensitive)
   end
 
   it "rejects an action that is not classed" do
@@ -45,10 +46,11 @@ RSpec.describe Portail::Access::Reauthentication do
   # La durée suit le niveau, sauf pour les réglages : un formulaire à remplir, que 5 minutes ne
   # laisseraient pas toujours le temps d'envoyer.
   describe ".window" do
-    it "gives 5 minutes to the credentials, 15 to the subscription settings and to the addition of an agent" do
+    it "gives 5 minutes to the credentials, 15 to the subscription settings and to the addition or update of an agent" do
       expect(described_class.window(:credentials)).to eq(5.minutes)
       expect(described_class.window(:subscription_settings)).to eq(15.minutes)
       expect(described_class.window(:agent_addition)).to eq(15.minutes)
+      expect(described_class.window(:agent_update)).to eq(15.minutes)
     end
   end
 
@@ -147,6 +149,14 @@ RSpec.describe Portail::Access::Reauthentication do
     consume!(subject_id: "42")
 
     expect(satisfied?(action: :agent_addition, subject_id: "x")).to be(true)
+  end
+
+  {agent_addition: :agent_update, agent_update: :agent_addition}.each do |proven, action|
+    it "unlocks #{action} with a proof made for #{proven}" do
+      prove(purpose: described_class.purpose(proven, "1"))
+
+      expect(satisfied?(action:, subject_id: "1")).to be(true)
+    end
   end
 
   # La preuve très sensible est consommée par l'action même : une marge n'y a pas d'objet, et l'ignorer

@@ -95,3 +95,57 @@ Fonctionnalité: Les agents de la structure
     Et il s'est connecté
     Quand il ouvre directement l'adresse d'ajout d'un agent
     Alors il obtient une page introuvable
+
+  # La modification est sensible, comme l'ajout : une confirmation avec ProConnect ouvre la modification
+  # de plusieurs agents pendant 15 minutes.
+  Scénario: L'administrateur local modifie et désactive un collègue
+    Étant donné il est administrateur local habilité sur le seul flux "CERTDC"
+    Et sa structure reçoit le flux "AEC" par le portail
+    Et un collègue membre habilité sur le flux "CERTDC"
+    Et il s'est connecté
+    Quand il ouvre les agents depuis le menu
+    Et il clique sur le lien "Modifier Alice Bernard"
+    Et il clique sur "S'identifier avec ProConnect"
+    Alors il lit "Vous pouvez modifier un agent jusqu'à"
+    Quand il saisit "Juriste" dans "Fonction"
+    Et il coche "AEC"
+    Et il choisit "Désactivé"
+    Et il clique sur "Enregistrer les modifications"
+    Alors il lit "Modifications enregistrées pour Alice Bernard."
+    Et Alice Bernard est enregistrée désactivée, juriste, habilitée sur "AEC" et "CERTDC"
+    Quand il clique sur le lien "Modifier Alice Bernard"
+    Alors il lit "Vous pouvez modifier un agent jusqu'à"
+
+  # Une seule confirmation avec ProConnect ouvre l'ajout comme la modification.
+  Scénario: L'administrateur local modifie un collègue sur la confirmation faite pour l'ajout
+    Étant donné il est administrateur local habilité sur le seul flux "CERTDC"
+    Et sa structure reçoit le flux "AEC" par le portail
+    Et un collègue membre habilité sur le flux "CERTDC"
+    Et il s'est connecté
+    Quand il ouvre les agents depuis le menu
+    Et il clique sur le lien "Ajouter un agent"
+    Et il clique sur "S'identifier avec ProConnect"
+    Alors il lit "Vous pouvez ajouter un agent jusqu'à"
+    Quand il ouvre les agents depuis le menu
+    Et il clique sur le lien "Modifier Alice Bernard"
+    Alors il lit "Vous pouvez modifier un agent jusqu'à"
+
+  # Ses coordonnées seulement : son rôle et ses habilitations restent à un autre administrateur local.
+  Scénario: L'administrateur local modifie ses propres coordonnées
+    Étant donné il est administrateur local habilité sur le seul flux "CERTDC"
+    Et il s'est connecté
+    Quand il ouvre les agents depuis le menu
+    Et il clique sur le lien "Modifier Alex Martin"
+    Et il clique sur "S'identifier avec ProConnect"
+    Alors il lit "Vous ne pouvez pas modifier votre propre rôle ni vos habilitations"
+    Quand il saisit "02 62 12 34 56" dans "Téléphone mobile"
+    Et il clique sur "Enregistrer les modifications"
+    Alors il lit "Modifications enregistrées pour Alex Martin."
+    Et la liste des agents porte le numéro "+262262123456"
+
+  Scénario: Le membre ne peut pas modifier d'agent
+    Étant donné il est membre habilité sur le seul flux "CERTDC"
+    Et un collègue membre habilité sur le flux "CERTDC"
+    Et il s'est connecté
+    Quand il ouvre directement la modification du collègue
+    Alors il obtient une page introuvable

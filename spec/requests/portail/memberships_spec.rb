@@ -113,10 +113,10 @@ RSpec.describe "Portail::Memberships", type: :request do
       expect(response).to have_http_status(:success)
       expect(rows).to eq([
         ["BERNARD Alice", "alice.bernard@example.gouv.fr", "Juriste", "+33123456789", "+33612345678", "Membre",
-          "Certificat de décès électronique", "Jamais"],
+          "Certificat de décès électronique", "Jamais", "Modifier Alice Bernard"],
         # Sans habilitation, l'administrateur local lit ce que la structure reçoit par le portail.
         ["MARTIN Alex", administrator.email, "—", "—", "—", "Administrateur local",
-          "AECCertificat de décès électronique", I18n.l(signed_in_at, format: :long)]
+          "AECCertificat de décès électronique", I18n.l(signed_in_at, format: :long), "Modifier Alex Martin"]
       ])
     end
 
@@ -597,6 +597,17 @@ RSpec.describe "Portail::Memberships", type: :request do
       it "adds the agent when the proof is 14 minutes old" do
         sign_in_with_proof(age: 14.minutes)
         stub_organisation_subscriptions
+
+        expect { add }.to change(Membership, :count).by(1)
+
+        expect(response).to redirect_to("/agents")
+      end
+
+      it "adds the agent on a proof made for the update of an agent" do
+        sign_in_local_administrator(data_stream_codes: ["CERTDC"])
+        grant_reauthentication(purpose: "agent_update:#{local_link.id}")
+        stub_organisation_subscriptions
+        expect(Portail::ProConnect::Client).not_to receive(:reauthentication_logout_url)
 
         expect { add }.to change(Membership, :count).by(1)
 

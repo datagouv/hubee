@@ -1,0 +1,14 @@
+<%# locals: (membership:, own_access:) -%>
+<%# Son propre rôle et ses habilitations, lus comme dans la liste : un autre administrateur local les modifie. %>
+<section class="fr-border-default--grey fr-p-3w fr-mb-3w" id="membership-own-access">
+  <h2 class="fr-h5"><%= t("portail.memberships.form.sections.access") %></h2>
+  <p class="fr-text--bold fr-mb-1v"><%= Membership.human_attribute_name(:role) %></p>
+  <%= membership_role(membership) %>
+  <p class="fr-text--bold fr-mt-2w fr-mb-1v"><%= Membership.human_attribute_name(:data_stream_codes) %></p>
+  <div class="fr-mb-2w">
+    <%= membership_data_streams(membership, names: own_access.data_stream_names,
+          subscribed_codes: own_access.subscribed_data_stream_codes, api_only_codes: own_access.api_only_data_stream_codes,
+          portal_codes: own_access.portal_data_stream_codes) %>
+  </div>
+  <p class="fr-message fr-message--info fr-mb-0"><%= t(".notice") %></p>
+</section>

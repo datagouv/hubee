@@ -59,13 +59,19 @@ Rails.application.routes.draw do
     format: false, constraints: {abonnement_id: %r{[^/]+}}
   # Les agents de l'organisation, un par rattachement, réservés à l'administrateur local.
   get "agents", to: "portail/memberships#index", as: :agents
-  # `nouveau` avant tout `agents/:id` à venir. Le formulaire est sans effet de bord : un GET suffit.
+  # `nouveau` avant `agents/:id`. Le formulaire est sans effet de bord : un GET suffit.
   get "agents/nouveau", to: "portail/memberships#new", as: :new_agent
   # Sans nom : l'adresse est celle de `agents`, qui se distingue par le verbe.
   post "agents", to: "portail/memberships#create", as: nil
   # Le départ vers ProConnect de l'ajout, en POST comme celui des identifiants : le garde de l'action
   # sensible, couvert par le jeton CSRF (un site tiers ne déconnecte pas l'administrateur de ProConnect).
   post "agents/nouveau/reauthentification", to: "portail/memberships/reauthentications#create", as: :new_agent_reauthentication
+  # La modification d'un agent, sa page puis son envoi.
+  get "agents/:id/modifier", to: "portail/memberships#edit", as: :edit_agent
+  patch "agents/:id", to: "portail/memberships#update", as: :agent
+  # Son départ vers ProConnect, comme celui de l'ajout.
+  post "agents/:id/modifier/reauthentification", to: "portail/memberships/modification_reauthentications#create",
+    as: :agent_modification_reauthentication
 
   # =============================================================================
   # API V2 — GELÉE LE 2026-06-12

@@ -20,7 +20,9 @@ module Portail
         # Ouvrent à l'organisation les télédossiers d'un flux, autant que les identifiants. Un formulaire
         # se remplit : avec 5 minutes, l'envoi repartirait vers ProConnect, la saisie perdue.
         subscription_settings: Action.new(level: :very_sensitive, window: 15.minutes),
-        agent_addition: Action.new(level: :sensitive, window: 15.minutes)
+        agent_addition: Action.new(level: :sensitive, window: 15.minutes),
+        # Réutilisable : un nouveau flux, et l'administrateur y habilite plusieurs agents d'affilée.
+        agent_update: Action.new(level: :sensitive, window: 15.minutes)
       }.freeze
 
       # Ce que la reconnexion demande à ProConnect. Sensible : le second facteur, comme à la connexion.

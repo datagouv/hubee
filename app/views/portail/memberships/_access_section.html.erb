@@ -1,10 +1,9 @@
-<%# locals: (membership:, grantable_subscriptions:, data_stream_scope: nil) -%>
+<%# locals: (membership:, grantable_subscriptions:, data_stream_scope: nil, member_available: grantable_subscriptions.any?, no_grantable_notice: t("portail.memberships.form.no_grantable_data_stream")) -%>
 <% role_errors = membership.errors.full_messages_for(:role) %>
 <% codes_errors = membership.errors.full_messages_for(:data_stream_codes) %>
 <%# Un membre a toujours une habilitation : sans flux à proposer, seul un administrateur local s'ajoute. Le
     choix du membre reste affiché, désactivé, pour dire pourquoi il manque ; le serveur le refuse de toute
-    façon. %>
-<% member_available = grantable_subscriptions.any? %>
+    façon. `member_available` : à la modification, des habilitations conservées suffisent au membre. %>
 <% local_administrator = !member_available || membership.local_administrator? %>
 <% selected_role = local_administrator ? Membership.roles[:local_administrator] : membership.role %>
 <%# Un administrateur local sans habilitation voit tous les flux de la structure : il choisit d'abord
@@ -60,9 +59,9 @@
     <div class="fr-fieldset__element">
       <p class="fr-message fr-message--info" id="membership-data-stream-codes-hint"><%= t("portail.memberships.form.api_data_streams_hint") %></p>
     </div>
-    <% unless member_available %>
+    <% if grantable_subscriptions.empty? %>
       <div class="fr-fieldset__element">
-        <p class="fr-message fr-message--info"><%= t("portail.memberships.form.no_grantable_data_stream") %></p>
+        <p class="fr-message fr-message--info"><%= no_grantable_notice %></p>
       </div>
     <% end %>
     <%# L'étendue, hors du rattachement : elle n'est pas un attribut, elle juge seulement les codes. Le serveur

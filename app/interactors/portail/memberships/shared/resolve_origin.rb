@@ -2,9 +2,9 @@
 
 module Portail
   module Memberships
-    class Create
-      # L'origine que l'écriture et l'invitation mettent en tête de leurs traces : l'administrateur qui ajoute,
-      # désigné aussi par son adresse pour rester lisible après sa suppression.
+    module Shared
+      # L'origine que l'écriture et l'invitation mettent en tête de leurs traces : l'administrateur qui ajoute
+      # ou modifie, désigné aussi par son adresse pour rester lisible après sa suppression.
       class ResolveOrigin
         include Interactor
 

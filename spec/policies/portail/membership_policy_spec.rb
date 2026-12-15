@@ -5,7 +5,8 @@ require "rails_helper"
 # La liste des agents regarde l'administrateur local seul, et ses habilitations par flux n'y
 # changent rien. Les rattachements sont locaux : le scope est la borne elle-même, et une
 # organisation qui partage le SIRET n'en fait pas partie. L'ajout juge le rattachement construit : il doit
-# être de l'organisation de l'administrateur, lien contre lien.
+# être de l'organisation de l'administrateur, lien contre lien. La modification aussi ; le rôle, les
+# habilitations et l'état actif ne se modifient que sur le rattachement d'un autre.
 RSpec.describe Portail::MembershipPolicy do
   def scope = described_class::Scope.new(membership, Membership.all).resolve
 
@@ -14,6 +15,10 @@ RSpec.describe Portail::MembershipPolicy do
   def new? = described_class.new(membership, Membership).new?
 
   def create?(added = addition_to(membership.organization_link)) = described_class.new(membership, added).create?
+
+  def update?(target) = described_class.new(membership, target).update?
+
+  def update_access?(target) = described_class.new(membership, target).update_access?
 
   def addition_to(organization_link) = organization_link.memberships.build(email: "alice.martin@ville.fr", data_stream_codes: ["CERTDC"])
 
@@ -42,6 +47,15 @@ RSpec.describe Portail::MembershipPolicy do
     describe "#create?" do
       it "refuses the addition" do
         expect(create?).to be(false)
+      end
+    end
+
+    describe "#update? and #update_access?" do
+      it "refuses the update of a colleague, and of himself" do
+        colleague = colleague_of(membership)
+
+        expect([update?(colleague), update_access?(colleague)]).to eq([false, false])
+        expect([update?(membership), update_access?(membership)]).to eq([false, false])
       end
     end
 
@@ -85,6 +99,25 @@ RSpec.describe Portail::MembershipPolicy do
       end
     end
 
+    describe "#update? and #update_access?" do
+      it "accepts the update of a colleague, his access included" do
+        colleague = colleague_of(membership)
+
+        expect([update?(colleague), update_access?(colleague)]).to eq([true, true])
+      end
+
+      # Ses coordonnées oui, jamais son propre rôle, ses habilitations ni son état actif.
+      it "accepts the update of his own contact details only" do
+        expect([update?(membership), update_access?(membership)]).to eq([true, false])
+      end
+
+      it "refuses the update of an agent of another organisation, even sharing the SIRET" do
+        [create(:membership), same_siret_outsider_of(membership)].each do |outsider|
+          expect([update?(outsider), update_access?(outsider)]).to eq([false, false])
+        end
+      end
+    end
+
     describe "Scope#resolve" do
       it "keeps the organisation's memberships, drops one sharing the SIRET" do
         colleague = colleague_of(membership)
@@ -123,6 +156,25 @@ RSpec.describe Portail::MembershipPolicy do
         same_siret = create(:organization_link, siret: membership.organization_link.siret)
 
         expect(create?(addition_to(same_siret))).to be(false)
+      end
+    end
+
+    describe "#update? and #update_access?" do
+      it "accepts the update of a colleague, his access included" do
+        colleague = colleague_of(membership)
+
+        expect([update?(colleague), update_access?(colleague)]).to eq([true, true])
+      end
+
+      # Ses coordonnées oui, jamais son propre rôle, ses habilitations ni son état actif.
+      it "accepts the update of his own contact details only" do
+        expect([update?(membership), update_access?(membership)]).to eq([true, false])
+      end
+
+      it "refuses the update of an agent of another organisation, even sharing the SIRET" do
+        [create(:membership), same_siret_outsider_of(membership)].each do |outsider|
+          expect([update?(outsider), update_access?(outsider)]).to eq([false, false])
+        end
       end
     end
 

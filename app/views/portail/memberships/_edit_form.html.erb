@@ -1,0 +1,47 @@
+<%# locals: (membership:, access_editable:, subscriptions: nil, own_access: nil, data_stream_scope: nil) -%>
+<%# Les sections de l'ajout, dans le même ordre et sous les mêmes titres. Son propre rattachement n'a que ses
+    coordonnées à modifier (`own_access`, ce que la liste dit de lui) ; celui d'un autre (`access_editable`),
+    son accès aussi (`subscriptions`, les flux proposés). Hors Turbo, comme l'ajout : l'envoi peut partir vers ProConnect. %>
+<%= form_with model: membership, url: agent_path(membership), scope: :membership, method: :patch,
+      data: {turbo: false, controller: ("data-stream-scope" if access_editable)} do |f| %>
+  <p class="fr-hint-text fr-mb-3w"><%= t("portail.memberships.form.required_notice") %></p>
+
+  <section class="fr-border-default--grey fr-p-3w fr-mb-3w">
+    <h2 class="fr-h5"><%= t("portail.memberships.form.sections.agent") %></h2>
+    <div class="fr-grid-row fr-grid-row--gutters">
+      <div class="fr-col-12 fr-col-md-4">
+        <p class="fr-text--bold fr-mb-1v"><%= t(".name") %></p>
+        <p class="fr-mb-0"><%= membership_name(membership) %></p>
+      </div>
+      <div class="fr-col-12 fr-col-md-4">
+        <p class="fr-text--bold fr-mb-1v"><%= Membership.human_attribute_name(:email) %></p>
+        <p class="fr-mb-0"><%= membership.email %></p>
+      </div>
+      <div class="fr-col-12">
+        <p class="fr-message fr-message--info fr-mb-0"><%= t(".proconnect_notice") %></p>
+      </div>
+      <div class="fr-col-12 fr-col-md-8">
+        <%= render "input_group", f:, attribute: :job_title, errors: membership.errors.full_messages_for(:job_title),
+              optional: true %>
+      </div>
+    </div>
+  </section>
+
+  <%= render "contact_section", f:, membership: %>
+
+  <% if access_editable %>
+    <% grantable_codes = subscriptions.grantable_data_stream_codes %>
+    <% member_available = grantable_codes.any? || membership.data_stream_codes.difference(grantable_codes).any? %>
+    <%= render "access_section", membership:, grantable_subscriptions: subscriptions.grantable_subscriptions,
+          data_stream_scope:, member_available:,
+          no_grantable_notice: t(member_available ? ".no_grantable_data_stream_kept" : ".no_grantable_data_stream") %>
+    <%= render "portal_access_section", membership: %>
+  <% else %>
+    <%= render "own_access_section", membership:, own_access: %>
+  <% end %>
+
+  <ul class="fr-btns-group fr-btns-group--inline-md">
+    <li><%= f.dsfr_submit t(".submit") %></li>
+    <li><%= link_to t("portail.memberships.form.cancel"), agents_path, class: "fr-btn fr-btn--secondary" %></li>
+  </ul>
+<% end %>
