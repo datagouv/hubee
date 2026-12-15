@@ -564,6 +564,18 @@ RSpec.describe "Portail::Memberships modification", type: :request do
       end
     end
 
+    # Ni actif ni désactivé : ignorée, la valeur laisserait croire à un enregistrement réussi.
+    it "answers a bad request, writing nothing, when the access to the portal is neither true nor false" do
+      sign_in_with_proof
+      target = colleague
+      stub_organisation_subscriptions
+
+      expect { modify(target, job_title: "Juriste", data_stream_codes: ["CERTDC"], active: "0") }.not_to change { written }
+
+      expect(response).to have_http_status(:bad_request)
+      expect(target.reload).to have_attributes(job_title: nil, active: true)
+    end
+
     it "sets aside the data streams of a JSON request that are not strings" do
       sign_in_with_proof
       target = colleague
