@@ -2,8 +2,8 @@
 
 require "rails_helper"
 
-# Le départ vers ProConnect de la modification d'un agent : le garde de l'action sensible, sans autre effet,
-# après la lecture du rattachement visé. La marge de 5 minutes laisse le temps de remplir le formulaire.
+# Le départ vers ProConnect de la modification d'un agent, depuis sa fiche : le garde de l'action sensible, sans
+# autre effet, après la lecture du rattachement visé. La marge de 5 minutes laisse le temps de remplir le formulaire.
 RSpec.describe "Portail::Memberships::ModificationReauthentications", type: :request do
   let(:logout_url) { "https://proconnect.test/api/v2/session/end" }
 
@@ -60,7 +60,7 @@ RSpec.describe "Portail::Memberships::ModificationReauthentications", type: :req
     "a local administrator habilitated on a data stream" => ["CERTDC"],
     "a local administrator without habilitation" => []
   }.each do |agent, codes|
-    it "departs for a reauthentication for #{agent}, back to the form of the agent" do
+    it "departs for a reauthentication for #{agent}, back to the page of the agent" do
       sign_in_local_administrator(data_stream_codes: codes)
       target = colleague
       expect_reauthentication_logout
@@ -69,11 +69,11 @@ RSpec.describe "Portail::Memberships::ModificationReauthentications", type: :req
 
       expect(response).to relay_to_proconnect(logout_url, heading: "Vérification de votre identité")
       expect(session[:reauthentication]).to include("action" => "agent_update", "purpose" => proof_purpose,
-        "return_to" => "/agents/#{target.id}/modifier")
+        "return_to" => "/agents/#{target.id}")
     end
   end
 
-  it "goes back to the form with a proof made for the addition of an agent" do
+  it "goes back to the page of the agent with a proof made for the addition of an agent" do
     sign_in_local_administrator(data_stream_codes: ["CERTDC"])
     grant_proof(age: 0.minutes, purpose: "agent_addition:#{local_link.id}")
     target = colleague
@@ -81,7 +81,7 @@ RSpec.describe "Portail::Memberships::ModificationReauthentications", type: :req
 
     post "/agents/#{target.id}/modifier/reauthentification"
 
-    expect(response).to redirect_to("/agents/#{target.id}/modifier")
+    expect(response).to redirect_to("/agents/#{target.id}")
   end
 
   it "departs for a reauthentication when the proof expires within 5 minutes" do
@@ -95,7 +95,7 @@ RSpec.describe "Portail::Memberships::ModificationReauthentications", type: :req
     expect(response).to relay_to_proconnect(logout_url, heading: "Vérification de votre identité")
   end
 
-  it "goes back to the form with a proof outside the margin" do
+  it "goes back to the page of the agent with a proof outside the margin" do
     sign_in_local_administrator(data_stream_codes: ["CERTDC"])
     grant_proof(age: 5.minutes)
     target = colleague
@@ -103,18 +103,18 @@ RSpec.describe "Portail::Memberships::ModificationReauthentications", type: :req
 
     post "/agents/#{target.id}/modifier/reauthentification"
 
-    expect(response).to redirect_to("/agents/#{target.id}/modifier")
+    expect(response).to redirect_to("/agents/#{target.id}")
   end
 
-  # Le parcours entier : la réauthentification revient sur le formulaire de l'agent.
-  it "comes back to the form with a proof of the update of an agent" do
+  # Le parcours entier : la réauthentification revient sur la fiche de l'agent.
+  it "comes back to the page of the agent with a proof of the update of an agent" do
     agent = sign_in_local_administrator(data_stream_codes: ["CERTDC"])
     target = colleague
     mock_proconnect(sub: agent.provider_sub, email: agent.email, acr: "eidas1-mfa", amr: ["mfa"])
 
     reauthenticate(from: "/agents/#{target.id}/modifier/reauthentification")
 
-    expect(response).to redirect_to("/agents/#{target.id}/modifier")
+    expect(response).to redirect_to("/agents/#{target.id}")
     expect(ProviderSession.granted.sole.reauthenticated_for).to eq(proof_purpose)
   end
 
@@ -125,7 +125,7 @@ RSpec.describe "Portail::Memberships::ModificationReauthentications", type: :req
 
     reauthenticate(from: "/agents/#{target.id}/modifier/reauthentification")
 
-    expect(response).to redirect_to("/agents/#{target.id}/modifier")
+    expect(response).to redirect_to("/agents/#{target.id}")
     expect(flash[:alert]).to eq("Modifier un agent exige une connexion avec un second facteur. Recommencez en le " \
       "validant dans ProConnect.")
     expect(ProviderSession.granted.sole.reauthenticated_at).to be_nil

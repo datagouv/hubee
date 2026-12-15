@@ -828,7 +828,7 @@ Alors("les agents listés sont :") do |table|
   expect(rows).to eq(expected)
 end
 
-# Le nom masqué d'un lien « Modifier », positionné en absolu, peut échapper au conteneur qui défile.
+# Un élément positionné en absolu dans une cellule (un libellé masqué) peut échapper au conteneur qui défile.
 Alors("le tableau des agents défile seul, sans élargir la page") do
   expect(page).to have_css("h1", text: "Les agents de ma structure")
   widths = page.evaluate_script(<<~JS)
@@ -907,16 +907,35 @@ Alors("{string} est enregistré administrateur local sans habilitation") do |ema
     .to have_attributes(role: "local_administrator", data_stream_codes: [])
 end
 
-# Lu en base : la liste ne dit ni l'état actif autrement que par son badge, ni les flux sans leur nom.
+# Verrouillée : le bouton ProConnect, sans lien vers le formulaire.
+Alors("la fiche de Alice Bernard ne propose pas de la modifier") do
+  expect(page).to have_css("h1", exact_text: "Alice Bernard")
+  expect(page).to have_button("S'identifier avec ProConnect")
+  expect(page).to have_no_link("Modifier")
+end
+
+# Lu en base : la fiche ne dit pas les flux sans leur nom.
 Alors("Alice Bernard est enregistrée désactivée, juriste, habilitée sur {string} et {string}") do |first, second|
-  expect(page).to have_css("table tbody td", text: /BERNARD Alice\s+Désactivé/)
+  expect(page).to have_css("h1", exact_text: "Alice Bernard")
+  expect(page).to have_text(/État de l'accès\s+Désactivé/)
   expect(Membership.joins(:agent).find_by!(agents: {first_name: "Alice", last_name: "Bernard"}))
     .to have_attributes(active: false, job_title: "Juriste", data_stream_codes: contain_exactly(first, second))
 end
 
-Alors("la liste des agents porte le numéro {string}") do |number|
-  expect(page).to have_css("h1", text: "Les agents de ma structure")
-  expect(page).to have_css("table tbody td", exact_text: number)
+Alors("Camille Durand est enregistré actif") do
+  expect(page).to have_css("h1", exact_text: "Camille Durand")
+  expect(page).to have_text(/État de l'accès\s+Actif/)
+  expect(Membership.joins(:agent).find_by!(agents: {first_name: "Camille", last_name: "Durand"})).to be_active
+end
+
+Alors("sa fiche porte le numéro {string}") do |number|
+  expect(page).to have_css("h1", exact_text: "Alex Martin")
+  expect(page).to have_css("dd", exact_text: number)
+end
+
+Quand("il ouvre directement la fiche du collègue") do
+  colleague = Membership.joins(:agent).find_by!(agents: {first_name: "Alice"})
+  visit "/agents/#{colleague.id}"
 end
 
 Quand("il ouvre directement la modification du collègue") do

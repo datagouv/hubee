@@ -5,29 +5,33 @@ require "rails_helper"
 # Les champs d'un rattachement dans la liste des agents, chacun avec son repli.
 RSpec.describe Portail::MembershipsHelper, type: :helper do
   describe "#membership_agent_name" do
+    def cell(agent, **attributes) = Capybara.string(helper.membership_agent_name(build_stubbed(:membership, agent:, **attributes)))
+
     # Le nom de famille d'abord, en capitales comme dans une liste administrative : la liste est
-    # triée sur lui, et « Martin Thomas » ne dirait pas lequel est le prénom.
-    it "puts the last name first, in capitals, keeps the one present, falls back to a dash" do
-      expect(helper.membership_agent_name(build(:membership, agent: build(:agent, first_name: "Camille", last_name: "Martin"))))
-        .to eq("MARTIN Camille")
-      expect(helper.membership_agent_name(build(:membership, agent: build(:agent, first_name: "Élise", last_name: "de La Fontaine"))))
-        .to eq("DE LA FONTAINE Élise")
-      expect(helper.membership_agent_name(build(:membership, agent: build(:agent, first_name: nil, last_name: "Martin"))))
-        .to eq("MARTIN")
-      expect(helper.membership_agent_name(build(:membership, agent: build(:agent, first_name: "Camille", last_name: nil))))
-        .to eq("Camille")
-      expect(helper.membership_agent_name(build(:membership, agent: build(:agent, first_name: nil, last_name: ""))))
-        .to eq("—")
+    # triée sur lui, et « Martin Thomas » ne dirait pas lequel est le prénom. Le lien mène à la fiche.
+    it "links to the page of the agent, the last name first, in capitals, keeps the one present" do
+      membership = build_stubbed(:membership, agent: build(:agent, first_name: "Camille", last_name: "Martin"))
+
+      expect(Capybara.string(helper.membership_agent_name(membership)))
+        .to have_link("MARTIN Camille", href: "/agents/#{membership.id}", exact: true)
+      expect(cell(build(:agent, first_name: "Élise", last_name: "de La Fontaine"))).to have_link("DE LA FONTAINE Élise", exact: true)
+      expect(cell(build(:agent, first_name: nil, last_name: "Martin"))).to have_link("MARTIN", exact: true)
+      expect(cell(build(:agent, first_name: "Camille", last_name: nil))).to have_link("Camille", exact: true)
+    end
+
+    # Un lien « — » ne dirait pas qui il ouvre.
+    it "falls back to the address of the agent without a name" do
+      expect(cell(build(:agent, first_name: nil, last_name: "", email: "camille.martin@example.gouv.fr")))
+        .to have_link("camille.martin@example.gouv.fr", exact: true)
     end
 
     # Le statut suit le nom : c'est la colonne qu'on parcourt pour repérer quelqu'un, et il concerne l'accès
     # de la personne, pas son rôle.
     it "marks a deactivated membership with a badge under the name" do
-      agent = build(:agent, first_name: "Camille", last_name: "Martin")
-      cell = Capybara.string(helper.membership_agent_name(build(:membership, agent:, active: false)))
+      deactivated = cell(build(:agent, first_name: "Camille", last_name: "Martin"), active: false)
 
-      expect(cell).to have_text("MARTIN Camille")
-      expect(cell).to have_css("p.fr-badge.fr-badge--error", text: "Désactivé")
+      expect(deactivated).to have_link("MARTIN Camille", exact: true)
+      expect(deactivated).to have_css("p.fr-badge.fr-badge--error", text: "Désactivé")
     end
   end
 

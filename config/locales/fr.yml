@@ -586,9 +586,20 @@ fr:
           role_rights: Droits de chaque rôle
           data_streams: Flux habilités
           last_signed_in_at: Dernière connexion
-          actions: Actions
         add: Ajouter un agent
-        edit: Modifier
+      show:
+        title: "Agent %{name} - HubEE"
+        breadcrumb: Fil d'Ariane
+        breadcrumb_open: Voir le fil d'Ariane
+        home: Accueil
+        last_signed_in_at: Dernière connexion
+        back: Retour à la liste
+        modification:
+          heading: Modifier cet agent
+          lead: Sa fonction, ses téléphones, son rôle, ses habilitations et son accès au portail.
+          own_lead: "Votre fonction et vos téléphones. Votre rôle, vos habilitations et votre accès au portail se modifient par un autre administrateur local de la structure."
+          unlocked: Vous pouvez modifier des agents jusqu'à %{time}. Ensuite, il faudra de nouveau confirmer votre connexion avec ProConnect.
+          edit: Modifier
       new:
         title: Ajouter un agent - HubEE
         heading: Ajouter un agent
@@ -626,6 +637,8 @@ fr:
         title: "Modifier l'agent %{name} - HubEE"
         heading: "Modifier l'agent %{name}"
         unlocked: Vous pouvez modifier un agent jusqu'à %{time}. Ensuite, il faudra de nouveau confirmer votre connexion avec ProConnect.
+        # La page ouverte sans confirmation (favori, délai passé) : retour à la fiche, qui la propose.
+        confirmation_required: Pour modifier un agent, confirmez d'abord votre connexion avec ProConnect.
       modification_reauthentication:
         explanation: "Modifier un agent demande de confirmer votre connexion avec ProConnect. Vous serez déconnecté puis reconnecté."
       edit_form:

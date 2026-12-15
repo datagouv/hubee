@@ -6,14 +6,17 @@ module Portail
     include Portail::DeliveriesHelper
 
     # Le nom de famille d'abord, comme le tri, et en capitales pour qu'on ne le prenne pas pour
-    # un prénom. Les capitales ne valent qu'à l'affichage : la donnée garde sa casse.
+    # un prénom. Les capitales ne valent qu'à l'affichage : la donnée garde sa casse. Il mène à la fiche de
+    # l'agent, comme le nom d'un abonnement ; à défaut, l'adresse, pour que le lien dise qui. Sans
+    # préchargement : la fiche lit l'amont.
     #
     # Un rattachement désactivé reste listé, un badge sous le nom : l'administrateur local sait pourquoi
     # l'agent n'entre plus, et pourquoi il ne peut pas l'ajouter de nouveau. Sous le nom plutôt qu'à côté
     # du rôle : c'est la colonne qu'on parcourt, et le statut ne se lit pas comme un second rôle.
     def membership_agent_name(membership)
       agent = membership.agent
-      name = [agent.last_name&.upcase, agent.first_name].compact_blank.join(" ").presence || MISSING
+      name = [agent.last_name&.upcase, agent.first_name].compact_blank.join(" ").presence || agent.email
+      name = link_to(name, agent_path(membership), class: "fr-link", data: {turbo_prefetch: false})
       return name if membership.active?
 
       # Un saut de ligne : le badge du DSFR est en ligne, et collerait au nom.

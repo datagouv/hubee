@@ -113,10 +113,10 @@ RSpec.describe "Portail::Memberships", type: :request do
       expect(response).to have_http_status(:success)
       expect(rows).to eq([
         ["BERNARD Alice", "alice.bernard@example.gouv.fr", "Juriste", "+33123456789", "+33612345678", "Membre",
-          "Certificat de décès électronique", "Jamais", "Modifier Alice Bernard"],
+          "Certificat de décès électronique", "Jamais"],
         # Sans habilitation, l'administrateur local lit ce que la structure reçoit par le portail.
         ["MARTIN Alex", administrator.email, "—", "—", "—", "Administrateur local",
-          "AECCertificat de décès électronique", I18n.l(signed_in_at, format: :long), "Modifier Alex Martin"]
+          "AECCertificat de décès électronique", I18n.l(signed_in_at, format: :long)]
       ])
     end
 
@@ -126,13 +126,14 @@ RSpec.describe "Portail::Memberships", type: :request do
       colleague(first_name: "Alice", last_name: "Bernard")
       colleague(first_name: "Zoé", last_name: "Arnaud")
       colleague(first_name: "Bruno", last_name: "Arnaud")
-      colleague(first_name: nil, last_name: nil)
+      colleague(first_name: nil, last_name: nil).agent.update!(email: "sans.nom@example.gouv.fr")
       stub_organisation_subscriptions
 
       get "/agents"
 
       expect(response).to have_http_status(:success)
-      expect(rows.map(&:first)).to eq(["ARNAUD Bruno", "ARNAUD Zoé", "BERNARD Alice", "MARTIN Alex", "—"])
+      expect(rows.map(&:first))
+        .to eq(["ARNAUD Bruno", "ARNAUD Zoé", "BERNARD Alice", "MARTIN Alex", "sans.nom@example.gouv.fr"])
     end
 
     # Une habilitation sur un flux abonné seulement par l'API est dite telle : elle n'ouvre aucun télédossier

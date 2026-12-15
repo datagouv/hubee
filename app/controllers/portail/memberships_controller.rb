@@ -10,7 +10,7 @@ module Portail
     requires_reauthentication :agent_addition, only: :create,
       subject: -> { current_membership.organization_link_id }, return_to: -> { new_agent_path }
     # Avant le garde : on ne part pas se réauthentifier pour un agent qu'on ne pourra pas modifier.
-    before_action :set_membership, only: %i[edit update]
+    before_action :set_membership, only: %i[show edit update]
     # La modification aussi, sur la même règle : la réauthentification sert 15 minutes, pour plusieurs agents d'affilée.
     requires_reauthentication :agent_update, only: :update,
       subject: -> { current_membership.organization_link_id }, return_to: -> { edit_agent_path(@membership) }
@@ -55,12 +55,23 @@ module Portail
       render :new, status: :unprocessable_content
     end
 
-    # Sans garde, comme l'ajout : verrouillée, la page ne lit pas l'amont.
+    # La fiche porte la confirmation avec ProConnect, comme celle d'un abonnement : verrouillée, elle propose
+    # le départ, débloquée, le formulaire. Les noms des flux viennent de l'amont ; sans lui, les codes.
+    def show
+      authorize [:portail, @membership]
+
+      @data_streams = Memberships::Index.call(membership: current_membership)
+      @modification = modification_status(margin: 5.minutes)
+    end
+
+    # Sans garde : sans confirmation, retour à la fiche, qui la propose, sans lire l'amont.
     def edit
       authorize [:portail, @membership]
 
       @modification = modification_status(margin: 5.minutes)
-      read_access if @modification.unlocked?
+      return redirect_to_confirmation unless @modification.unlocked?
+
+      read_access
     end
 
     # Le rôle, les habilitations et l'état actif de son propre rattachement ne sont pas seulement absents du
@@ -75,7 +86,7 @@ module Portail
         data_stream_codes: (submitted_data_stream_codes if access_editable?), data_stream_scope: @data_stream_scope,
         subscriptions: @subscriptions, actor: current_agent, request_id: request.request_id)
       if result.success?
-        return redirect_to(agents_path, notice: t(".updated", name: helpers.membership_full_name(@membership)),
+        return redirect_to(agent_path(@membership), notice: t(".updated", name: helpers.membership_full_name(@membership)),
           status: :see_other)
       end
 
@@ -147,6 +158,12 @@ module Portail
 
     def addition_status(margin: 0.seconds)
       reauthentication_status(:agent_addition, current_membership.organization_link_id, margin:)
+    end
+
+    # Le refus ou la panne d'un départ vers ProConnect, revenu sur le formulaire, passe avant : c'est lui qui
+    # dit ce qui s'est passé.
+    def redirect_to_confirmation
+      redirect_to agent_path(@membership), alert: flash[:alert] || t("portail.memberships.edit.confirmation_required")
     end
   end
 end
