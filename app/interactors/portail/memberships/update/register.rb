@@ -11,6 +11,7 @@ module Portail
         def call
           ActiveRecord::Base.transaction do
             keep_a_local_administrator unless membership.local_administrator? && membership.active?
+            reapply_data_stream_codes if data_stream_codes_changed?
             membership.save!
             close_sessions if membership.saved_change_to_active?(from: true, to: false)
             trace
@@ -32,6 +33,21 @@ module Portail
           active_local_administrators = Membership.local_administrator
             .where(organization_link_id: membership.organization_link_id, active: true).order(:id).lock.ids
           context.fail!(error: :last_local_administrator) if active_local_administrators == [membership.id]
+        end
+
+        def data_stream_codes_changed?
+          membership.data_stream_accesses.any? { it.new_record? || it.marked_for_destruction? }
+        end
+
+        # Un envoi simultané a pu ajouter ou retirer les mêmes flux depuis la lecture : l'écart, calculé sur un
+        # état périmé, heurterait l'index ou la validation d'unicité. Sous le verrou de l'agent, les habilitations
+        # sont relues et la saisie s'y applique : le dernier envoi l'emporte. Verrou pris après celui des
+        # administrateurs, dans l'ordre où l'écriture le prendrait de toute façon.
+        def reapply_data_stream_codes
+          wanted = membership.data_stream_codes
+          Membership.lock.select(:id).find(membership.id)
+          membership.data_stream_accesses.reload
+          membership.data_stream_codes = wanted
         end
 
         def trace
