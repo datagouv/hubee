@@ -377,6 +377,30 @@ RSpec.describe "Portail::Memberships modification", type: :request do
       expect(target.reload.active).to be(true)
     end
 
+    # Fermée à la désactivation, pas à sa requête suivante : réactivé entre-temps, il la retrouverait.
+    it "closes the sessions of a deactivated colleague, which his reactivation does not reopen" do
+      sign_in_with_proof
+      target = colleague
+      colleague_browser = open_session
+      colleague_browser.sign_in_via_proconnect(agent: target.agent)
+      stub_organisation_subscriptions
+      expect(ProviderSession.granted.map(&:membership)).to contain_exactly(own_membership, target)
+
+      modify(target, role: "member", data_stream_codes: ["CERTDC"], active: "false")
+
+      expect(response).to redirect_to("/agents")
+      expect(ProviderSession.granted.sole.membership).to eq(own_membership)
+
+      modify(target, role: "member", data_stream_codes: ["CERTDC"], active: "true")
+      colleague_browser.get "/teledossiers"
+
+      # `redirect_to` lirait la réponse de l'administrateur, pas celle de ce navigateur.
+      expect(colleague_browser.response).to have_http_status(:found)
+      expect(colleague_browser.response.location).to eq(root_url)
+      get "/agents"
+      expect(response).to have_http_status(:success)
+    end
+
     it "updates an agent on a proof made for the addition of an agent" do
       sign_in_local_administrator(data_stream_codes: ["CERTDC"])
       grant_proof(purpose: "agent_addition:#{local_link.id}")

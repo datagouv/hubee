@@ -41,6 +41,25 @@ RSpec.describe Portail::Memberships::Update::Register do
       }]])
     end
 
+    it "closes the sessions of a deactivated agent, and only his" do
+      membership = colleague(data_stream_codes: ["CERTDC"])
+      create_list(:provider_session, 2, membership:)
+      kept = [create(:provider_session, membership: actor), create(:provider_session, :denied)]
+
+      result = register(membership, attributes: {active: false})
+
+      expect(result).to be_success
+      expect(ProviderSession.all).to match_array(kept)
+    end
+
+    it "keeps the sessions of an agent who stays active" do
+      membership = colleague(data_stream_codes: ["CERTDC"])
+      session = create(:provider_session, membership:)
+
+      expect(register(membership, attributes: {job_title: "Juriste", active: true})).to be_success
+      expect(ProviderSession.sole).to eq(session)
+    end
+
     it "writes no trace when nothing changes" do
       membership = colleague(job_title: "Juriste", data_stream_codes: ["CERTDC"])
 

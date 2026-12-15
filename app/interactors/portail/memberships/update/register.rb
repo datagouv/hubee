@@ -12,6 +12,7 @@ module Portail
           ActiveRecord::Base.transaction do
             keep_a_local_administrator unless membership.local_administrator? && membership.active?
             membership.save!
+            close_sessions if membership.saved_change_to_active?(from: true, to: false)
             trace
           end
         end
@@ -19,6 +20,9 @@ module Portail
         private
 
         def membership = context.membership
+
+        # Sans attendre sa requête suivante : réactivé avant, il retrouverait sa session.
+        def close_sessions = ProviderSession.where(membership_id: membership.id).delete_all
 
         # Pas de validation du modèle : des organisations sans administrateur local existent déjà. Jugé sur la
         # base sous verrou, pas sur l'état lu en début de requête, qu'une écriture simultanée a pu périmer : le
