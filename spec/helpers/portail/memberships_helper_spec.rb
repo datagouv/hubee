@@ -49,20 +49,6 @@ RSpec.describe Portail::MembershipsHelper, type: :helper do
     end
   end
 
-  describe "#membership_phone_number" do
-    it "shows the phone number, or a dash" do
-      expect(helper.membership_phone_number(build(:membership, phone_number: "+33123456789"))).to eq("+33123456789")
-      expect(helper.membership_phone_number(build(:membership, phone_number: nil))).to eq("—")
-    end
-  end
-
-  describe "#membership_mobile_phone_number" do
-    it "shows the mobile phone number, or a dash" do
-      expect(helper.membership_mobile_phone_number(build(:membership, mobile_phone_number: "+33612345678"))).to eq("+33612345678")
-      expect(helper.membership_mobile_phone_number(build(:membership, mobile_phone_number: nil))).to eq("—")
-    end
-  end
-
   describe "#membership_national_phone_number" do
     it "shows the phone in the national form of the form, overseas included, a foreign one international, or a dash" do
       membership = build(:membership, phone_number: "+33142762000", mobile_phone_number: "+262692123456")

@@ -44,11 +44,7 @@ module Portail
 
     def membership_job_title(membership) = membership.job_title.presence || MISSING
 
-    def membership_phone_number(membership) = membership.phone_number.presence || MISSING
-
-    def membership_mobile_phone_number(membership) = membership.mobile_phone_number.presence || MISSING
-
-    # Sur la fiche, la forme du formulaire.
+    # Dans la liste et sur la fiche, la forme du formulaire.
     def membership_national_phone_number(membership, attribute) = PhoneNumber.national(membership.public_send(attribute)) || MISSING
 
     # Des couleurs illustratives : un rôle n'est pas un état, et le vert, le rouge ou le bleu info
