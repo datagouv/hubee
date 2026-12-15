@@ -90,9 +90,9 @@ L'agent s'est bien identifié chez ProConnect, mais HubEE refuse l'entrée. Chaq
 - l'organisation choisie chez ProConnect (nommée dans le texte) n'est pas une organisation à laquelle l'agent est rattaché dans HubEE ;
 - le rattachement de l'agent à cette organisation a été désactivé.
 
-**Que répondre :** si l'agent appartient à plusieurs organisations, il doit choisir la bonne chez ProConnect. Si le rattachement est absent, l'administrateur local de cette organisation doit l'ajouter. S'il est désactivé, remonter à l'équipe HubEE : l'administrateur local ne peut pas le réactiver dans le portail.
+**Que répondre :** si l'agent appartient à plusieurs organisations, il doit choisir la bonne chez ProConnect. Si le rattachement est absent, l'administrateur local de cette organisation doit l'ajouter. S'il est désactivé, l'administrateur local de cette organisation peut le réactiver : menu « Agents », « Modifier » sur la ligne de l'agent, section « Accès au portail ». Un administrateur local ne modifie pas son propre accès : un administrateur local désactivé est réactivé par un autre administrateur local de la structure ; s'il n'en reste aucun d'actif, remonter à l'équipe HubEE.
 
-**À voir avec le support :** pour un rattachement désactivé, le texte ne dit pas qu'il est désactivé et renvoie vers « votre administration », qui ne peut pas le réactiver dans le portail.
+**À voir avec le support :** pour un rattachement désactivé, le texte ne dit pas qu'il est désactivé : il parle d'un rattachement absent.
 
 <sub>Motifs : `organization_mismatch`, `deactivated_membership` · HTTP 403</sub>
 
@@ -177,11 +177,11 @@ Quand aucun flux ne remplit ces deux conditions, la liste est remplacée par un 
 
 **Quand :** un **membre** ouvre « Télédossiers », et aucun des flux sur lesquels il est habilité n'arrive au portail : la structure ne reçoit ces flux que par l'API, leur abonnement est inactif ou pas encore activé, ou elle n'y est pas abonnée (structure sans aucun abonnement comprise).
 
-**Que répondre :** l'administrateur local de la structure peut en voir la cause. Menu « Agents », colonne « Flux habilités » : un flux marqué « · par l'API » ou « · non abonné ». Menu « Abonnements » : colonnes « Accès » et « État ». Un flux reçu par l'API est normal : ses télédossiers sont traités dans le logiciel métier de la structure. Une habilitation à corriger, un abonnement absent ou inactif : remonter à l'équipe HubEE, l'administrateur local ne peut pas modifier dans le portail les habilitations d'un agent déjà ajouté.
+**Que répondre :** l'administrateur local de la structure peut en voir la cause. Menu « Agents », colonne « Flux habilités » : un flux marqué « · par l'API » ou « · non abonné ». Menu « Abonnements » : colonnes « Accès » et « État ». Un flux reçu par l'API est normal : ses télédossiers sont traités dans le logiciel métier de la structure. Une habilitation à corriger : l'administrateur local la modifie, menu « Agents », « Modifier » sur la ligne de l'agent. Un abonnement absent ou inactif : remonter à l'équipe HubEE.
 
 **À voir avec le support :** le texte dit que l'agent n'est habilité sur aucun flux, alors qu'il l'est le plus souvent : ce sont les abonnements de la structure qui ne passent pas par le portail.
 
-**À voir avec le support :** le texte renvoie vers l'administrateur local, qui peut constater la cause mais pas la corriger dans le portail.
+**À voir avec le support :** le texte renvoie vers l'administrateur local, qui peut corriger les habilitations dans le portail, mais pas un abonnement absent ou inactif.
 
 <sub>Clé : `portail.deliveries.index.failures.no_habilitation` · HTTP 200</sub>
 
@@ -195,7 +195,7 @@ Quand aucun flux ne remplit ces deux conditions, la liste est remplacée par un 
 
 À la connexion, si la structure ne reçoit aucun flux par le portail, l'administrateur local arrive directement sur « Abonnements » plutôt que sur la liste des télédossiers. Sans aucun abonnement, cette page affiche « Votre structure n'a aucun abonnement. »
 
-**Que répondre :** le lien mène aux abonnements de la structure : la colonne « Accès » dit si chacun est reçu par le portail ou par l'API, la colonne « État » s'il est actif. Des abonnements par l'API sont normaux : leurs télédossiers sont traités dans le logiciel métier de la structure. Aucun abonnement, un abonnement inactif, ou des habilitations qui excluent les flux reçus par le portail (menu « Agents », colonne « Flux habilités ») : remonter à l'équipe HubEE.
+**Que répondre :** le lien mène aux abonnements de la structure : la colonne « Accès » dit si chacun est reçu par le portail ou par l'API, la colonne « État » s'il est actif. Des abonnements par l'API sont normaux : leurs télédossiers sont traités dans le logiciel métier de la structure. Des habilitations qui excluent les flux reçus par le portail (menu « Agents », colonne « Flux habilités ») : un autre administrateur local de la structure peut les modifier, l'administrateur local ne modifie pas les siennes. Aucun abonnement, un abonnement inactif, ou aucun autre administrateur local : remonter à l'équipe HubEE.
 
 <sub>Clés : `portail.deliveries.index.failures.no_portal_data_stream`, `portail.subscriptions.index.empty` · HTTP 200</sub>
 
