@@ -87,9 +87,10 @@ module Portail
 
     private
 
+    # Hors périmètre ou inconnu, la même 404 : seul le journal les sépare.
     def set_membership
       @membership = policy_scope([:portail, Membership]).includes(:agent, :data_stream_accesses).find_by(id: params[:id])
-      not_found if @membership.nil?
+      refuse_access if @membership.nil?
     end
 
     def access_editable? = policy([:portail, @membership]).update_access?

@@ -46,6 +46,13 @@ RSpec.describe "Portail::Memberships modification", type: :request do
 
   def section_titles = page.all("form section.fr-border-default--grey > h2").map(&:text)
 
+  # La 404 d'un refus est celle d'une page inexistante : seul le journal les sépare.
+  def a_refusal_on(path)
+    be_a_semantic_logger_event(level: :info, message: "Décision d'accès", payload_includes: {
+      event: "Portail::Access::Refusal", reason: :out_of_perimeter, path:, membership_id: own_membership.id
+    })
+  end
+
   describe "GET /agents/:id/modifier" do
     it "redirects a signed-out visitor to the home page" do
       get "/agents/#{create(:membership).id}/modifier"
@@ -227,23 +234,27 @@ RSpec.describe "Portail::Memberships modification", type: :request do
         create(:membership, organization_link: OrganizationLink.create!(siret: ProConnectTestHelper::TEST_SIRET, insee_code: "00002"))
       }
     }.each do |case_name, outsider|
-      it "refuses the agent of #{case_name}" do
+      it "refuses the agent of #{case_name}, the refusal logged" do
         sign_in_with_proof
         target = instance_exec(&outsider)
         expect(Portail::HubAPI::Subscriptions).not_to receive(:list)
 
-        get "/agents/#{target.id}/modifier"
+        events = capture_semantic_logger_events { get "/agents/#{target.id}/modifier" }
 
         expect(response).to have_http_status(:not_found)
+        expect(page).to have_css("h1", text: "Page introuvable")
+        expect(events).to include(a_refusal_on("/agents/#{target.id}/modifier"))
       end
     end
 
-    it "refuses an unknown agent" do
+    it "refuses an unknown agent, the refusal logged" do
       sign_in_with_proof
 
-      get "/agents/not-an-id/modifier"
+      events = capture_semantic_logger_events { get "/agents/not-an-id/modifier" }
 
       expect(response).to have_http_status(:not_found)
+      expect(page).to have_css("h1", text: "Page introuvable")
+      expect(events).to include(a_refusal_on("/agents/not-an-id/modifier"))
     end
 
     {
@@ -536,14 +547,17 @@ RSpec.describe "Portail::Memberships modification", type: :request do
       "the scope of his data streams" => {data_stream_scope: "all"},
       "his access to the portal" => {active: "false"}
     }.each do |field, forged|
-      it "refuses #{field} on his own membership, writing nothing" do
+      it "refuses #{field} on his own membership, writing nothing, the refusal logged" do
         sign_in_with_proof(data_stream_codes: ["CERTDC"])
         own = own_membership
         stub_organisation_subscriptions
 
-        expect { modify(own, job_title: "Juriste", **forged) }.not_to change { written }
+        events = capture_semantic_logger_events do
+          expect { modify(own, job_title: "Juriste", **forged) }.not_to change { written }
+        end
 
         expect(response).to have_http_status(:not_found)
+        expect(events).to include(a_refusal_on("/agents/#{own.id}"))
         expect(own.reload).to have_attributes(job_title: nil, role: "local_administrator", data_stream_codes: ["CERTDC"],
           active: true)
       end
@@ -597,13 +611,16 @@ RSpec.describe "Portail::Memberships modification", type: :request do
       expect(target.reload.data_stream_codes).to eq(["AEC"])
     end
 
-    it "refuses the agent of another organisation, writing nothing" do
+    it "refuses the agent of another organisation, writing nothing, the refusal logged" do
       sign_in_with_proof
       outsider = create(:membership, :local_administrator)
 
-      expect { modify(outsider, role: "member", data_stream_codes: ["CERTDC"]) }.not_to change { written }
+      events = capture_semantic_logger_events do
+        expect { modify(outsider, role: "member", data_stream_codes: ["CERTDC"]) }.not_to change { written }
+      end
 
       expect(response).to have_http_status(:not_found)
+      expect(events).to include(a_refusal_on("/agents/#{outsider.id}"))
     end
 
     {

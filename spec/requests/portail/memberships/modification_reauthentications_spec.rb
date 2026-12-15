@@ -41,14 +41,19 @@ RSpec.describe "Portail::Memberships::ModificationReauthentications", type: :req
     expect(session[:reauthentication]).to be_nil
   end
 
-  it "refuses the agent of another organisation, without departing for ProConnect" do
-    sign_in_local_administrator(data_stream_codes: ["CERTDC"])
+  # La 404 d'une page inexistante : seul le journal dit le refus.
+  it "refuses the agent of another organisation, without departing for ProConnect, the refusal logged" do
+    agent = sign_in_local_administrator(data_stream_codes: ["CERTDC"])
+    path = "/agents/#{create(:membership).id}/modifier/reauthentification"
     expect(Portail::ProConnect::Client).not_to receive(:reauthentication_logout_url)
 
-    post "/agents/#{create(:membership).id}/modifier/reauthentification"
+    events = capture_semantic_logger_events { post path }
 
     expect(response).to have_http_status(:not_found)
     expect(session[:reauthentication]).to be_nil
+    expect(events).to include(be_a_semantic_logger_event(level: :info, message: "Décision d'accès", payload_includes: {
+      event: "Portail::Access::Refusal", reason: :out_of_perimeter, path:, agent_id: agent.id
+    }))
   end
 
   {
