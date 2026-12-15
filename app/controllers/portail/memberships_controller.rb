@@ -125,8 +125,13 @@ module Portail
       attributes.to_h
     end
 
-    # Le modèle lève sur un code qui n'est pas une chaîne, qu'un envoi JSON peut porter.
-    def submitted_data_stream_codes = submitted_fields.fetch(:data_stream_codes, []).grep(String)
+    # Ni flux ni étendue : l'envoi ne touche pas aux habilitations (nil). Le modèle lève sur un code qui n'est
+    # pas une chaîne, qu'un envoi JSON peut porter.
+    def submitted_data_stream_codes
+      return unless submitted_fields.key?(:data_stream_codes) || params.key?(:data_stream_scope)
+
+      submitted_fields.fetch(:data_stream_codes, []).grep(String)
+    end
 
     def read_access = access_editable? ? read_subscriptions : read_own_access
 

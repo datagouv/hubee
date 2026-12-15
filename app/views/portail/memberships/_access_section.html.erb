@@ -83,6 +83,8 @@
         </div>
       <% end %>
     </div>
+    <%# Des cases toutes décochées ne s'envoient pas : sans ce champ vide, rien ne dirait qu'on les a décochées. %>
+    <%= hidden_field_tag "membership[data_stream_codes][]", "", id: nil %>
     <%# Sous « Seulement certains flux », en retrait ; cachés et désactivés pour tous les flux. %>
     <% grantable_subscriptions.each_with_index do |subscription, index| %>
       <div class="<%= class_names("fr-fieldset__element", "fr-ml-4w" => local_administrator) %>"
