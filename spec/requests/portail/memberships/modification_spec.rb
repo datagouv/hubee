@@ -116,7 +116,7 @@ RSpec.describe "Portail::Memberships modification", type: :request do
         expect(page.all("section > h2").map { it.text.strip })
           .to eq(["Agent", "Coordonnées", "Rôle et habilitations", "Accès au portail", "Modifier cet agent"])
         expect(summary("Agent")).to have_text(/Prénom et nom\s+Alice Bernard\s+Adresse électronique\s+alice\.bernard@ville\.fr/)
-        expect(summary("Coordonnées")).to have_text(/Fonction\s+Juriste\s+Téléphone\s+\+33142762000\s+Téléphone mobile\s+—/)
+        expect(summary("Coordonnées")).to have_text(/Fonction\s+Juriste\s+Téléphone\s+01 42 76 20 00\s+Téléphone mobile\s+—/)
         expect(summary("Rôle et habilitations")).to have_css(".fr-badge", exact_text: "Membre")
         expect(summary("Rôle et habilitations").all(".fr-tag").map(&:text))
           .to eq(["Certificat de décès électronique", "HORS · non abonné"])
@@ -129,6 +129,17 @@ RSpec.describe "Portail::Memberships modification", type: :request do
         expect(page).not_to have_link("Modifier")
         expect(page).not_to have_css("a[href='/agents/#{target.id}/modifier']")
       end
+    end
+
+    # La forme du formulaire : un numéro étranger n'a pas de forme nationale.
+    it "shows the phones as the form does, a foreign one international" do
+      sign_in_local_administrator(data_stream_codes: ["CERTDC"])
+      target = colleague(phone_number: "+33142762000", mobile_phone_number: "+32470123456")
+      stub_organisation_subscriptions
+
+      get "/agents/#{target.id}"
+
+      expect(summary("Coordonnées")).to have_text(/Téléphone\s+01 42 76 20 00\s+Téléphone mobile\s+\+32470123456/)
     end
 
     it "stays locked with a proof that expires within 5 minutes" do

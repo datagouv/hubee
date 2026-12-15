@@ -63,6 +63,18 @@ RSpec.describe Portail::MembershipsHelper, type: :helper do
     end
   end
 
+  describe "#membership_national_phone_number" do
+    it "shows the phone in the national form of the form, overseas included, a foreign one international, or a dash" do
+      membership = build(:membership, phone_number: "+33142762000", mobile_phone_number: "+262692123456")
+
+      expect(helper.membership_national_phone_number(membership, :phone_number)).to eq("01 42 76 20 00")
+      expect(helper.membership_national_phone_number(membership, :mobile_phone_number)).to eq("06 92 12 34 56")
+      expect(helper.membership_national_phone_number(build(:membership, phone_number: "+32470123456"), :phone_number))
+        .to eq("+32470123456")
+      expect(helper.membership_national_phone_number(build(:membership, phone_number: nil), :phone_number)).to eq("—")
+    end
+  end
+
   describe "#membership_role" do
     it "names each role in a badge of its own colour" do
       expect(Capybara.string(helper.membership_role(build(:membership, :local_administrator))))

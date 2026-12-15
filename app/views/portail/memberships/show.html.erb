@@ -41,11 +41,11 @@
     </div>
     <div class="fr-col-12 fr-col-md-4">
       <dt class="fr-text--bold fr-mb-1v"><%= Membership.human_attribute_name(:phone_number) %></dt>
-      <dd class="fr-mb-0"><%= membership_phone_number(@membership) %></dd>
+      <dd class="fr-mb-0"><%= membership_national_phone_number(@membership, :phone_number) %></dd>
     </div>
     <div class="fr-col-12 fr-col-md-4">
       <dt class="fr-text--bold fr-mb-1v"><%= Membership.human_attribute_name(:mobile_phone_number) %></dt>
-      <dd class="fr-mb-0"><%= membership_mobile_phone_number(@membership) %></dd>
+      <dd class="fr-mb-0"><%= membership_national_phone_number(@membership, :mobile_phone_number) %></dd>
     </div>
   </dl>
 </section>

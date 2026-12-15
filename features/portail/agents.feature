@@ -154,7 +154,7 @@ Fonctionnalité: Les agents de la structure
     Quand il saisit "02 62 12 34 56" dans "Téléphone mobile"
     Et il clique sur "Enregistrer les modifications"
     Alors il lit "Modifications enregistrées pour Alex Martin."
-    Et sa fiche porte le numéro "+262262123456"
+    Et sa fiche porte le numéro "02 62 12 34 56"
 
   Scénario: Le membre ne peut ni voir ni modifier un agent
     Étant donné il est membre habilité sur le seul flux "CERTDC"
