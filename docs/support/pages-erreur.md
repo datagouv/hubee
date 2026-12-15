@@ -4,7 +4,7 @@ Ce catalogue recense les pages d'erreur et les bandeaux d'alerte qu'un agent peu
 
 Les données visibles sur les captures sont fictives.
 
-**Courriel prérempli :** sur ces pages et bandeaux, le lien vers le support ouvre un courriel déjà rempli, que l'agent relit avant l'envoi. Il porte la date et l'heure à la seconde, une référence de la requête en échec, l'adresse et l'organisation (SIRET, code guichet) de l'agent connecté, et ce que la page sait de la situation, précisé sous chaque entrée. L'agent est invité à décrire ce qu'il faisait et à joindre une capture d'écran.
+**Courriel prérempli :** sur ces pages et bandeaux, le lien vers le support ouvre un courriel déjà rempli, que l'agent relit avant l'envoi. Il porte la date et l'heure à la seconde, une référence de la requête en échec, l'adresse et l'organisation (SIRET, code guichet) de l'agent connecté, et ce que la page sait de la situation, précisé sous chaque entrée. L'agent est invité à décrire ce qu'il faisait et à joindre une capture d'écran. Le texte de chaque courriel : [courriels préremplis](courriels-preremplis.md).
 
 **Réflexe :** demander à l'agent l'heure de sa tentative et, sur une page de refus, l'adresse affichée sous « Adresse utilisée », si son courriel ne les porte pas. La référence et le motif technique, en petit sous chaque entrée, permettent de retrouver la tentative dans les journaux.
 
