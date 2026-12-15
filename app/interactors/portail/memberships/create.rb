@@ -12,7 +12,7 @@ module Portail
 
       # Le référentiel se lit après l'écriture, qui ne dépend pas de lui : son indisponibilité
       # prive l'invitation du nom de l'organisation, sans retenir l'ajout.
-      organize Create::ValidateMembership, Create::ResolveOrigin, Create::Register,
+      organize Create::ValidateMembership, Shared::ResolveOrigin, Create::Register,
         Create::ResolveOrganizationName, Create::EnqueueInvitation
     end
   end

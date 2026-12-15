@@ -893,6 +893,23 @@ Alors("{string} est enregistré administrateur local sans habilitation") do |ema
     .to have_attributes(role: "local_administrator", data_stream_codes: [])
 end
 
+# Lu en base : la liste ne dit ni l'état actif autrement que par son badge, ni les flux sans leur nom.
+Alors("Alice Bernard est enregistrée désactivée, juriste, habilitée sur {string} et {string}") do |first, second|
+  expect(page).to have_css("table tbody td", text: /BERNARD Alice\s+Désactivé/)
+  expect(Membership.joins(:agent).find_by!(agents: {first_name: "Alice", last_name: "Bernard"}))
+    .to have_attributes(active: false, job_title: "Juriste", data_stream_codes: contain_exactly(first, second))
+end
+
+Alors("la liste des agents porte le numéro {string}") do |number|
+  expect(page).to have_css("h1", text: "Les agents de ma structure")
+  expect(page).to have_css("table tbody td", exact_text: number)
+end
+
+Quand("il ouvre directement la modification du collègue") do
+  colleague = Membership.joins(:agent).find_by!(agents: {first_name: "Alice"})
+  visit "/agents/#{colleague.id}/modifier"
+end
+
 Alors("la liste des agents porte l'adresse {string}") do |email|
   expect(page).to have_css("h1", text: "Les agents de ma structure")
   expect(page).to have_css("table tbody td", text: email)

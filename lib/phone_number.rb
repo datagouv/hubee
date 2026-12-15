@@ -1,11 +1,11 @@
 # frozen_string_literal: true
 
-# Normalisation E.164 des numéros de téléphone français. Fonctions pures, sans dépendance :
-# le besoin est borné aux numéros d'administrations françaises, et une gem de plan de
-# numérotation mondial serait payée pour ce qu'on n'en utilise pas. Le prix de ce choix est
-# double et assumé — la table des préfixes ultramarins est tenue à la main, et
-# l'attribuabilité n'est pas vérifiée : « +33 1 99 99 99 99 » a la bonne forme et n'est
-# attribué à personne.
+# Normalisation E.164 des numéros de téléphone français, et son inverse pour l'affichage.
+# Fonctions pures, sans dépendance : le besoin est borné aux numéros d'administrations
+# françaises, et une gem de plan de numérotation mondial serait payée pour ce qu'on n'en
+# utilise pas. Le prix de ce choix est double et assumé — la table des préfixes ultramarins
+# est tenue à la main, et l'attribuabilité n'est pas vérifiée : « +33 1 99 99 99 99 » a la
+# bonne forme et n'est attribué à personne.
 module PhoneNumber
   # Forme finale acceptée en base. Bornes E.164 : indicatif compris, un numéro ne dépasse
   # pas quinze chiffres.
@@ -47,6 +47,20 @@ module PhoneNumber
 
       national = cleaned.delete_prefix("0")
       "#{OVERSEAS_PREFIXES.fetch(national[0, 3], "+33")}#{national}"
+    end
+
+    # L'inverse, pour préremplir une saisie : « 01 42 76 20 00 » pour un numéro français, ultramarin
+    # compris, la forme reçue sinon. Seulement si la forme nationale se renormalise en ce même numéro.
+    def national(number)
+      return nil if number.blank?
+
+      digits = number[/\A\+(?:33|262|590|594|596)(\d{9})\z/, 1]
+      return number if digits.nil?
+
+      candidate = "0#{digits}"
+      return number unless normalize(candidate) == number
+
+      candidate.scan(/\d\d/).join(" ")
     end
   end
 end

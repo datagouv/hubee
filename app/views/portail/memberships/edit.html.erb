@@ -1,0 +1,25 @@
+<% name = membership_full_name(@membership) %>
+<% content_for :title, page_title(t(".title", name:), error: @membership.errors.any?) %>
+
+<h1><%= t(".heading", name:) %></h1>
+
+<%# Un refus qui ne tient à aucun champ : rien n'est écrit, la saisie reste sous le message. %>
+<% if @membership.errors[:base].any? %>
+  <div class="fr-alert fr-alert--error fr-alert--sm fr-mb-3w" role="alert">
+    <% @membership.errors.full_messages_for(:base).each do |message| %>
+      <p><%= message %></p>
+    <% end %>
+  </div>
+<% end %>
+
+<%# Deux états, d'après la preuve de réauthentification : le formulaire, ou le bouton qui la demande. Ce qui
+    vient de l'amont n'est lu que dans le premier. %>
+<% if @modification.unlocked? %>
+  <div class="fr-alert fr-alert--info fr-alert--sm fr-mb-3w">
+    <p><%= t(".unlocked", time: l(@modification.unlocked_until, format: :hour)) %></p>
+  </div>
+  <%= render "edit_form", membership: @membership, access_editable: policy([:portail, @membership]).update_access?,
+        subscriptions: @subscriptions, own_access: @own_access, data_stream_scope: @data_stream_scope %>
+<% else %>
+  <%= render "modification_reauthentication", membership: @membership %>
+<% end %>

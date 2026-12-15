@@ -34,6 +34,7 @@ fr:
         agent_id: Agent
         email: Adresse électronique
         data_stream_codes: Habilitations
+        active: État de l'accès
       membership/roles:
         member: Agent
         local_administrator: Administrateur local
@@ -499,6 +500,9 @@ fr:
         agent_addition:
           second_factor_required: &second_factor_required Ajouter un agent exige une connexion avec un second facteur. Recommencez en le validant dans ProConnect.
           insufficient_authentication_level: *second_factor_required
+        agent_update:
+          second_factor_required: &update_second_factor_required Modifier un agent exige une connexion avec un second facteur. Recommencez en le validant dans ProConnect.
+          insufficient_authentication_level: *update_second_factor_required
         identity_not_verified: &identity_not_verified Consulter les identifiants exige une identité vérifiée. Recommencez et, si ProConnect vous le propose, allez au bout de la vérification de votre identité avec FranceConnect.
         insufficient_authentication_level: *identity_not_verified
       # Par motif de Reauthentications::Deny qui ferme la session.
@@ -582,7 +586,9 @@ fr:
           role_rights: Droits de chaque rôle
           data_streams: Flux habilités
           last_signed_in_at: Dernière connexion
+          actions: Actions
         add: Ajouter un agent
+        edit: Modifier
       new:
         title: Ajouter un agent - HubEE
         heading: Ajouter un agent
@@ -616,6 +622,29 @@ fr:
         cancel: Annuler
       create:
         added: "%{email} a été ajouté à l'organisation. Un courriel d'invitation va lui être envoyé."
+      edit:
+        title: "Modifier l'agent %{name} - HubEE"
+        heading: "Modifier l'agent %{name}"
+        unlocked: Vous pouvez modifier un agent jusqu'à %{time}. Ensuite, il faudra de nouveau confirmer votre connexion avec ProConnect.
+      modification_reauthentication:
+        explanation: "Modifier un agent demande de confirmer votre connexion avec ProConnect. Vous serez déconnecté puis reconnecté."
+      edit_form:
+        name: Prénom et nom
+        proconnect_notice: "Le prénom, le nom et l'adresse électronique viennent de ProConnect : ils ne se modifient pas ici."
+        no_grantable_data_stream: "Aucun flux à proposer : l'agent ne peut être qu'administrateur local."
+        no_grantable_data_stream_kept: "Aucun flux à proposer : les habilitations actuelles de l'agent sont conservées."
+        submit: Enregistrer les modifications
+      own_access_section:
+        notice: "Vous ne pouvez pas modifier votre propre rôle ni vos habilitations : un autre administrateur local de la structure peut le faire."
+      portal_access_section:
+        title: Accès au portail
+        active_hint: Un agent désactivé ne peut plus se connecter au titre de la structure, et ses sessions ouvertes sont fermées. Son rôle et ses habilitations sont conservés.
+        active:
+          "true": Actif
+          "false": Désactivé
+      update:
+        updated: "Modifications enregistrées pour %{name}."
+        last_local_administrator: "La structure doit garder au moins un administrateur local actif : cette modification retirerait le dernier. Rien n'a été enregistré."
     subscriptions:
       access_modes:
         portal: Portail

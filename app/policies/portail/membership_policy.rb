@@ -8,7 +8,8 @@ module Portail
     attr_reader :membership, :record
 
     # La liste et le formulaire vierge n'ont pas d'enregistrement à juger : seul le rattachement de
-    # l'agent connecté compte. L'ajout juge le rattachement construit (`record`).
+    # l'agent connecté compte. L'ajout juge le rattachement construit (`record`), la modification celui
+    # qu'elle vise.
     def initialize(membership, record)
       @membership = membership
       @record = record
@@ -23,6 +24,15 @@ module Portail
     def create?
       membership.local_administrator? && record.organization_link == membership.organization_link
     end
+
+    def edit? = update?
+
+    # Les coordonnées de tout agent de l'organisation, les siennes comprises.
+    def update? = create?
+
+    # Le rôle, les habilitations et l'état actif : jamais les siens, un autre administrateur local de la
+    # structure s'en charge.
+    def update_access? = update? && record != membership
 
     class Scope
       attr_reader :membership, :scope

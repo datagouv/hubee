@@ -62,4 +62,42 @@ RSpec.describe PhoneNumber do
       expect(described_class.normalize("01 42")).to eq("0142")
     end
   end
+
+  # L'inverse de la normalisation, pour préremplir un champ : la forme qu'on saisit à l'ajout.
+  describe ".national" do
+    it "shows a metropolitan number in its national form" do
+      expect(described_class.national("+33142762000")).to eq("01 42 76 20 00")
+      expect(described_class.national("+33612345678")).to eq("06 12 34 56 78")
+    end
+
+    it "shows an overseas number in its national form" do
+      expect(described_class.national("+262262123456")).to eq("02 62 12 34 56")
+      expect(described_class.national("+262692123456")).to eq("06 92 12 34 56")
+      expect(described_class.national("+590590123456")).to eq("05 90 12 34 56")
+      expect(described_class.national("+594694123456")).to eq("06 94 12 34 56")
+      expect(described_class.national("+596696123456")).to eq("06 96 12 34 56")
+    end
+
+    # La forme nationale se renormaliserait en un autre numéro : +33 2 62… deviendrait +262 262….
+    it "keeps the international form of a number whose national form would mean another number" do
+      expect(described_class.national("+33262123456")).to eq("+33262123456")
+      expect(described_class.national("+262142762000")).to eq("+262142762000")
+    end
+
+    it "keeps a foreign number in its international form" do
+      expect(described_class.national("+32123456789")).to eq("+32123456789")
+      expect(described_class.national("+687123456")).to eq("+687123456")
+    end
+
+    it "gives back each number it shows as the same number once normalized" do
+      %w[+33142762000 +262639123456 +590691123456 +33262123456 +4930123456].each do |number|
+        expect(described_class.normalize(described_class.national(number))).to eq(number)
+      end
+    end
+
+    it "has nothing to show for a blank value" do
+      expect(described_class.national(nil)).to be_nil
+      expect(described_class.national("")).to be_nil
+    end
+  end
 end
