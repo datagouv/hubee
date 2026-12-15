@@ -11,7 +11,8 @@ Les phrases « **À voir avec le support** » signalent un message qui ne corres
 1. [Connexion](#1-connexion)
 2. [Membre : télédossiers](#2-membre--télédossiers)
 3. [Administrateur local : vérification d'identité](#3-administrateur-local--vérification-didentité)
-4. [Plateforme et pannes](#4-plateforme-et-pannes)
+4. [Administrateur local : agents](#4-administrateur-local--agents)
+5. [Plateforme et pannes](#5-plateforme-et-pannes)
 
 ## 1. Connexion
 
@@ -256,7 +257,7 @@ Quand aucun flux ne remplit ces deux conditions, la liste est remplacée par un 
 
 Un membre qui ouvre une page réservée à l'administrateur local voit la [page introuvable](#page-introuvable). Un administrateur local qui ne voit aucun télédossier : voir [Aucun flux de votre périmètre n'est reçu par le portail](#aucun-flux-de-votre-périmètre-nest-reçu-par-le-portail).
 
-Trois actions de l'administrateur local demandent de confirmer son identité avec ProConnect, même s'il est déjà connecté : ajouter un agent, obtenir les identifiants d'un abonnement API, modifier les réglages d'un abonnement. Le portail le déconnecte de ProConnect, puis le reconnecte. Il doit se reconnecter avec **le même compte et la même organisation** que sa session.
+Quatre actions de l'administrateur local demandent de confirmer son identité avec ProConnect, même s'il est déjà connecté : ajouter un agent, modifier un agent, obtenir les identifiants d'un abonnement API, modifier les réglages d'un abonnement. Pour les agents, une confirmation vaut 15 minutes, pour plusieurs agents à la suite : celle faite pour ajouter un agent permet aussi d'en modifier, et inversement. Le portail le déconnecte de ProConnect, puis le reconnecte. Il doit se reconnecter avec **le même compte et la même organisation** que sa session.
 
 ### La vérification de votre identité n'a pas abouti
 
@@ -281,6 +282,18 @@ Trois actions de l'administrateur local demandent de confirmer son identité ave
 **Que répondre :** recommencer en allant au bout de la double authentification chez ProConnect.
 
 <sub>Clés : `portail.reauthentications.refused.agent_addition.second_factor_required`, `…agent_addition.insufficient_authentication_level`</sub>
+
+### Second facteur manquant pour modifier un agent
+
+![Bandeau « Modifier un agent exige une connexion avec un second facteur »](captures/reauthentification-modification-agent-second-facteur.png)
+
+> Modifier un agent exige une connexion avec un second facteur. Recommencez en le validant dans ProConnect.
+
+**Quand :** la reconnexion demandée pour modifier un agent n'a pas été protégée par un second facteur, ou n'a pas atteint le niveau demandé.
+
+**Que répondre :** recommencer en allant au bout de la double authentification chez ProConnect.
+
+<sub>Clés : `portail.reauthentications.refused.agent_update.second_factor_required`, `…agent_update.insufficient_authentication_level`</sub>
 
 ### Identité vérifiée exigée
 
@@ -338,7 +351,23 @@ Dans les trois cas suivants, l'agent est déconnecté du portail et revient à l
 
 <sub>Clé : `portail.reauthentications.closed.reauthentication_unprovable`</sub>
 
-## 4. Plateforme et pannes
+## 4. Administrateur local : agents
+
+Un administrateur local modifie les agents de sa structure, lui compris. Il ne modifie jamais son propre rôle, ses habilitations ni son accès au portail : un autre administrateur local de la structure, ou le support, s'en charge.
+
+### La structure doit garder au moins un administrateur local actif
+
+![Bandeau « La structure doit garder au moins un administrateur local actif »](captures/modification-agent-dernier-administrateur.png)
+
+> La structure doit garder au moins un administrateur local actif : cette modification retirerait le dernier. Rien n'a été enregistré.
+
+**Quand :** l'administrateur local rétrograde ou désactive un autre administrateur local, et il n'en resterait plus aucun d'actif dans la structure. Cela n'arrive que si son propre rôle ou son accès a changé pendant qu'il remplissait le formulaire, par exemple quand deux administrateurs se rétrogradent l'un l'autre au même moment.
+
+**Que répondre :** rien n'a été modifié. Vérifier qui est encore administrateur local de la structure ; si personne ne l'est plus, rétablir un administrateur local depuis l'outil du support.
+
+<sub>Clé : `portail.memberships.update.last_local_administrator` · HTTP 422</sub>
+
+## 5. Plateforme et pannes
 
 ### Page introuvable
 
@@ -348,6 +377,7 @@ Dans les trois cas suivants, l'agent est déconnecté du portail et revient à l
 
 - un télédossier d'un flux sur lequel l'agent n'est pas habilité, ou d'une autre organisation ;
 - les pages « Abonnements » et « Agents », réservées à l'administrateur local, ouvertes par un membre ;
+- la modification d'un agent d'une autre structure ;
 - une pièce que le service amont ne sert plus.
 
 **Que répondre :** vérifier les habilitations et le rôle de l'agent. Un lien reçu d'un collègue peut mener à un télédossier que l'agent n'a pas le droit de lire.
