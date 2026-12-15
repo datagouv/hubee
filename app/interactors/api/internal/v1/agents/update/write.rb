@@ -23,6 +23,7 @@ module API
                 link_new_organizations(form.agent)
                 traces = pending_traces(form)
                 save(form)
+                close_sessions_of_deactivated(form.agent)
                 traces.each(&:call)
               end
               context.agent = Agent.includes(memberships: %i[organization_link data_stream_accesses]).find(context.form.agent.id)
@@ -111,6 +112,12 @@ module API
               raise unless e.message.include?("index_agents_on_email")
 
               context.fail!(form:, refusals: [:email_taken])
+            end
+
+            # Sans attendre sa requête suivante : réactivé avant, l'agent retrouverait sa session.
+            def close_sessions_of_deactivated(agent)
+              deactivated = agent.memberships.select { it.saved_change_to_active?(from: true, to: false) }
+              ProviderSession.where(membership_id: deactivated.map(&:id)).delete_all if deactivated.any?
             end
 
             # L'adresse et l'organisation désignent l'objet, même après la suppression de l'agent. La suite

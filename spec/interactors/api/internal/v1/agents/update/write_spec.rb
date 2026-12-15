@@ -102,6 +102,54 @@ RSpec.describe API::Internal::V1::Agents::Update::Write do
       expect(membership.reload).to have_attributes(role: "local_administrator", data_stream_codes: [])
     end
 
+    # Fermées à la désactivation, pas à la requête suivante de l'agent : réactivé entre-temps, il les retrouverait.
+    it "closes the sessions of a deactivated membership only" do
+      agent = habilitated_agent
+      paris = agent.memberships.sole
+      lyon = attach_agent(agent, siret: "21690123100011", insee_code: "69123")
+      paris_session = create(:provider_session, membership: paris)
+      lyon_session = create(:provider_session, membership: lyon)
+      other_session = create(:provider_session, membership: create(:membership, organization_link: paris.organization_link))
+
+      result = write(agent_update_form(agent.reload, {"memberships" => [{"id" => paris.id, "active" => false}]}))
+
+      expect(result).to be_success
+      expect(paris.reload.active).to be(false)
+      expect(ProviderSession.all).to contain_exactly(lyon_session, other_session)
+      expect(ProviderSession.exists?(paris_session.id)).to be(false)
+    end
+
+    {
+      "stays active" => {"job_title" => "DGS"},
+      "was already deactivated" => {"active" => false}
+    }.each do |case_name, change|
+      it "keeps the sessions of a membership that #{case_name}" do
+        agent = habilitated_agent
+        membership = agent.memberships.sole
+        membership.update!(active: false) if change.key?("active")
+        session = create(:provider_session, membership:)
+
+        result = write(agent_update_form(agent.reload, {"memberships" => [{"id" => membership.id, **change}]}))
+
+        expect(result).to be_success
+        expect(ProviderSession.all).to contain_exactly(session)
+      end
+    end
+
+    # Une seule transaction : la trace qui échoue rouvre les sessions avec le rattachement.
+    it "keeps the sessions when the trace of the deactivation fails" do
+      agent = habilitated_agent
+      membership = agent.memberships.sole
+      session = create(:provider_session, membership:)
+      expect(Event).to receive(:create!).and_raise(ActiveRecord::RecordInvalid)
+
+      expect { write(agent_update_form(agent, {"memberships" => [{"id" => membership.id, "active" => false}]})) }
+        .to raise_error(ActiveRecord::RecordInvalid)
+
+      expect(membership.reload.active).to be(true)
+      expect(ProviderSession.all).to contain_exactly(session)
+    end
+
     it "writes nothing and leaves no trace for a call without effect" do
       agent = habilitated_agent(civility: "ms")
       membership = agent.memberships.sole

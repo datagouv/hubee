@@ -99,6 +99,26 @@ RSpec.describe "PATCH /api/internal/v1/agents/:id", type: :request do
     ])
   end
 
+  # Comme au portail : les sessions sont fermées à la désactivation, une réactivation ne les rouvre pas.
+  it "makes a deactivated then reactivated agent sign in again" do
+    agent = create(:agent)
+    agent_browser = open_session
+    agent_browser.sign_in_via_proconnect(agent:)
+    membership = agent.memberships.sole
+
+    modify(agent.id, {agent: {memberships: [{id: membership.id, active: false}]}})
+    expect(response).to have_http_status(:ok)
+    modify(agent.id, {agent: {memberships: [{id: membership.id, active: true}]}})
+    expect(response).to have_http_status(:ok)
+    agent_browser.get "/teledossiers"
+
+    expect(membership.reload.active).to be(true)
+    expect(ProviderSession.where(membership:)).to be_empty
+    # `redirect_to` lirait la réponse de l'API, pas celle de ce navigateur.
+    expect(agent_browser.response).to have_http_status(:found)
+    expect(agent_browser.response.location).to eq(root_url)
+  end
+
   it "refuses an active a form never sends, rather than reading it as an activation" do
     agent = habilitated_agent
 
