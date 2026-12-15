@@ -265,6 +265,13 @@
   color: var(--text-default-warning);
 }
 
+/* membership-edit-link : le lien « Modifier » d'un agent (portail/memberships/index). Son nom en
+   `fr-sr-only`, positionné en absolu, se calait sinon sur l'emboîtement du tableau, hors de la zone qui
+   défile, et élargissait la page. Le DSFR fait de même pour `fr-link--download`. */
+.membership-edit-link {
+  position: relative;
+}
+
 /* Bloc marque de l'en-tête (portail/shared/_header) : jamais rogné. Quand la place manque entre
    992 et 1280px, le DSFR le laisse rétrécir et coupe « RÉPUBLIQUE FRANÇAISE » ; c'est alors le nom
    et la description du service qui passent à la ligne. Mise en page seule, rien d'autre du

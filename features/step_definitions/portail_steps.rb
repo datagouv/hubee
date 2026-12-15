@@ -813,6 +813,20 @@ Alors("les agents listés sont :") do |table|
   expect(rows).to eq(expected)
 end
 
+# Le nom masqué d'un lien « Modifier », positionné en absolu, peut échapper au conteneur qui défile.
+Alors("le tableau des agents défile seul, sans élargir la page") do
+  expect(page).to have_css("h1", text: "Les agents de ma structure")
+  widths = page.evaluate_script(<<~JS)
+    (() => {
+      const container = document.querySelector(".fr-table__container");
+      return {page: document.documentElement.scrollWidth, window: window.innerWidth,
+        table: container.scrollWidth, container: container.clientWidth};
+    })()
+  JS
+  expect(widths["page"]).to be <= widths["window"]
+  expect(widths["table"]).to be > widths["container"]
+end
+
 # L'infobulle reste dans la page, masquée : le DSFR ne fait que l'afficher.
 Alors("les droits de chaque rôle sont repliés") do
   expect(page).to have_css("#membership-role-rights[role='tooltip']", visible: :hidden)
