@@ -60,6 +60,23 @@ RSpec.describe Portail::Memberships::Update::Register do
       expect(ProviderSession.sole).to eq(session)
     end
 
+    # Un envoi simultané a écrit après la lecture de celui-ci, ajoutant le même flux et un autre : le dernier
+    # envoi l'emporte, sans heurter l'unicité des habilitations.
+    it "applies the data streams sent over those a simultaneous write has just changed" do
+      membership = colleague(data_stream_codes: ["CERTDC", "RECENSEMENT"])
+      before = Portail::Memberships::Update.traced_state(membership)
+      membership.data_stream_codes = ["CERTDC", "AEC"]
+      Membership.find(membership.id).update!(data_stream_codes: ["CERTDC", "AEC", "ETAT-CIVIL"])
+
+      result = described_class.call(membership:, before:, origin:)
+
+      expect(result).to be_success
+      expect(DataStreamAccess.where(membership_id: membership.id).pluck(:data_stream_code))
+        .to contain_exactly("AEC", "CERTDC")
+      expect(traces.sole.last).to include("before" => {"data_stream_codes" => ["CERTDC", "RECENSEMENT"]},
+        "after" => {"data_stream_codes" => ["AEC", "CERTDC"]})
+    end
+
     it "writes no trace when nothing changes" do
       membership = colleague(job_title: "Juriste", data_stream_codes: ["CERTDC"])
 
