@@ -219,7 +219,7 @@ RSpec.describe "Portail::Memberships modification", type: :request do
     it "shows his own page locked, then unlocked, his contact details only to modify" do
       sign_in_local_administrator(data_stream_codes: ["CERTDC"])
       stub_organisation_subscriptions
-      own_lead = "Votre fonction et vos téléphones. Votre rôle, vos habilitations et votre accès au portail se " \
+      own_lead = "Votre fonction, vos téléphones et vos habilitations. Votre rôle et votre accès au portail se " \
         "modifient par un autre administrateur local de la structure."
 
       get "/agents/#{own_membership.id}"
@@ -400,8 +400,8 @@ RSpec.describe "Portail::Memberships modification", type: :request do
       expect(page).to have_css("section", text: /Prénom et nom\s+—\s+Adresse électronique\s+alice\.bernard@ville\.fr/)
     end
 
-    # Ses coordonnées seulement : son rôle et ses habilitations se lisent, un autre administrateur les modifie.
-    it "shows his own access read-only to a local administrator, his contact details editable" do
+    # Son rôle et son accès au portail se lisent : un autre administrateur local les modifie.
+    it "shows his own habilitations editable to a local administrator, his role read-only, his access absent" do
       sign_in_with_proof(data_stream_codes: ["CERTDC"])
       stub_organisation_subscriptions
 
@@ -413,30 +413,26 @@ RSpec.describe "Portail::Memberships modification", type: :request do
       expect(page).to have_field("Fonction")
       expect(page).to have_field("membership_phone_number")
       expect(page).not_to have_css("input[name='membership[role]']", visible: :all)
-      expect(page).not_to have_css("input[name='membership[data_stream_codes][]']", visible: :all)
       expect(page).not_to have_css("input[name='membership[active]']", visible: :all)
-      expect(page).not_to have_css("input[name='data_stream_scope']", visible: :all)
-      access = page.find("#membership-own-access")
-      expect(access).to have_css(".fr-badge", exact_text: "Administrateur local")
-      expect(access).to have_css(".fr-tag", exact_text: "Certificat de décès électronique")
-      expect(access).to have_text("Vous ne pouvez pas modifier votre propre rôle ni vos habilitations : un autre " \
+      expect(page).to have_checked_field("Seulement certains flux")
+      expect(page).to have_checked_field("Certificat de décès électronique")
+      expect(page).to have_unchecked_field("AEC")
+      role = page.find("#membership-own-role")
+      expect(role).to have_css(".fr-badge", exact_text: "Administrateur local")
+      expect(role).to have_text("Vous ne pouvez pas modifier votre propre rôle ni votre accès au portail : un autre " \
         "administrateur local de la structure peut le faire.")
     end
 
-    it "shows his own access read-only to a local administrator on every data stream" do
+    it "shows his own scope to a local administrator on every data stream" do
       sign_in_with_proof
       stub_organisation_subscriptions
 
       get "/agents/#{own_membership.id}/modifier"
 
       expect(response).to have_http_status(:success)
-      expect(section_titles).to eq(["Agent", "Coordonnées", "Rôle et habilitations"])
-      expect(page).to have_field("Fonction")
       expect(page).not_to have_css("input[name='membership[role]']", visible: :all)
-      expect(page).not_to have_css("input[name='data_stream_scope']", visible: :all)
-      access = page.find("#membership-own-access")
-      expect(access).to have_css(".fr-badge", exact_text: "Administrateur local")
-      expect(access.all(".fr-tag").map(&:text)).to eq(["AEC", "Certificat de décès électronique"])
+      expect(page).to have_checked_field("Tous les flux de la structure")
+      expect(page).to have_css("#membership-own-role .fr-badge", exact_text: "Administrateur local")
     end
 
     {
@@ -763,27 +759,37 @@ RSpec.describe "Portail::Memberships modification", type: :request do
       expect(Event.count).to eq(0)
     end
 
-    it "updates his own contact details as a local administrator on every data stream, his access refused" do
+    it "restricts himself to some data streams, then goes back to every data stream, traced" do
       sign_in_with_proof
       own = own_membership
       stub_organisation_subscriptions
 
-      modify(own, job_title: "Secrétaire de mairie", phone_number: "", mobile_phone_number: "")
+      modify(own, job_title: "", data_stream_codes: ["", "AEC"], data_stream_scope: "some")
 
       expect(response).to redirect_to("/agents/#{own.id}")
-      expect(own.reload).to have_attributes(job_title: "Secrétaire de mairie", role: "local_administrator", data_stream_codes: [])
+      expect(own.reload).to have_attributes(role: "local_administrator", data_stream_codes: ["AEC"])
+      expect(Event.sole.metadata).to include("before" => {"data_stream_codes" => []}, "after" => {"data_stream_codes" => ["AEC"]})
 
-      expect { modify(own, job_title: "Juriste", data_stream_codes: ["AEC"], data_stream_scope: "some") }.not_to change { written }
+      modify(own, job_title: "", data_stream_codes: [""], data_stream_scope: "all")
 
-      expect(response).to have_http_status(:not_found)
-      expect(own.reload).to have_attributes(job_title: "Secrétaire de mairie", role: "local_administrator", data_stream_codes: [])
+      expect(response).to redirect_to("/agents/#{own.id}")
+      expect(own.reload).to have_attributes(role: "local_administrator", data_stream_codes: [])
+    end
+
+    it "changes his own habilitations as a local administrator habilitated on a data stream" do
+      sign_in_with_proof(data_stream_codes: ["CERTDC"])
+      own = own_membership
+      stub_organisation_subscriptions
+
+      modify(own, data_stream_codes: ["", "AEC", "CERTDC"], data_stream_scope: "some")
+
+      expect(response).to redirect_to("/agents/#{own.id}")
+      expect(own.reload).to have_attributes(role: "local_administrator", active: true, data_stream_codes: contain_exactly("AEC", "CERTDC"))
     end
 
     # Absents de son formulaire, et refusés quand même la requête les forge : rien n'est écrit.
     {
       "his role" => {role: "member", data_stream_codes: ["CERTDC"]},
-      "his habilitations" => {data_stream_codes: ["AEC"]},
-      "the scope of his data streams" => {data_stream_scope: "all"},
       "his access to the portal" => {active: "false"}
     }.each do |field, forged|
       it "refuses #{field} on his own membership, writing nothing, the refusal logged" do
@@ -1008,14 +1014,15 @@ RSpec.describe "Portail::Memberships modification", type: :request do
       end
     end
 
-    it "shows an invalid phone on his own form, his access still read-only" do
+    it "shows an invalid phone on his own form, his role still read-only" do
       sign_in_with_proof(data_stream_codes: ["CERTDC"])
       stub_organisation_subscriptions
 
       modify(own_membership, phone_number: "12 34")
 
       expect(response).to have_http_status(:unprocessable_content)
-      expect(page).to have_css("#membership-own-access .fr-tag", exact_text: "Certificat de décès électronique")
+      expect(page).to have_checked_field("Certificat de décès électronique")
+      expect(page).to have_css("#membership-own-role .fr-badge", exact_text: "Administrateur local")
       expect(page).not_to have_css("input[name='membership[role]']", visible: :all)
     end
 
@@ -1059,12 +1066,12 @@ RSpec.describe "Portail::Memberships modification", type: :request do
       expect(target.reload).to have_attributes(role: "local_administrator", active: true)
     end
 
-    it "renders the unavailability page when the subscriptions cannot be read on submit" do
+    it "renders the unavailability page when the subscriptions cannot be read on a submit carrying habilitations" do
       sign_in_with_proof
       target = colleague
       expect(Portail::HubAPI::Subscriptions).to receive(:list).and_raise(Portail::HubAPI::Unavailable)
 
-      expect { modify(target, job_title: "Juriste") }.not_to change { written }
+      expect { modify(target, job_title: "Juriste", data_stream_codes: ["", "CERTDC"]) }.not_to change { written }
 
       expect(response).to have_http_status(:service_unavailable)
     end

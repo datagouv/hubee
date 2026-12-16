@@ -16,5 +16,5 @@
 <div class="fr-alert fr-alert--info fr-alert--sm fr-mb-3w">
   <p><%= t(".unlocked", time: l(@modification.unlocked_until, format: :hour)) %></p>
 </div>
-<%= render "edit_form", membership: @membership, access_editable: policy([:portail, @membership]).update_access?,
-      subscriptions: @subscriptions, own_access: @own_access, data_stream_scope: @data_stream_scope %>
+<%= render "edit_form", membership: @membership, role_editable: policy([:portail, @membership]).update_role?,
+      subscriptions: @subscriptions, data_stream_scope: @data_stream_scope %>

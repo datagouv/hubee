@@ -24,7 +24,7 @@ module Portail
         # Un champ laissé vide sur une valeur absente ne change rien : NULL en base, "" à l'envoi.
         def changed_attributes = context.attributes.reject { |name, value| value.blank? && membership[name].blank? }
 
-        # Sans flux reçus, l'accès ne se modifie pas : son propre rattachement.
+        # Sans flux reçus, les habilitations ne changent pas.
         def access_updated? = !context.data_stream_codes.nil?
 
         def validate_data_stream_codes

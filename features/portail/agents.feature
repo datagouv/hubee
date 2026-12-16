@@ -142,19 +142,22 @@ Fonctionnalité: Les agents de la structure
     Quand il clique sur le lien "Modifier"
     Alors il lit "Vous pouvez modifier des agents jusqu'à"
 
-  # Ses coordonnées seulement : son rôle et ses habilitations restent à un autre administrateur local.
-  Scénario: L'administrateur local modifie ses propres coordonnées
+  # Ses coordonnées et ses habilitations : son rôle et son accès au portail restent à un autre administrateur local.
+  Scénario: L'administrateur local modifie ses propres coordonnées et habilitations
     Étant donné il est administrateur local habilité sur le seul flux "CERTDC"
+    Et sa structure reçoit le flux "AEC" par le portail
     Et il s'est connecté
     Quand il ouvre les agents depuis le menu
     Et il clique sur le lien "MARTIN Alex"
     Et il clique sur "S'identifier avec ProConnect"
     Et il clique sur le lien "Modifier"
-    Alors il lit "Vous ne pouvez pas modifier votre propre rôle ni vos habilitations"
+    Alors il lit "Vous ne pouvez pas modifier votre propre rôle ni votre accès au portail"
     Quand il saisit "02 62 12 34 56" dans "Téléphone mobile"
+    Et il coche "AEC"
     Et il clique sur "Enregistrer les modifications"
     Alors il lit "Modifications enregistrées pour Alex Martin."
     Et sa fiche porte le numéro "02 62 12 34 56"
+    Et il est enregistré habilité sur "AEC" et "CERTDC"
 
   Scénario: Le membre ne peut ni voir ni modifier un agent
     Étant donné il est membre habilité sur le seul flux "CERTDC"

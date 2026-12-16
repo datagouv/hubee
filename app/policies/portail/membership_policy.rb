@@ -30,12 +30,11 @@ module Portail
 
     def edit? = update?
 
-    # Les coordonnées de tout agent de l'organisation, les siennes comprises.
+    # Les coordonnées et les habilitations de tout agent de l'organisation, les siennes comprises.
     def update? = create?
 
-    # Le rôle, les habilitations et l'état actif : jamais les siens, un autre administrateur local de la
-    # structure s'en charge.
-    def update_access? = update? && record != membership
+    # Le rôle et l'état actif : jamais les siens, un autre administrateur local de la structure s'en charge.
+    def update_role? = update? && record != membership
 
     class Scope
       attr_reader :membership, :scope
