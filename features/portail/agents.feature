@@ -19,9 +19,9 @@ Fonctionnalité: Les agents de la structure
     Quand il ouvre les agents depuis le menu
     Alors les agents listés sont :
       | Agent                    | Rôle                 | Flux habilités                   | Dernière connexion |
-      | BERNARD Alice            | Membre               | HORS_ABONNEMENT · non abonné     | Jamais             |
-      | DURAND Camille Désactivé | Membre               | Certificat de décès électronique | Jamais             |
-      | MARTIN Alex              | Administrateur local | Certificat de décès électronique | à sa connexion     |
+      | Alice Bernard            | Membre               | HORS_ABONNEMENT · non abonné     | Jamais             |
+      | Camille Durand Désactivé | Membre               | Certificat de décès électronique | Jamais             |
+      | Alex Martin              | Administrateur local | Certificat de décès électronique | à sa connexion     |
 
   # Un seul bouton, dans l'en-tête de la colonne « Rôle » : l'infobulle du DSFR s'ouvre au clic comme au
   # clavier, et Échap la referme.
@@ -106,7 +106,7 @@ Fonctionnalité: Les agents de la structure
     Et un collègue désactivé, membre habilité sur le flux "CERTDC"
     Et il s'est connecté
     Quand il ouvre les agents depuis le menu
-    Et il clique sur le lien "BERNARD Alice"
+    Et il clique sur le lien "Alice Bernard"
     Alors la fiche de Alice Bernard ne propose pas de la modifier
     Quand il clique sur "S'identifier avec ProConnect"
     Alors il lit "Vous pouvez modifier des agents jusqu'à"
@@ -118,7 +118,7 @@ Fonctionnalité: Les agents de la structure
     Alors il lit "Modifications enregistrées pour Alice Bernard."
     Et Alice Bernard est enregistrée désactivée, juriste, habilitée sur "AEC" et "CERTDC"
     Quand il ouvre les agents depuis le menu
-    Et il clique sur le lien "DURAND Camille"
+    Et il clique sur le lien "Camille Durand"
     Alors il lit "Vous pouvez modifier des agents jusqu'à"
     Quand il clique sur le lien "Modifier"
     Et il choisit "Actif"
@@ -137,7 +137,7 @@ Fonctionnalité: Les agents de la structure
     Et il clique sur "S'identifier avec ProConnect"
     Alors il lit "Vous pouvez ajouter un agent jusqu'à"
     Quand il ouvre les agents depuis le menu
-    Et il clique sur le lien "BERNARD Alice"
+    Et il clique sur le lien "Alice Bernard"
     Alors il lit "Vous pouvez modifier des agents jusqu'à"
     Quand il clique sur le lien "Modifier"
     Alors il lit "Vous pouvez modifier des agents jusqu'à"
@@ -148,7 +148,7 @@ Fonctionnalité: Les agents de la structure
     Et sa structure reçoit le flux "AEC" par le portail
     Et il s'est connecté
     Quand il ouvre les agents depuis le menu
-    Et il clique sur le lien "MARTIN Alex"
+    Et il clique sur le lien "Alex Martin"
     Et il clique sur "S'identifier avec ProConnect"
     Et il clique sur le lien "Modifier"
     Alors il lit "Vous ne pouvez pas modifier votre propre rôle ni votre accès au portail"
