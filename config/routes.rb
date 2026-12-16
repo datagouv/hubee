@@ -65,13 +65,13 @@ Rails.application.routes.draw do
   post "agents", to: "portail/memberships#create", as: nil
   # Le départ vers ProConnect de l'ajout, en POST comme celui des identifiants : le garde de l'action
   # sensible, couvert par le jeton CSRF (un site tiers ne déconnecte pas l'administrateur de ProConnect).
-  post "agents/nouveau/reauthentification", to: "portail/memberships/reauthentications#create", as: :new_agent_reauthentication
+  post "agents/nouveau/reauthentification", to: "portail/memberships/additions/reauthentications#create", as: :new_agent_reauthentication
   # La fiche d'un agent, puis sa modification : la page, et son envoi.
   get "agents/:id", to: "portail/memberships#show", as: :agent
   get "agents/:id/modifier", to: "portail/memberships#edit", as: :edit_agent
   patch "agents/:id", to: "portail/memberships#update", as: nil
   # Son départ vers ProConnect, depuis la fiche, comme celui de l'ajout.
-  post "agents/:id/modifier/reauthentification", to: "portail/memberships/modification_reauthentications#create",
+  post "agents/:id/modifier/reauthentification", to: "portail/memberships/modifications/reauthentications#create",
     as: :agent_modification_reauthentication
 
   # =============================================================================

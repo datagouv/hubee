@@ -4,7 +4,7 @@ require "rails_helper"
 
 # Le départ vers ProConnect de l'ajout d'un agent : le garde de l'action sensible, sans autre effet. La
 # marge de 5 minutes laisse à l'administrateur le temps de remplir le formulaire que la preuve ouvre.
-RSpec.describe "Portail::Memberships::Reauthentications", type: :request do
+RSpec.describe "Portail::Memberships::Additions::Reauthentications", type: :request do
   let(:logout_url) { "https://proconnect.test/api/v2/session/end" }
 
   def local_link

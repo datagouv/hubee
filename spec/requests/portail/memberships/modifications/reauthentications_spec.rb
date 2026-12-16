@@ -4,7 +4,7 @@ require "rails_helper"
 
 # Le départ vers ProConnect de la modification d'un agent, depuis sa fiche : le garde de l'action sensible, sans
 # autre effet, après la lecture du rattachement visé. La marge de 5 minutes laisse le temps de remplir le formulaire.
-RSpec.describe "Portail::Memberships::ModificationReauthentications", type: :request do
+RSpec.describe "Portail::Memberships::Modifications::Reauthentications", type: :request do
   let(:logout_url) { "https://proconnect.test/api/v2/session/end" }
 
   def local_link
