@@ -365,7 +365,7 @@ Il passe par la fiche de l'agent : menu « Agents », puis le nom de l'agent. La
 
 **Quand :** l'administrateur local a ouvert le formulaire de modification d'un agent sans confirmation récente : par un favori, un lien copié, ou plus de 10 minutes après sa confirmation. Le portail le ramène sur la fiche de l'agent, verrouillée.
 
-**Que répondre :** cliquer sur « S'identifier avec ProConnect » en bas de la fiche, puis sur « Modifier ».
+**Que répondre :** cliquer sur « S'identifier avec ProConnect » dans le bloc « Modifier cet agent » de la fiche, puis sur « Modifier ».
 
 <sub>Clé : `portail.memberships.edit.confirmation_required`</sub>
 

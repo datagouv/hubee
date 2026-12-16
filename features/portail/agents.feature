@@ -140,7 +140,7 @@ Fonctionnalité: Les agents de la structure
     Et il clique sur le lien "BERNARD Alice"
     Alors il lit "Vous pouvez modifier des agents jusqu'à"
     Quand il clique sur le lien "Modifier"
-    Alors il lit "Vous pouvez modifier un agent jusqu'à"
+    Alors il lit "Vous pouvez modifier des agents jusqu'à"
 
   # Ses coordonnées seulement : son rôle et ses habilitations restent à un autre administrateur local.
   Scénario: L'administrateur local modifie ses propres coordonnées

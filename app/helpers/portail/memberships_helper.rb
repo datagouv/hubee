@@ -59,6 +59,8 @@ module Portail
         class: "fr-badge fr-badge--sm #{ROLE_BADGE_COLORS.fetch(membership.role)}")
     end
 
+    def membership_every_data_stream?(membership) = Access::DataStreamPerimeter.unrestricted?(membership)
+
     def membership_role_rights
       safe_join(Membership.roles.each_key.map do |role|
         safe_join([tag.strong(t("portail.memberships.roles.#{role}")), " : ", t("portail.memberships.role_rights.#{role}")])
@@ -77,6 +79,18 @@ module Portail
       return t("portail.memberships.never_signed_in") if membership.last_signed_in_at.nil?
 
       l(membership.last_signed_in_at, format: :long)
+    end
+
+    def membership_last_connection(membership)
+      signed_in_at = membership.last_signed_in_at
+      return t("portail.memberships.last_connection.never") if signed_in_at.nil?
+
+      t("portail.memberships.last_connection.at", date: l(signed_in_at.to_date, format: :day), time: l(signed_in_at, format: :hour))
+    end
+
+    def membership_access(membership)
+      tag.p(t("portail.memberships.access.#{membership.active?}"),
+        class: "fr-badge fr-badge--sm #{membership.active? ? "fr-badge--success" : "fr-badge--error"}")
     end
 
     # Au-delà, le reste se déplie : une cellule de douze tags étirait la ligne de l'agent.

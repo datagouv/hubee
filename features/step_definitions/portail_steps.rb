@@ -902,14 +902,14 @@ end
 # Lu en base : la fiche ne dit pas les flux sans leur nom.
 Alors("Alice Bernard est enregistrée désactivée, juriste, habilitée sur {string} et {string}") do |first, second|
   expect(page).to have_css("h1", exact_text: "Alice Bernard")
-  expect(page).to have_text(/État de l'accès\s+Désactivé/)
+  expect(page).to have_text(/Accès au portail\s+Désactivé/)
   expect(Membership.joins(:agent).find_by!(agents: {first_name: "Alice", last_name: "Bernard"}))
     .to have_attributes(active: false, job_title: "Juriste", data_stream_codes: contain_exactly(first, second))
 end
 
 Alors("Camille Durand est enregistré actif") do
   expect(page).to have_css("h1", exact_text: "Camille Durand")
-  expect(page).to have_text(/État de l'accès\s+Actif/)
+  expect(page).to have_text(/Accès au portail\s+Actif/)
   expect(Membership.joins(:agent).find_by!(agents: {first_name: "Camille", last_name: "Durand"})).to be_active
 end
 

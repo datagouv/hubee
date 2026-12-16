@@ -74,6 +74,15 @@ RSpec.describe Portail::MembershipsHelper, type: :helper do
     end
   end
 
+  describe "#membership_every_data_stream?" do
+    it "tells a local administrator without habilitation, on every data stream, from the others" do
+      expect(helper.membership_every_data_stream?(build(:membership, :local_administrator, data_stream_codes: []))).to be(true)
+      expect(helper.membership_every_data_stream?(build(:membership, :local_administrator, data_stream_codes: ["CERTDC"])))
+        .to be(false)
+      expect(helper.membership_every_data_stream?(build(:membership, data_stream_codes: ["CERTDC"]))).to be(false)
+    end
+  end
+
   describe "#membership_role_rights" do
     it "puts each role name alone in bold before its rights, one role per line" do
       expect(helper.membership_role_rights).to eq(
@@ -91,6 +100,26 @@ RSpec.describe Portail::MembershipsHelper, type: :helper do
       expect(helper.membership_last_signed_in_at(build(:membership, last_signed_in_at: signed_in_at)))
         .to eq(I18n.l(signed_in_at, format: :long))
       expect(helper.membership_last_signed_in_at(build(:membership, last_signed_in_at: nil))).to eq("Jamais")
+    end
+  end
+
+  describe "#membership_last_connection" do
+    it "tells the day and the hour of the last connection, or that the agent never signed in" do
+      signed_in_at = Time.zone.local(2026, 12, 15, 9, 5)
+
+      expect(helper.membership_last_connection(build(:membership, last_signed_in_at: signed_in_at)))
+        .to eq("Dernière connexion le 15/12/2026 à 09 h 05")
+      expect(helper.membership_last_connection(build(:membership, last_signed_in_at: nil)))
+        .to eq("Aucune connexion au portail")
+    end
+  end
+
+  describe "#membership_access" do
+    it "tells the access to the portal in a badge, green when active, red when deactivated" do
+      expect(Capybara.string(helper.membership_access(build(:membership))))
+        .to have_css("p.fr-badge.fr-badge--sm.fr-badge--success", exact_text: "Actif")
+      expect(Capybara.string(helper.membership_access(build(:membership, active: false))))
+        .to have_css("p.fr-badge.fr-badge--sm.fr-badge--error", exact_text: "Désactivé")
     end
   end
 
