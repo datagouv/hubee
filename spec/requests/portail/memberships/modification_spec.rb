@@ -54,7 +54,9 @@ RSpec.describe "Portail::Memberships modification", type: :request do
   end
 
   describe "GET /agents/:id" do
-    def summary(heading) = page.find("section", text: heading, match: :first)
+    def summary(heading) = page.find(:xpath, "//section[h2[normalize-space()='#{heading}']]")
+
+    def banner = page.find("#membership-summary")
 
     def proconnect_departure(target) = "form[action='/agents/#{target.id}/modifier/reauthentification'][data-turbo='false']"
 
@@ -113,22 +115,54 @@ RSpec.describe "Portail::Memberships modification", type: :request do
         expect(page).to have_css("h1", exact_text: "Alice Bernard")
         expect(page.all(".fr-breadcrumb__list li").map(&:text)).to eq(["Accueil", "Les agents de ma structure", "Alice Bernard"])
         expect(page).to have_css(".fr-breadcrumb__link[href='/agents']")
-        expect(page.all("section > h2").map { it.text.strip })
-          .to eq(["Agent", "Coordonnées", "Rôle et habilitations", "Accès au portail", "Modifier cet agent"])
-        expect(summary("Agent")).to have_text(/Prénom et nom\s+Alice Bernard\s+Adresse électronique\s+alice\.bernard@ville\.fr/)
-        expect(summary("Coordonnées")).to have_text(/Fonction\s+Juriste\s+Téléphone\s+01 42 76 20 00\s+Téléphone mobile\s+—/)
-        expect(summary("Rôle et habilitations")).to have_css(".fr-badge", exact_text: "Membre")
-        expect(summary("Rôle et habilitations").all(".fr-tag").map(&:text))
+        expect(page).to have_css("h1 + p", exact_text: "Aucune connexion au portail")
+        expect(banner).to have_text(/Adresse électronique\s+alice\.bernard@ville\.fr\s+Rôle\s+Membre\s+Accès au portail\s+Actif/)
+        expect(banner).to have_css(".fr-badge", exact_text: "Membre")
+        expect(banner).to have_css(".fr-badge--success", exact_text: "Actif")
+        expect(page.all("section > h2").map { it.text.strip }).to eq(["Modifier cet agent", "Habilitations", "Coordonnées"])
+        expect(summary("Habilitations").all(".fr-tag").map(&:text))
           .to eq(["Certificat de décès électronique", "HORS · non abonné"])
-        expect(summary("Accès au portail")).to have_text(/État de l'accès\s+Actif\s+Dernière connexion\s+Jamais/)
+        expect(summary("Habilitations")).not_to have_text("Membre")
+        expect(summary("Habilitations")).not_to have_text("Tous les flux de la structure")
+        expect(summary("Coordonnées")).to have_text(/Fonction\s+Juriste\s+Téléphone\s+01 42 76 20 00\s+Téléphone mobile\s+—/)
+        expect(summary("Coordonnées").all("dd.fr-text--bold").map(&:text)).to eq(["Juriste", "01 42 76 20 00", "—"])
         expect(page).to have_text("Sa fonction, ses téléphones, son rôle, ses habilitations et son accès au portail.")
         expect(page).to have_css("#agent-modification-reauthentication",
-          text: "Modifier un agent demande de confirmer votre connexion avec ProConnect.")
+          text: "Modifier un agent demande de confirmer votre identité avec ProConnect : vous serez déconnecté de " \
+            "ProConnect, y compris de vos autres services, puis invité à vous reconnecter.")
         expect(page).to have_css("#{proconnect_departure(target)} button.proconnect-button" \
           "[aria-describedby='agent-modification-reauthentication']")
         expect(page).not_to have_link("Modifier")
         expect(page).not_to have_css("a[href='/agents/#{target.id}/modifier']")
       end
+    end
+
+    {
+      "habilitated on a data stream" => [["CERTDC"], ["Certificat de décès électronique"], false],
+      "without habilitation, on every data stream received by the portal" => [[], ["AEC", "Certificat de décès électronique"], true]
+    }.each do |case_name, (codes, tags, every)|
+      it "shows a local administrator #{case_name}, his role in the banner, his habilitations apart" do
+        sign_in_local_administrator(data_stream_codes: ["CERTDC"])
+        target = colleague(role: "local_administrator", data_stream_codes: codes)
+        stub_organisation_subscriptions
+
+        get "/agents/#{target.id}"
+
+        expect(response).to have_http_status(:success)
+        expect(banner).to have_css(".fr-badge", exact_text: "Administrateur local")
+        expect(summary("Habilitations").all(".fr-tag").map(&:text)).to eq(tags)
+        expect(summary("Habilitations").has_css?("p.fr-text--bold", exact_text: "Tous les flux de la structure")).to be(every)
+      end
+    end
+
+    it "tells the day and the hour of the last connection under the name" do
+      sign_in_local_administrator(data_stream_codes: ["CERTDC"])
+      target = colleague(last_signed_in_at: Time.zone.local(2026, 12, 15, 14, 30))
+      stub_organisation_subscriptions
+
+      get "/agents/#{target.id}"
+
+      expect(page).to have_css("h1 + p", exact_text: "Dernière connexion le 15/12/2026 à 14 h 30")
     end
 
     # La forme du formulaire : un numéro étranger n'a pas de forme nationale.
@@ -186,7 +220,7 @@ RSpec.describe "Portail::Memberships modification", type: :request do
 
       expect(response).to have_http_status(:success)
       expect(page).to have_css("h1", exact_text: "Alex Martin")
-      expect(summary("Rôle et habilitations")).to have_css(".fr-badge", exact_text: "Administrateur local")
+      expect(banner).to have_css(".fr-badge", exact_text: "Administrateur local")
       expect(page).to have_text(own_lead)
       expect(page).to have_css("#{proconnect_departure(own_membership)} button.proconnect-button")
       expect(page).not_to have_link("Modifier")
@@ -209,8 +243,7 @@ RSpec.describe "Portail::Memberships modification", type: :request do
 
       expect(response).to have_http_status(:success)
       expect(page).to have_css("h1", exact_text: "sans.nom@ville.fr")
-      expect(summary("Agent")).to have_text(/Prénom et nom\s+—/)
-      expect(summary("Accès au portail")).to have_text(/État de l'accès\s+Désactivé/)
+      expect(banner).to have_css(".fr-badge--error", exact_text: "Désactivé")
     end
 
     # Comme la liste : sans les abonnements, les codes seuls, la page est servie.
@@ -222,7 +255,7 @@ RSpec.describe "Portail::Memberships modification", type: :request do
       get "/agents/#{target.id}"
 
       expect(response).to have_http_status(:success)
-      expect(summary("Rôle et habilitations").all(".fr-tag").map(&:text)).to eq(["CERTDC"])
+      expect(summary("Habilitations").all(".fr-tag").map(&:text)).to eq(["CERTDC"])
     end
   end
 
@@ -260,7 +293,7 @@ RSpec.describe "Portail::Memberships modification", type: :request do
         expect(response).to have_http_status(:success)
         expect(page).to have_title("Modifier l'agent Alice Bernard - HubEE", exact: true)
         expect(page).to have_css("h1", exact_text: "Modifier l'agent Alice Bernard")
-        expect(page).to have_css(".fr-alert--info", text: "Vous pouvez modifier un agent jusqu'à #{deadline}")
+        expect(page).to have_css(".fr-alert--info", text: "Vous pouvez modifier des agents jusqu'à #{deadline}")
         expect(page).to have_css("form[action='/agents/#{target.id}'][method='post'][data-turbo='false']")
         expect(page).to have_css("form input[name='_method'][value='patch']", visible: :hidden)
         expect(section_titles).to eq(["Agent", "Coordonnées", "Rôle et habilitations", "Accès au portail"])
@@ -484,7 +517,7 @@ RSpec.describe "Portail::Memberships modification", type: :request do
       get "/agents/#{target.id}/modifier"
 
       expect(response).to have_http_status(:success)
-      expect(page).to have_css(".fr-alert--info", text: "Vous pouvez modifier un agent jusqu'à")
+      expect(page).to have_css(".fr-alert--info", text: "Vous pouvez modifier des agents jusqu'à")
       expect(page).to have_button("Enregistrer les modifications")
     end
 

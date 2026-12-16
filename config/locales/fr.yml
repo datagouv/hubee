@@ -570,6 +570,12 @@ fr:
           other: "Voir les %{count} autres flux"
         less: Réduire
       never_signed_in: Jamais
+      last_connection:
+        at: Dernière connexion le %{date} à %{time}
+        never: Aucune connexion au portail
+      access:
+        "true": Actif
+        "false": Désactivé
       index:
         title: Agents - HubEE
         heading: Les agents de ma structure
@@ -592,7 +598,7 @@ fr:
         breadcrumb: Fil d'Ariane
         breadcrumb_open: Voir le fil d'Ariane
         home: Accueil
-        last_signed_in_at: Dernière connexion
+        access: Accès au portail
         back: Retour à la liste
         modification:
           heading: Modifier cet agent
@@ -636,11 +642,11 @@ fr:
       edit:
         title: "Modifier l'agent %{name} - HubEE"
         heading: "Modifier l'agent %{name}"
-        unlocked: Vous pouvez modifier un agent jusqu'à %{time}. Ensuite, il faudra de nouveau confirmer votre connexion avec ProConnect.
+        unlocked: Vous pouvez modifier des agents jusqu'à %{time}. Ensuite, il faudra de nouveau confirmer votre connexion avec ProConnect.
         # La page ouverte sans confirmation (favori, délai passé) : retour à la fiche, qui la propose.
         confirmation_required: Pour modifier un agent, confirmez d'abord votre connexion avec ProConnect.
       modification_reauthentication:
-        explanation: "Modifier un agent demande de confirmer votre connexion avec ProConnect. Vous serez déconnecté puis reconnecté."
+        explanation: "Modifier un agent demande de confirmer votre identité avec ProConnect : vous serez déconnecté de ProConnect, y compris de vos autres services, puis invité à vous reconnecter."
       edit_form:
         name: Prénom et nom
         proconnect_notice: "Le prénom, le nom et l'adresse électronique viennent de ProConnect : ils ne se modifient pas ici."
