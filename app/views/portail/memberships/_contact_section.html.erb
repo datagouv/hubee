@@ -7,12 +7,12 @@
     <div class="fr-col-12 fr-col-md-6">
       <%= render "input_group", f:, attribute: :phone_number, errors: membership.errors.full_messages_for(:phone_number),
             input_type: "tel", hint: t("portail.memberships.form.phone_hint"),
-            input_options: {autocomplete: "tel", value: membership_phone_input(membership, :phone_number)}, optional: true %>
+            input_options: {autocomplete: "tel", value: membership_phone_field_value(membership, :phone_number)}, optional: true %>
     </div>
     <div class="fr-col-12 fr-col-md-6">
       <%= render "input_group", f:, attribute: :mobile_phone_number, errors: membership.errors.full_messages_for(:mobile_phone_number),
             input_type: "tel", hint: t("portail.memberships.form.phone_hint"),
-            input_options: {autocomplete: "tel", value: membership_phone_input(membership, :mobile_phone_number)}, optional: true %>
+            input_options: {autocomplete: "tel", value: membership_phone_field_value(membership, :mobile_phone_number)}, optional: true %>
     </div>
   </div>
 </section>

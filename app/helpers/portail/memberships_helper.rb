@@ -8,7 +8,7 @@ module Portail
     # Un rattachement désactivé reste listé, un badge sous le nom : l'administrateur local sait pourquoi
     # l'agent n'entre plus, et pourquoi il ne peut pas l'ajouter de nouveau. Sous le nom plutôt qu'à côté
     # du rôle : c'est la colonne qu'on parcourt, et le statut ne se lit pas comme un second rôle.
-    def membership_agent_name(membership)
+    def membership_name_cell(membership)
       name = link_to(membership_full_name(membership), agent_path(membership), class: "fr-link", data: {turbo_prefetch: false})
       return name if membership.active?
 
@@ -20,11 +20,11 @@ module Portail
     # Le nom d'un agent partout où il le désigne ; à défaut, l'adresse, pour dire qui.
     def membership_full_name(membership) = agent_full_name(membership.agent) || membership.agent.email
 
-    # Le tiret de la liste à défaut de nom : l'adresse se lit déjà à côté.
+    # Dans le formulaire, un tiret à défaut de nom : l'adresse se lit déjà à côté.
     def membership_name(membership) = agent_full_name(membership.agent) || MISSING
 
     # Enregistré, la forme qu'on saisit à l'ajout ; saisi, tel qu'envoyé.
-    def membership_phone_input(membership, attribute)
+    def membership_phone_field_value(membership, attribute)
       if membership.new_record? || membership.attribute_changed?(attribute)
         return membership.read_attribute_before_type_cast(attribute)
       end
@@ -37,7 +37,7 @@ module Portail
 
     def membership_job_title(membership) = membership.job_title.presence || MISSING
 
-    def membership_national_phone_number(membership, attribute) = PhoneNumber.national(membership.public_send(attribute)) || MISSING
+    def membership_phone_number(membership, attribute) = PhoneNumber.national(membership.public_send(attribute)) || MISSING
 
     # Des couleurs illustratives : un rôle n'est pas un état, et le vert, le rouge ou le bleu info
     # disent déjà des statuts dans le portail.
