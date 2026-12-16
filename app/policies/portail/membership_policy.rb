@@ -19,22 +19,17 @@ module Portail
 
     def new? = membership.local_administrator?
 
-    # Le lien et non le SIRET : deux organisations peuvent le partager. Le contrôleur construit déjà le
-    # rattachement depuis l'organisation de l'administrateur ; ce contrôle en garde la certitude.
-    def create?
-      membership.local_administrator? && record.organization_link == membership.organization_link
-    end
+    def create? = manages?
 
-    # La fiche mène à la modification.
-    def show? = update?
+    def show? = manages?
 
-    def edit? = update?
+    def edit? = manages?
 
     # Les coordonnées et les habilitations, les siennes comprises.
-    def update? = create?
+    def update? = manages?
 
     # Le rôle et l'état actif : jamais les siens, un autre administrateur local de la structure s'en charge.
-    def update_role? = update? && record != membership
+    def update_role? = manages? && record != membership
 
     class Scope
       attr_reader :membership, :scope
@@ -51,5 +46,11 @@ module Portail
         scope.where(organization_link_id: membership.organization_link_id)
       end
     end
+
+    private
+
+    # Le lien et non le SIRET : deux organisations peuvent le partager. Pour l'ajout, le contrôleur construit
+    # déjà le rattachement depuis l'organisation de l'administrateur ; ce contrôle en garde la certitude.
+    def manages? = membership.local_administrator? && record.organization_link == membership.organization_link
   end
 end
