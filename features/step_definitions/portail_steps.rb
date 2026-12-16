@@ -913,6 +913,11 @@ Alors("Camille Durand est enregistré actif") do
   expect(Membership.joins(:agent).find_by!(agents: {first_name: "Camille", last_name: "Durand"})).to be_active
 end
 
+Alors("il est enregistré habilité sur {string} et {string}") do |first, second|
+  expect(Membership.joins(:agent).find_by!(agents: {first_name: "Alex", last_name: "Martin"}))
+    .to have_attributes(role: "local_administrator", data_stream_codes: contain_exactly(first, second))
+end
+
 Alors("sa fiche porte le numéro {string}") do |number|
   expect(page).to have_css("h1", exact_text: "Alex Martin")
   expect(page).to have_css("dd", exact_text: number)

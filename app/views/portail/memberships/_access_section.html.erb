@@ -1,4 +1,4 @@
-<%# locals: (membership:, grantable_subscriptions:, data_stream_scope: nil, no_grantable_notice: t("portail.memberships.form.no_grantable_data_stream")) -%>
+<%# locals: (membership:, grantable_subscriptions:, data_stream_scope: nil, role_editable: true, no_grantable_notice: t("portail.memberships.form.no_grantable_data_stream")) -%>
 <% role_errors = membership.errors.full_messages_for(:role) %>
 <% codes_errors = membership.errors.full_messages_for(:data_stream_codes) %>
 <%# Un membre a toujours une habilitation : sans flux à proposer, seul un administrateur local s'ajoute. Le
@@ -17,37 +17,45 @@
 <section class="fr-border-default--grey fr-p-3w fr-mb-3w">
   <h2 class="fr-h5"><%= t("portail.memberships.form.sections.access") %></h2>
 
-  <%# Un fieldset en erreur se relie à son message, comme l'écrit le DSFR. Les radios par les helpers
-      `*_tag`, pas par le builder : en erreur, Rails envelopperait l'input et le label chacun dans un
-      `field_with_errors`, et le DSFR, qui dessine le radio par `input ~ label`, ne le dessinerait plus.
-      Le rôle et les flux, deux questions qui se suivent : légendes en gras, 24 px entre elles. %>
-  <fieldset class="<%= class_names("fr-fieldset fr-mb-3w", "fr-fieldset--error" => role_errors.any?) %>" id="membership-role"
-            <% if role_errors.any? %>role="group" <% end %>aria-labelledby="<%= token_list("membership-role-legend", "membership-role-messages" => role_errors.any?) %>">
-    <legend class="fr-fieldset__legend" id="membership-role-legend">
-      <%= Membership.human_attribute_name(:role) %>
-    </legend>
-    <% Membership.roles.each_key do |role| %>
-      <div class="fr-fieldset__element">
-        <div class="fr-radio-group">
-          <% unavailable = role == Membership.roles[:member] && !member_selectable %>
-          <%= radio_button_tag "membership[role]", role, selected_role == role, disabled: unavailable,
-                id: "membership_role_#{role}", data: {data_stream_scope_target: "role", action: "data-stream-scope#pickRole"} %>
-          <%= label_tag "membership_role_#{role}", class: "fr-label" do %>
-            <%= t("portail.memberships.roles.#{role}") %>
-            <span class="fr-hint-text"><%= t("portail.memberships.role_rights.#{role}").upcase_first %></span>
-            <% if unavailable %><span class="fr-hint-text"><%= t("portail.memberships.form.member_unavailable") %></span><% end %>
+  <% if role_editable %>
+    <%# Un fieldset en erreur se relie à son message, comme l'écrit le DSFR. Les radios par les helpers
+        `*_tag`, pas par le builder : en erreur, Rails envelopperait l'input et le label chacun dans un
+        `field_with_errors`, et le DSFR, qui dessine le radio par `input ~ label`, ne le dessinerait plus.
+        Le rôle et les flux, deux questions qui se suivent : légendes en gras, 24 px entre elles. %>
+    <fieldset class="<%= class_names("fr-fieldset fr-mb-3w", "fr-fieldset--error" => role_errors.any?) %>" id="membership-role"
+              <% if role_errors.any? %>role="group" <% end %>aria-labelledby="<%= token_list("membership-role-legend", "membership-role-messages" => role_errors.any?) %>">
+      <legend class="fr-fieldset__legend" id="membership-role-legend">
+        <%= Membership.human_attribute_name(:role) %>
+      </legend>
+      <% Membership.roles.each_key do |role| %>
+        <div class="fr-fieldset__element">
+          <div class="fr-radio-group">
+            <% unavailable = role == Membership.roles[:member] && !member_selectable %>
+            <%= radio_button_tag "membership[role]", role, selected_role == role, disabled: unavailable,
+                  id: "membership_role_#{role}", data: {data_stream_scope_target: "role", action: "data-stream-scope#pickRole"} %>
+            <%= label_tag "membership_role_#{role}", class: "fr-label" do %>
+              <%= t("portail.memberships.roles.#{role}") %>
+              <span class="fr-hint-text"><%= t("portail.memberships.role_rights.#{role}").upcase_first %></span>
+              <% if unavailable %><span class="fr-hint-text"><%= t("portail.memberships.form.member_unavailable") %></span><% end %>
+            <% end %>
+          </div>
+        </div>
+      <% end %>
+      <% if role_errors.any? %>
+        <div class="fr-messages-group" id="membership-role-messages" aria-live="polite">
+          <% role_errors.each do |message| %>
+            <p class="fr-message fr-message--error"><%= message %></p>
           <% end %>
         </div>
-      </div>
-    <% end %>
-    <% if role_errors.any? %>
-      <div class="fr-messages-group" id="membership-role-messages" aria-live="polite">
-        <% role_errors.each do |message| %>
-          <p class="fr-message fr-message--error"><%= message %></p>
-        <% end %>
-      </div>
-    <% end %>
-  </fieldset>
+      <% end %>
+    </fieldset>
+  <% else %>
+    <div class="fr-mb-3w" id="membership-own-role">
+      <p class="fr-text--bold fr-mb-1v"><%= Membership.human_attribute_name(:role) %></p>
+      <%= membership_role(membership) %>
+      <p class="fr-message fr-message--info fr-mt-1w fr-mb-0"><%= t("portail.memberships.form.own_role_notice") %></p>
+    </div>
+  <% end %>
 
   <%# Un fieldset en erreur se relie à son message, comme l'écrit le DSFR. La note des flux proposés,
       hors de la légende, lui est reliée par `aria-describedby` : elle reste annoncée avec le groupe. %>

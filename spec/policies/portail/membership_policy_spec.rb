@@ -20,7 +20,7 @@ RSpec.describe Portail::MembershipPolicy do
 
   def update?(target) = described_class.new(membership, target).update?
 
-  def update_access?(target) = described_class.new(membership, target).update_access?
+  def update_role?(target) = described_class.new(membership, target).update_role?
 
   def addition_to(organization_link) = organization_link.memberships.build(email: "alice.martin@ville.fr", data_stream_codes: ["CERTDC"])
 
@@ -58,12 +58,12 @@ RSpec.describe Portail::MembershipPolicy do
       end
     end
 
-    describe "#update? and #update_access?" do
+    describe "#update? and #update_role?" do
       it "refuses the update of a colleague, and of himself" do
         colleague = colleague_of(membership)
 
-        expect([update?(colleague), update_access?(colleague)]).to eq([false, false])
-        expect([update?(membership), update_access?(membership)]).to eq([false, false])
+        expect([update?(colleague), update_role?(colleague)]).to eq([false, false])
+        expect([update?(membership), update_role?(membership)]).to eq([false, false])
       end
     end
 
@@ -114,21 +114,21 @@ RSpec.describe Portail::MembershipPolicy do
       end
     end
 
-    describe "#update? and #update_access?" do
-      it "accepts the update of a colleague, his access included" do
+    describe "#update? and #update_role?" do
+      it "accepts the update of a colleague, his role and access included" do
         colleague = colleague_of(membership)
 
-        expect([update?(colleague), update_access?(colleague)]).to eq([true, true])
+        expect([update?(colleague), update_role?(colleague)]).to eq([true, true])
       end
 
       # Ses coordonnées oui, jamais son propre rôle, ses habilitations ni son état actif.
-      it "accepts the update of his own contact details only" do
-        expect([update?(membership), update_access?(membership)]).to eq([true, false])
+      it "accepts the update of his own contact details and habilitations, not of his role nor his access" do
+        expect([update?(membership), update_role?(membership)]).to eq([true, false])
       end
 
       it "refuses the update of an agent of another organisation, even sharing the SIRET" do
         [create(:membership), same_siret_outsider_of(membership)].each do |outsider|
-          expect([update?(outsider), update_access?(outsider)]).to eq([false, false])
+          expect([update?(outsider), update_role?(outsider)]).to eq([false, false])
         end
       end
     end
@@ -181,21 +181,21 @@ RSpec.describe Portail::MembershipPolicy do
       end
     end
 
-    describe "#update? and #update_access?" do
-      it "accepts the update of a colleague, his access included" do
+    describe "#update? and #update_role?" do
+      it "accepts the update of a colleague, his role and access included" do
         colleague = colleague_of(membership)
 
-        expect([update?(colleague), update_access?(colleague)]).to eq([true, true])
+        expect([update?(colleague), update_role?(colleague)]).to eq([true, true])
       end
 
       # Ses coordonnées oui, jamais son propre rôle, ses habilitations ni son état actif.
-      it "accepts the update of his own contact details only" do
-        expect([update?(membership), update_access?(membership)]).to eq([true, false])
+      it "accepts the update of his own contact details and habilitations, not of his role nor his access" do
+        expect([update?(membership), update_role?(membership)]).to eq([true, false])
       end
 
       it "refuses the update of an agent of another organisation, even sharing the SIRET" do
         [create(:membership), same_siret_outsider_of(membership)].each do |outsider|
-          expect([update?(outsider), update_access?(outsider)]).to eq([false, false])
+          expect([update?(outsider), update_role?(outsider)]).to eq([false, false])
         end
       end
     end

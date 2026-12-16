@@ -544,7 +544,7 @@ fr:
         modification:
           heading: Modifier cet agent
           lead: Sa fonction, ses téléphones, son rôle, ses habilitations et son accès au portail.
-          own_lead: "Votre fonction et vos téléphones. Votre rôle, vos habilitations et votre accès au portail se modifient par un autre administrateur local de la structure."
+          own_lead: "Votre fonction, vos téléphones et vos habilitations. Votre rôle et votre accès au portail se modifient par un autre administrateur local de la structure."
           unlocked: Vous pouvez modifier des agents jusqu'à %{time}. Ensuite, il faudra de nouveau confirmer votre connexion avec ProConnect.
           edit: Modifier
       new:
@@ -570,6 +570,7 @@ fr:
         api_data_streams_hint: "Seuls sont proposés les flux reçus par le portail ou dont le canal n'est pas encore choisi. Les flux reçus par l'API n'apparaissent pas : leurs télédossiers sont traités dans le logiciel métier."
         no_grantable_data_stream: "Aucun flux à proposer : seul un administrateur local peut être ajouté."
         member_unavailable: "Indisponible : aucun flux à proposer."
+        own_role_notice: "Vous ne pouvez pas modifier votre propre rôle ni votre accès au portail : un autre administrateur local de la structure peut le faire."
         # Un badge sur la ligne du flux, expliqué une fois sous les cases : toutes gardent la même hauteur.
         data_stream_not_in_force: L'habilitation ne donnera accès aux télédossiers qu'une fois l'abonnement actif.
         data_stream_channel_undecided: L'habilitation ne donnera accès aux télédossiers que si l'abonnement est activé par le portail.
@@ -594,8 +595,6 @@ fr:
         no_grantable_data_stream: "Aucun flux à proposer : l'agent ne peut être qu'administrateur local."
         no_grantable_data_stream_member: "Aucun flux à proposer : un membre doit être habilité sur au moins un flux. Pour enregistrer, choisissez le rôle d'administrateur local."
         submit: Enregistrer les modifications
-      own_access_section:
-        notice: "Vous ne pouvez pas modifier votre propre rôle ni vos habilitations : un autre administrateur local de la structure peut le faire."
       portal_access_section:
         title: Accès au portail
         active_hint: Un agent désactivé ne peut plus se connecter au titre de la structure, et ses sessions ouvertes sont fermées. Son rôle et ses habilitations sont conservés.

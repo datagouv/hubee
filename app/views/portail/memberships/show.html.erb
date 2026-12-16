@@ -43,7 +43,7 @@
     <span class="fr-icon-edit-line fr-mr-1w" aria-hidden="true"></span><%= t(".modification.heading") %>
   </h2>
   <p class="fr-mb-2w">
-    <%= t(policy([:portail, @membership]).update_access? ? ".modification.lead" : ".modification.own_lead") %>
+    <%= t(policy([:portail, @membership]).update_role? ? ".modification.lead" : ".modification.own_lead") %>
   </p>
   <% if @modification.unlocked? %>
     <div class="fr-alert fr-alert--info fr-alert--sm fr-mb-2w">

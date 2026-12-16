@@ -71,20 +71,21 @@ module Portail
       @modification = modification_status(margin: 5.minutes)
       return redirect_to_confirmation unless @modification.unlocked?
 
-      read_access
+      read_subscriptions
     end
 
-    # Le rôle, les habilitations et l'état actif de son propre rattachement ne sont pas seulement absents du
-    # formulaire : envoyés quand même, la requête est refusée sans rien écrire.
+    # Le rôle et l'état actif de son propre rattachement ne sont pas seulement absents du formulaire : envoyés
+    # quand même, la requête est refusée sans rien écrire.
     def update
       authorize [:portail, @membership]
-      authorize [:portail, @membership], :update_access? if access_submitted?
-      return if access_editable? && !read_subscriptions
+      authorize [:portail, @membership], :update_role? if role_submitted?
+      data_stream_codes = submitted_data_stream_codes
+      return if data_stream_codes && !read_subscriptions
 
       @data_stream_scope = data_stream_scope
-      result = Memberships::Update.call(membership: @membership, attributes: update_params,
-        data_stream_codes: (submitted_data_stream_codes if access_editable?), data_stream_scope: @data_stream_scope,
-        subscriptions: @subscriptions, actor: current_agent, request_id: request.request_id)
+      result = Memberships::Update.call(membership: @membership, attributes: update_params, data_stream_codes:,
+        data_stream_scope: @data_stream_scope, subscriptions: @subscriptions, actor: current_agent,
+        request_id: request.request_id)
       if result.success?
         return redirect_to(agent_path(@membership), notice: t(".updated", name: helpers.membership_full_name(@membership)),
           status: :see_other)
@@ -92,7 +93,8 @@ module Portail
 
       @membership.errors.add(:base, t(".last_local_administrator")) if result.error == :last_local_administrator
       @modification = modification_status
-      read_own_access unless access_editable?
+      return unless @subscriptions || read_subscriptions
+
       render :edit, status: :unprocessable_content
     end
 
@@ -104,17 +106,16 @@ module Portail
       refuse_access if @membership.nil?
     end
 
-    def access_editable? = policy([:portail, @membership]).update_access?
+    def role_editable? = policy([:portail, @membership]).update_role?
 
-    def access_submitted?
+    def role_submitted?
       fields = params[:membership]
-      params.key?(:data_stream_scope) ||
-        (fields.is_a?(ActionController::Parameters) && fields.keys.intersect?(%w[role active data_stream_codes]))
+      fields.is_a?(ActionController::Parameters) && fields.keys.intersect?(%w[role active])
     end
 
     def submitted_fields
       @submitted_fields ||= params.expect(membership: [:job_title, :phone_number, :mobile_phone_number,
-        *([:role, :active, data_stream_codes: []] if access_editable?)])
+        *([:role, :active] if role_editable?), data_stream_codes: []])
     end
 
     def update_params
@@ -131,12 +132,6 @@ module Portail
       return unless submitted_fields.key?(:data_stream_codes) || params.key?(:data_stream_scope)
 
       submitted_fields.fetch(:data_stream_codes, []).grep(String)
-    end
-
-    def read_access = access_editable? ? read_subscriptions : read_own_access
-
-    def read_own_access
-      @own_access = Memberships::Index.call(membership: current_membership)
     end
 
     def modification_status(margin: 0.seconds)
