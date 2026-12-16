@@ -353,7 +353,7 @@ Dans les trois cas suivants, l'agent est déconnecté du portail et revient à l
 
 ## 4. Administrateur local : agents
 
-Un administrateur local modifie les agents de sa structure, lui compris. Il ne modifie jamais son propre rôle, ses habilitations ni son accès au portail : un autre administrateur local de la structure, ou le support, s'en charge.
+Un administrateur local modifie les agents de sa structure, lui compris : il change ses propres coordonnées et habilitations, jamais son propre rôle ni son accès au portail ; un autre administrateur local de la structure, ou le support, s'en charge. À chaque enregistrement, les habilitations sur des flux que le formulaire ne propose plus (abonnement retiré, flux reçu par l'API) sont retirées : un agent peut ainsi perdre une habilitation devenue inutile sans qu'on l'ait décochée.
 
 Il passe par la fiche de l'agent : menu « Agents », puis le nom de l'agent. La fiche propose « S'identifier avec ProConnect » (voir [Administrateur local : vérification d'identité](#3-administrateur-local--vérification-didentité)) ; une fois la connexion confirmée, elle propose « Modifier ».
 
