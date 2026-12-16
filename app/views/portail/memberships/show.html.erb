@@ -18,7 +18,6 @@
 <h1 class="fr-mb-1w"><%= name %></h1>
 <p class="fr-text-mention--grey fr-mb-3w"><%= membership_last_connection(@membership) %></p>
 
-<%# Le récapitulatif du haut de la fiche d'un abonnement. %>
 <div class="fr-background-alt--grey fr-p-3w fr-mb-4w">
   <dl class="fr-grid-row fr-grid-row--gutters membership-summary" id="membership-summary">
     <div class="fr-col-12 fr-col-sm-6 fr-col-md-4">
@@ -36,8 +35,7 @@
   </dl>
 </div>
 
-<%# Comme les réglages d'un abonnement : sans confirmation, ProConnect d'abord, qui ramène ici. Le lien sans
-    préchargement : le formulaire lit l'amont. %>
+<%# Le lien sans préchargement : le formulaire lit l'amont. %>
 <section class="fr-border-default--grey fr-p-3w fr-mb-4w" id="membership-modification">
   <h2 class="fr-h6 fr-mb-2w">
     <span class="fr-icon-edit-line fr-mr-1w" aria-hidden="true"></span><%= t(".modification.heading") %>

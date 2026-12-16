@@ -25,10 +25,9 @@ module Portail
         # Sans attendre sa requête suivante : réactivé avant, il retrouverait sa session.
         def close_sessions = ProviderSession.where(membership_id: membership.id).delete_all
 
-        # Pas de validation du modèle : des organisations sans administrateur local existent déjà. Jugé sur la
-        # base sous verrou, pas sur l'état lu en début de requête, qu'une écriture simultanée a pu périmer : le
-        # verrou sérialise deux administrateurs qui se rétrogradent l'un l'autre, le second relit l'écriture du
-        # premier. Dans l'ordre des identifiants, pour que deux verrous ne s'attendent pas l'un l'autre.
+        # Pas de validation du modèle : des organisations sans administrateur local existent déjà. Jugé sous
+        # verrou et non sur l'état lu en début de requête : deux administrateurs qui se rétrogradent l'un l'autre
+        # sont sérialisés. Dans l'ordre des identifiants, pour que deux verrous ne s'attendent pas l'un l'autre.
         def keep_a_local_administrator
           active_local_administrators = Membership.local_administrator
             .where(organization_link_id: membership.organization_link_id, active: true).order(:id).lock.ids
@@ -39,10 +38,9 @@ module Portail
           membership.data_stream_accesses.any? { it.new_record? || it.marked_for_destruction? }
         end
 
-        # Un envoi simultané a pu ajouter ou retirer les mêmes flux depuis la lecture : l'écart, calculé sur un
-        # état périmé, heurterait l'index ou la validation d'unicité. Sous le verrou de l'agent, les habilitations
-        # sont relues et la saisie s'y applique : le dernier envoi l'emporte. Verrou pris après celui des
-        # administrateurs, dans l'ordre où l'écriture le prendrait de toute façon.
+        # Un envoi simultané a pu changer les mêmes flux : l'écart calculé sur l'état lu heurterait l'index ou la
+        # validation d'unicité. Les habilitations sont relues sous le verrou de l'agent : le dernier envoi
+        # l'emporte. Verrou pris après celui des administrateurs, dans l'ordre où l'écriture le prendrait.
         def reapply_data_stream_codes
           wanted = membership.data_stream_codes
           Membership.lock.select(:id).find(membership.id)

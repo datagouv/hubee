@@ -1,6 +1,5 @@
 <%# locals: (membership:, role_editable:, subscriptions:, data_stream_scope: nil) -%>
-<%# Les sections de l'ajout, dans le même ordre et sous les mêmes titres. Son propre rattachement n'a ni son rôle ni
-    son accès au portail à modifier. Hors Turbo, comme l'ajout : l'envoi peut partir vers ProConnect. %>
+<%# Hors Turbo, comme l'ajout : l'envoi peut partir vers ProConnect. %>
 <%= form_with model: membership, url: agent_path(membership), scope: :membership, method: :patch,
       data: {turbo: false, controller: "data-stream-scope"} do |f| %>
   <p class="fr-hint-text fr-mb-3w"><%= t("portail.memberships.form.required_notice") %></p>
