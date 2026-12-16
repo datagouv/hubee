@@ -216,7 +216,7 @@ RSpec.describe "Portail::Memberships modification", type: :request do
       end
     end
 
-    it "shows his own page locked, then unlocked, his contact details only to modify" do
+    it "shows his own page locked, then unlocked, his contact details and habilitations to modify" do
       sign_in_local_administrator(data_stream_codes: ["CERTDC"])
       stub_organisation_subscriptions
       own_lead = "Votre fonction, vos téléphones et vos habilitations. Votre rôle et votre accès au portail se " \
