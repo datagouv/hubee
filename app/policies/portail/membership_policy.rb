@@ -25,12 +25,12 @@ module Portail
       membership.local_administrator? && record.organization_link == membership.organization_link
     end
 
-    # La fiche de tout agent de l'organisation, la sienne comprise : elle mène à sa modification.
+    # La fiche mène à la modification.
     def show? = update?
 
     def edit? = update?
 
-    # Les coordonnées et les habilitations de tout agent de l'organisation, les siennes comprises.
+    # Les coordonnées et les habilitations, les siennes comprises.
     def update? = create?
 
     # Le rôle et l'état actif : jamais les siens, un autre administrateur local de la structure s'en charge.

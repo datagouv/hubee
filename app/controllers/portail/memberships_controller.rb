@@ -11,7 +11,6 @@ module Portail
       subject: -> { current_membership.organization_link_id }, return_to: -> { new_agent_path }
     # Avant le garde : on ne part pas se réauthentifier pour un agent qu'on ne pourra pas modifier.
     before_action :set_membership, only: %i[show edit update]
-    # La modification aussi, sur la même règle : la réauthentification sert 15 minutes, pour plusieurs agents d'affilée.
     requires_reauthentication :agent_update, only: :update,
       subject: -> { current_membership.organization_link_id }, return_to: -> { edit_agent_path(@membership) }
 
@@ -51,8 +50,6 @@ module Portail
       render :new, status: :unprocessable_content
     end
 
-    # La fiche porte la confirmation avec ProConnect, comme celle d'un abonnement : verrouillée, elle propose
-    # le départ, débloquée, le formulaire. Les noms des flux viennent de l'amont ; sans lui, les codes.
     def show
       authorize [:portail, @membership]
 
@@ -60,7 +57,7 @@ module Portail
       @modification = modification_status(margin: 5.minutes)
     end
 
-    # Sans garde : sans confirmation, retour à la fiche, qui la propose, sans lire l'amont.
+    # Sans garde : sans confirmation, retour à la fiche, qui la propose.
     def edit
       authorize [:portail, @membership]
 
@@ -70,8 +67,7 @@ module Portail
       read_subscriptions
     end
 
-    # Le rôle et l'état actif de son propre rattachement ne sont pas seulement absents du formulaire : envoyés
-    # quand même, la requête est refusée sans rien écrire.
+    # Son propre rôle ou état actif, envoyé quand même, est refusé sans rien écrire.
     def update
       authorize [:portail, @membership]
       authorize [:portail, @membership], :update_role? if role_submitted?
@@ -122,8 +118,8 @@ module Portail
       attributes.to_h
     end
 
-    # Ni flux ni étendue : l'envoi ne touche pas aux habilitations (nil). Le modèle lève sur un code qui n'est
-    # pas une chaîne, qu'un envoi JSON peut porter.
+    # nil : les habilitations ne changent pas. Le modèle lève sur un code qui n'est pas une chaîne, qu'un envoi
+    # JSON peut porter.
     def submitted_data_stream_codes
       return unless submitted_fields.key?(:data_stream_codes) || params.key?(:data_stream_scope)
 
@@ -156,8 +152,7 @@ module Portail
       reauthentication_status(:agent_addition, current_membership.organization_link_id, margin:)
     end
 
-    # Le refus ou la panne d'un départ vers ProConnect, revenu sur le formulaire, passe avant : c'est lui qui
-    # dit ce qui s'est passé.
+    # L'alerte d'un départ vers ProConnect refusé ou en panne passe avant : elle dit ce qui s'est passé.
     def redirect_to_confirmation
       redirect_to agent_path(@membership), alert: flash[:alert] || t("portail.memberships.edit.confirmation_required")
     end

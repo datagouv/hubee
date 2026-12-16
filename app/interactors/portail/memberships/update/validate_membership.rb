@@ -24,7 +24,6 @@ module Portail
         # Un champ laissé vide sur une valeur absente ne change rien : NULL en base, "" à l'envoi.
         def changed_attributes = context.attributes.reject { |name, value| value.blank? && membership[name].blank? }
 
-        # Sans flux reçus, les habilitations ne changent pas.
         def access_updated? = !context.data_stream_codes.nil?
 
         def validate_data_stream_codes
@@ -34,8 +33,7 @@ module Portail
 
         def grantable_codes = context.subscriptions.grantable_data_stream_codes
 
-        # Le formulaire propose les flux de l'ajout : les habilitations qu'il ne montre pas (abonnement retiré, flux
-        # reçu par l'API) sont retirées.
+        # Les habilitations que le formulaire ne montre pas (abonnement retiré, flux reçu par l'API) sont retirées.
         def assign_data_stream_codes
           membership.data_stream_codes = every_data_stream? ? [] : context.data_stream_codes
         end

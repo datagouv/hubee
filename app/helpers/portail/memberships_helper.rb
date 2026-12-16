@@ -6,9 +6,8 @@ module Portail
     include Portail::DeliveriesHelper
 
     # Le nom de famille d'abord, comme le tri, et en capitales pour qu'on ne le prenne pas pour
-    # un prénom. Les capitales ne valent qu'à l'affichage : la donnée garde sa casse. Il mène à la fiche de
-    # l'agent, comme le nom d'un abonnement ; à défaut, l'adresse, pour que le lien dise qui. Sans
-    # préchargement : la fiche lit l'amont.
+    # un prénom. Les capitales ne valent qu'à l'affichage : la donnée garde sa casse. À défaut de nom,
+    # l'adresse, pour que le lien dise qui. Sans préchargement : la fiche lit l'amont.
     #
     # Un rattachement désactivé reste listé, un badge sous le nom : l'administrateur local sait pourquoi
     # l'agent n'entre plus, et pourquoi il ne peut pas l'ajouter de nouveau. Sous le nom plutôt qu'à côté
@@ -24,7 +23,6 @@ module Portail
         class: "fr-badge fr-badge--sm fr-badge--error fr-badge--no-icon fr-mt-1v")])
     end
 
-    # Dans l'ordre de la phrase, l'adresse à défaut de nom.
     def membership_full_name(membership) = agent_full_name(membership.agent) || membership.agent.email
 
     # Le tiret de la liste à défaut de nom : l'adresse se lit déjà à côté.
@@ -44,7 +42,6 @@ module Portail
 
     def membership_job_title(membership) = membership.job_title.presence || MISSING
 
-    # Dans la liste et sur la fiche, la forme du formulaire.
     def membership_national_phone_number(membership, attribute) = PhoneNumber.national(membership.public_send(attribute)) || MISSING
 
     # Des couleurs illustratives : un rôle n'est pas un état, et le vert, le rouge ou le bleu info
