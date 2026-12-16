@@ -42,11 +42,11 @@
           <tbody>
             <% @memberships.each do |membership| %>
               <tr>
-                <td><%= membership_agent_name(membership) %></td>
+                <td><%= membership_name_cell(membership) %></td>
                 <td><%= membership_email(membership) %></td>
                 <td><%= membership_job_title(membership) %></td>
-                <td><%= membership_national_phone_number(membership, :phone_number) %></td>
-                <td><%= membership_national_phone_number(membership, :mobile_phone_number) %></td>
+                <td><%= membership_phone_number(membership, :phone_number) %></td>
+                <td><%= membership_phone_number(membership, :mobile_phone_number) %></td>
                 <td><%= membership_role(membership) %></td>
                 <td><%= membership_data_streams(membership, names: @data_streams.data_stream_names,
                       subscribed_codes: @data_streams.subscribed_data_stream_codes, api_only_codes: @data_streams.api_only_data_stream_codes,

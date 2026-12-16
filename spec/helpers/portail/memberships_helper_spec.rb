@@ -20,13 +20,13 @@ RSpec.describe Portail::MembershipsHelper, type: :helper do
     end
   end
 
-  describe "#membership_agent_name" do
-    def cell(agent, **attributes) = Capybara.string(helper.membership_agent_name(build_stubbed(:membership, agent:, **attributes)))
+  describe "#membership_name_cell" do
+    def cell(agent, **attributes) = Capybara.string(helper.membership_name_cell(build_stubbed(:membership, agent:, **attributes)))
 
     it "links its name to the page of the agent" do
       membership = build_stubbed(:membership, agent: build(:agent, first_name: "Camille", last_name: "Martin"))
 
-      expect(Capybara.string(helper.membership_agent_name(membership)))
+      expect(Capybara.string(helper.membership_name_cell(membership)))
         .to have_link("Camille Martin", href: "/agents/#{membership.id}", exact: true)
       expect(cell(build(:agent, first_name: nil, last_name: "", email: "camille.martin@example.gouv.fr")))
         .to have_link("camille.martin@example.gouv.fr", exact: true)
@@ -56,15 +56,15 @@ RSpec.describe Portail::MembershipsHelper, type: :helper do
     end
   end
 
-  describe "#membership_national_phone_number" do
+  describe "#membership_phone_number" do
     it "shows the phone in the national form of the form, overseas included, a foreign one international, or a dash" do
       membership = build(:membership, phone_number: "+33142762000", mobile_phone_number: "+262692123456")
 
-      expect(helper.membership_national_phone_number(membership, :phone_number)).to eq("01 42 76 20 00")
-      expect(helper.membership_national_phone_number(membership, :mobile_phone_number)).to eq("06 92 12 34 56")
-      expect(helper.membership_national_phone_number(build(:membership, phone_number: "+32470123456"), :phone_number))
+      expect(helper.membership_phone_number(membership, :phone_number)).to eq("01 42 76 20 00")
+      expect(helper.membership_phone_number(membership, :mobile_phone_number)).to eq("06 92 12 34 56")
+      expect(helper.membership_phone_number(build(:membership, phone_number: "+32470123456"), :phone_number))
         .to eq("+32470123456")
-      expect(helper.membership_national_phone_number(build(:membership, phone_number: nil), :phone_number)).to eq("—")
+      expect(helper.membership_phone_number(build(:membership, phone_number: nil), :phone_number)).to eq("—")
     end
   end
 
