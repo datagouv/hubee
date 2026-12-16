@@ -1087,8 +1087,8 @@ RSpec.describe "Portail::Memberships modification", type: :request do
       get "/agents"
 
       expect(response).to have_http_status(:success)
-      expect(page).to have_css("a[href='/agents/#{target.id}'][data-turbo-prefetch='false']", exact_text: "BERNARD Alice")
-      expect(page).to have_link("MARTIN Alex", href: "/agents/#{own_membership.id}")
+      expect(page).to have_css("a[href='/agents/#{target.id}'][data-turbo-prefetch='false']", exact_text: "Alice Bernard")
+      expect(page).to have_link("Alex Martin", href: "/agents/#{own_membership.id}")
       expect(page).to have_link("Ajouter un agent", href: "/agents/nouveau")
       expect(page).not_to have_css("a[href$='/modifier']")
     end

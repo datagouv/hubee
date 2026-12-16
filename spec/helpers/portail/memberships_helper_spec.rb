@@ -4,23 +4,30 @@ require "rails_helper"
 
 # Les champs d'un rattachement dans la liste des agents, chacun avec son repli.
 RSpec.describe Portail::MembershipsHelper, type: :helper do
+  describe "#membership_full_name" do
+    def full_name(agent) = helper.membership_full_name(build_stubbed(:membership, agent:))
+
+    it "names the agent first name first, keeping the one present" do
+      expect(full_name(build(:agent, first_name: "Élise", last_name: "de La Fontaine"))).to eq("Élise de La Fontaine")
+      expect(full_name(build(:agent, first_name: nil, last_name: "Martin"))).to eq("Martin")
+      expect(full_name(build(:agent, first_name: "Camille", last_name: ""))).to eq("Camille")
+    end
+
+    # Un agent ajouté au portail n'a de nom qu'à sa première connexion : l'adresse dit encore qui.
+    it "falls back to the address of the agent without a name" do
+      expect(full_name(build(:agent, first_name: nil, last_name: "", email: "camille.martin@example.gouv.fr")))
+        .to eq("camille.martin@example.gouv.fr")
+    end
+  end
+
   describe "#membership_agent_name" do
     def cell(agent, **attributes) = Capybara.string(helper.membership_agent_name(build_stubbed(:membership, agent:, **attributes)))
 
-    # Le nom de famille d'abord, en capitales comme dans une liste administrative : la liste est
-    # triée sur lui, et « Martin Thomas » ne dirait pas lequel est le prénom. Le lien mène à la fiche.
-    it "links to the page of the agent, the last name first, in capitals, keeps the one present" do
+    it "links its name to the page of the agent" do
       membership = build_stubbed(:membership, agent: build(:agent, first_name: "Camille", last_name: "Martin"))
 
       expect(Capybara.string(helper.membership_agent_name(membership)))
-        .to have_link("MARTIN Camille", href: "/agents/#{membership.id}", exact: true)
-      expect(cell(build(:agent, first_name: "Élise", last_name: "de La Fontaine"))).to have_link("DE LA FONTAINE Élise", exact: true)
-      expect(cell(build(:agent, first_name: nil, last_name: "Martin"))).to have_link("MARTIN", exact: true)
-      expect(cell(build(:agent, first_name: "Camille", last_name: nil))).to have_link("Camille", exact: true)
-    end
-
-    # Un lien « — » ne dirait pas qui il ouvre.
-    it "falls back to the address of the agent without a name" do
+        .to have_link("Camille Martin", href: "/agents/#{membership.id}", exact: true)
       expect(cell(build(:agent, first_name: nil, last_name: "", email: "camille.martin@example.gouv.fr")))
         .to have_link("camille.martin@example.gouv.fr", exact: true)
     end
@@ -30,7 +37,7 @@ RSpec.describe Portail::MembershipsHelper, type: :helper do
     it "marks a deactivated membership with a badge under the name" do
       deactivated = cell(build(:agent, first_name: "Camille", last_name: "Martin"), active: false)
 
-      expect(deactivated).to have_link("MARTIN Camille", exact: true)
+      expect(deactivated).to have_link("Camille Martin", exact: true)
       expect(deactivated).to have_css("p.fr-badge.fr-badge--error", text: "Désactivé")
     end
   end

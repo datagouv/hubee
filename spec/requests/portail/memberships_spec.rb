@@ -39,7 +39,7 @@ RSpec.describe "Portail::Memberships", type: :request do
         get "/agents"
 
         expect(response).to have_http_status(:success)
-        expect(rows.map(&:first)).to eq(["BERNARD Alice", "MARTIN Alex"])
+        expect(rows.map(&:first)).to eq(["Alice Bernard", "Alex Martin"])
       end
 
       it "lists every agent of the organisation to a local administrator without habilitation" do
@@ -50,7 +50,7 @@ RSpec.describe "Portail::Memberships", type: :request do
         get "/agents"
 
         expect(response).to have_http_status(:success)
-        expect(rows.map(&:first)).to eq(["BERNARD Alice", "MARTIN Alex"])
+        expect(rows.map(&:first)).to eq(["Alice Bernard", "Alex Martin"])
       end
 
       # Une 404 comme une page inexistante, le refus journalisé ; ni la base ni l'amont ne sont lus.
@@ -82,7 +82,7 @@ RSpec.describe "Portail::Memberships", type: :request do
         get "/agents"
 
         expect(response).to have_http_status(:success)
-        expect(rows.map(&:first)).to eq(["MARTIN Alex"])
+        expect(rows.map(&:first)).to eq(["Alex Martin"])
       end
 
       # Une seule ligne, et ce que dit le rattachement local, pas celui d'ailleurs.
@@ -96,7 +96,7 @@ RSpec.describe "Portail::Memberships", type: :request do
 
         expect(response).to have_http_status(:success)
         expect(rows.map { |row| row.values_at(0, 2, 5) })
-          .to eq([["BERNARD Alice", "Juriste", "Membre"], ["MARTIN Alex", "—", "Administrateur local"]])
+          .to eq([["Alice Bernard", "Juriste", "Membre"], ["Alex Martin", "—", "Administrateur local"]])
       end
     end
 
@@ -112,10 +112,10 @@ RSpec.describe "Portail::Memberships", type: :request do
 
       expect(response).to have_http_status(:success)
       expect(rows).to eq([
-        ["BERNARD Alice", "alice.bernard@example.gouv.fr", "Juriste", "01 23 45 67 89", "06 12 34 56 78", "Membre",
+        ["Alice Bernard", "alice.bernard@example.gouv.fr", "Juriste", "01 23 45 67 89", "06 12 34 56 78", "Membre",
           "Certificat de décès électronique", "Jamais"],
         # Sans habilitation, l'administrateur local lit ce que la structure reçoit par le portail.
-        ["MARTIN Alex", administrator.email, "—", "—", "—", "Administrateur local",
+        ["Alex Martin", administrator.email, "—", "—", "—", "Administrateur local",
           "AECCertificat de décès électronique", I18n.l(signed_in_at, format: :long)]
       ])
     end
@@ -129,7 +129,7 @@ RSpec.describe "Portail::Memberships", type: :request do
 
       expect(response).to have_http_status(:success)
       expect(rows.map { |row| row.values_at(0, 3, 4) })
-        .to eq([["BERNARD Alice", "+32470123456", "06 92 12 34 56"], ["MARTIN Alex", "—", "—"]])
+        .to eq([["Alice Bernard", "+32470123456", "06 92 12 34 56"], ["Alex Martin", "—", "—"]])
     end
 
     # NULL en dernier : un agent dont l'import n'a pas donné le nom ne passe pas devant.
@@ -145,7 +145,7 @@ RSpec.describe "Portail::Memberships", type: :request do
 
       expect(response).to have_http_status(:success)
       expect(rows.map(&:first))
-        .to eq(["ARNAUD Bruno", "ARNAUD Zoé", "BERNARD Alice", "MARTIN Alex", "sans.nom@example.gouv.fr"])
+        .to eq(["Bruno Arnaud", "Zoé Arnaud", "Alice Bernard", "Alex Martin", "sans.nom@example.gouv.fr"])
     end
 
     # Une habilitation sur un flux abonné seulement par l'API est dite telle : elle n'ouvre aucun télédossier
