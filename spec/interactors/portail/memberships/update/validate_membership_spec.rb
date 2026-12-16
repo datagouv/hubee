@@ -56,18 +56,16 @@ RSpec.describe Portail::Memberships::Update::ValidateMembership do
         "mobile_phone_number" => nil, "active" => true, "data_stream_codes" => ["AEC", "CERTDC"])
     end
 
-    # Ce que l'ajout ne proposerait pas ne s'affiche pas : ni retiré, ni à recocher.
-    it "keeps the habilitations the form does not propose" do
+    it "removes the habilitations the form does not propose" do
       membership = create(:membership, data_stream_codes: ["CERTDC", "DEMO", "OUBLIE"])
 
       result = update(membership, data_stream_codes: ["AEC"])
 
       expect(result).to be_success
-      expect(membership.data_stream_codes).to contain_exactly("AEC", "DEMO", "OUBLIE")
+      expect(membership.data_stream_codes).to eq(["AEC"])
     end
 
-    # Tous les flux couvrent les flux conservés : la liste vide.
-    it "gives every data stream to a local administrator, the habilitations kept included" do
+    it "gives every data stream to a local administrator, the habilitations the form does not propose removed" do
       membership = create(:membership, data_stream_codes: ["CERTDC", "DEMO"])
 
       result = update(membership, attributes: {role: "local_administrator"}, data_stream_codes: [], data_stream_scope: "all")
@@ -76,11 +74,22 @@ RSpec.describe Portail::Memberships::Update::ValidateMembership do
       expect(membership.data_stream_codes).to eq([])
     end
 
-    it "keeps a member with the habilitations the form does not propose only" do
-      membership = create(:membership, data_stream_codes: ["CERTDC", "DEMO"])
+    it "stops a member left with only habilitations the form does not propose" do
+      membership = create(:membership, data_stream_codes: ["DEMO", "OUBLIE"])
 
-      expect(update(membership, data_stream_codes: [])).to be_success
-      expect(membership.data_stream_codes).to eq(["DEMO"])
+      result = update(membership, data_stream_codes: [])
+
+      expect(result).to be_failure
+      expect(membership.errors.details).to eq(data_stream_codes: [{error: :required_for_member}])
+    end
+
+    it "stops a habilitation the form does not propose sent back as it was" do
+      membership = create(:membership, data_stream_codes: ["CERTDC", "OUBLIE"])
+
+      result = update(membership, data_stream_codes: ["CERTDC", "OUBLIE"])
+
+      expect(result).to be_failure
+      expect(membership.errors.details).to eq(data_stream_codes: [{error: :not_subscribed, code: "OUBLIE"}])
     end
 
     it "stops a member left without any habilitation" do

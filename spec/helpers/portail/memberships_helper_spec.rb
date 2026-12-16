@@ -83,6 +83,17 @@ RSpec.describe Portail::MembershipsHelper, type: :helper do
     end
   end
 
+  describe "#membership_member_in_database?" do
+    it "tells a member as saved, whatever role the input chose, and not a membership being added" do
+      member = create(:membership)
+      member.role = "local_administrator"
+
+      expect(helper.membership_member_in_database?(member)).to be(true)
+      expect(helper.membership_member_in_database?(create(:membership, :local_administrator))).to be(false)
+      expect(helper.membership_member_in_database?(build(:membership))).to be(false)
+    end
+  end
+
   describe "#membership_role_rights" do
     it "puts each role name alone in bold before its rights, one role per line" do
       expect(helper.membership_role_rights).to eq(
