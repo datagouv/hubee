@@ -32,14 +32,12 @@ module Portail
           membership.errors.add(:data_stream_codes, :required_when_restricted) if restricted_without_data_stream?
         end
 
-        def codes_before = context.before.fetch("data_stream_codes")
-
         def grantable_codes = context.subscriptions.grantable_data_stream_codes
 
-        # Le formulaire propose les flux de l'ajout. Les habilitations qu'il ne montre pas (abonnement retiré,
-        # flux reçu par l'API) restent, sauf quand l'administrateur local passe à tous les flux, qui les couvre.
+        # Le formulaire propose les flux de l'ajout : les habilitations qu'il ne montre pas (abonnement retiré, flux
+        # reçu par l'API) sont retirées.
         def assign_data_stream_codes
-          membership.data_stream_codes = every_data_stream? ? [] : context.data_stream_codes + (codes_before - grantable_codes)
+          membership.data_stream_codes = every_data_stream? ? [] : context.data_stream_codes
         end
 
         def every_data_stream?
@@ -47,7 +45,7 @@ module Portail
         end
 
         # Quoi que le navigateur ait posté : ne s'ajoutent que les flux proposés.
-        def unsubscribed_codes = membership.data_stream_codes - grantable_codes - codes_before
+        def unsubscribed_codes = membership.data_stream_codes - grantable_codes
 
         def restricted_without_data_stream?
           context.data_stream_scope == "some" && membership.local_administrator? && membership.data_stream_codes.empty?

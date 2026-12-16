@@ -1,10 +1,12 @@
-<%# locals: (membership:, grantable_subscriptions:, data_stream_scope: nil, member_available: grantable_subscriptions.any?, no_grantable_notice: t("portail.memberships.form.no_grantable_data_stream")) -%>
+<%# locals: (membership:, grantable_subscriptions:, data_stream_scope: nil, no_grantable_notice: t("portail.memberships.form.no_grantable_data_stream")) -%>
 <% role_errors = membership.errors.full_messages_for(:role) %>
 <% codes_errors = membership.errors.full_messages_for(:data_stream_codes) %>
 <%# Un membre a toujours une habilitation : sans flux à proposer, seul un administrateur local s'ajoute. Le
     choix du membre reste affiché, désactivé, pour dire pourquoi il manque ; le serveur le refuse de toute
-    façon. `member_available` : à la modification, des habilitations conservées suffisent au membre. %>
-<% local_administrator = !member_available || membership.local_administrator? %>
+    façon. Un membre modifié garde son rôle choisi : pas de promotion qu'on n'aurait pas choisie. %>
+<% member_available = grantable_subscriptions.any? %>
+<% member_selectable = member_available || membership_member_in_database?(membership) %>
+<% local_administrator = !member_selectable || membership.local_administrator? %>
 <% selected_role = local_administrator ? Membership.roles[:local_administrator] : membership.role %>
 <%# Un administrateur local sans habilitation voit tous les flux de la structure : il choisit d'abord
     l'étendue, tous les flux ou certains. Tous : les cases des flux sont cachées et désactivées, l'envoi ne
@@ -27,7 +29,7 @@
     <% Membership.roles.each_key do |role| %>
       <div class="fr-fieldset__element">
         <div class="fr-radio-group">
-          <% unavailable = role == Membership.roles[:member] && !member_available %>
+          <% unavailable = role == Membership.roles[:member] && !member_selectable %>
           <%= radio_button_tag "membership[role]", role, selected_role == role, disabled: unavailable,
                 id: "membership_role_#{role}", data: {data_stream_scope_target: "role", action: "data-stream-scope#pickRole"} %>
           <%= label_tag "membership_role_#{role}", class: "fr-label" do %>

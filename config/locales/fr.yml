@@ -592,7 +592,7 @@ fr:
         name: Prénom et nom
         proconnect_notice: "Le prénom, le nom et l'adresse électronique viennent de ProConnect : ils ne se modifient pas ici."
         no_grantable_data_stream: "Aucun flux à proposer : l'agent ne peut être qu'administrateur local."
-        no_grantable_data_stream_kept: "Aucun flux à proposer : les habilitations actuelles de l'agent sont conservées."
+        no_grantable_data_stream_member: "Aucun flux à proposer : un membre doit être habilité sur au moins un flux. Pour enregistrer, choisissez le rôle d'administrateur local."
         submit: Enregistrer les modifications
       own_access_section:
         notice: "Vous ne pouvez pas modifier votre propre rôle ni vos habilitations : un autre administrateur local de la structure peut le faire."

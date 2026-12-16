@@ -30,11 +30,9 @@
   <%= render "contact_section", f:, membership: %>
 
   <% if access_editable %>
-    <% grantable_codes = subscriptions.grantable_data_stream_codes %>
-    <% member_available = grantable_codes.any? || membership.data_stream_codes.difference(grantable_codes).any? %>
     <%= render "access_section", membership:, grantable_subscriptions: subscriptions.grantable_subscriptions,
-          data_stream_scope:, member_available:,
-          no_grantable_notice: t(member_available ? ".no_grantable_data_stream_kept" : ".no_grantable_data_stream") %>
+          data_stream_scope:,
+          no_grantable_notice: t(membership_member_in_database?(membership) ? ".no_grantable_data_stream_member" : ".no_grantable_data_stream") %>
     <%= render "portal_access_section", membership: %>
   <% else %>
     <%= render "own_access_section", membership:, own_access: %>

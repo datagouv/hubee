@@ -61,6 +61,11 @@ module Portail
 
     def membership_every_data_stream?(membership) = Access::DataStreamPerimeter.unrestricted?(membership)
 
+    # Le rôle enregistré, et non celui qu'une saisie refusée a pu choisir.
+    def membership_member_in_database?(membership)
+      membership.persisted? && membership.role_in_database == Membership.roles.fetch(:member)
+    end
+
     def membership_role_rights
       safe_join(Membership.roles.each_key.map do |role|
         safe_join([tag.strong(t("portail.memberships.roles.#{role}")), " : ", t("portail.memberships.role_rights.#{role}")])

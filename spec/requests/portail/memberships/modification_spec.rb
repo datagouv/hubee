@@ -42,6 +42,12 @@ RSpec.describe "Portail::Memberships modification", type: :request do
     patch "/agents/#{membership.id}", params: {membership: fields, data_stream_scope:}.compact
   end
 
+  def stub_api_only_subscriptions
+    allow(Portail::HubAPI::Subscriptions).to receive(:list).and_return(build(:portail_subscription_list, subscriptions: [
+      build(:portail_subscription, data_stream_code: "DEMO_API", access_mode: "api")
+    ]))
+  end
+
   def written = [Membership.count, DataStreamAccess.count, Event.count, Membership.maximum(:updated_at)]
 
   def section_titles = page.all("form section.fr-border-default--grey > h2").map(&:text)
@@ -349,25 +355,24 @@ RSpec.describe "Portail::Memberships modification", type: :request do
       expect(page.all("input[name='membership[data_stream_codes][]']").map { it[:value] }).to eq(["AEC", "CERTDC"])
     end
 
-    # L'organisation ne reçoit ses flux que par l'API : la note le dit, que l'agent puisse rester membre par ses
-    # habilitations conservées ou ne puisse être qu'administrateur local.
-    it "tells there is no data stream to propose in an organisation without any" do
+    # L'organisation ne reçoit ses flux que par l'API : un membre garde son rôle choisi, la note dit quoi faire.
+    it "tells there is no data stream to propose in an organisation without any, the current role chosen" do
       sign_in_with_proof
       member = colleague(data_stream_codes: ["DEMO_API"])
       administrator = colleague(email: "zoe@ville.fr", role: "local_administrator", data_stream_codes: [])
-      allow(Portail::HubAPI::Subscriptions).to receive(:list).and_return(build(:portail_subscription_list, subscriptions: [
-        build(:portail_subscription, data_stream_code: "DEMO_API", access_mode: "api")
-      ]))
+      stub_api_only_subscriptions
 
       get "/agents/#{member.id}/modifier"
 
-      expect(page).to have_checked_field("Membre")
+      expect(page).to have_field("Membre", type: "radio", disabled: false, checked: true)
       expect(page).to have_css("#membership-data-stream-codes .fr-message--info",
-        text: "Aucun flux à proposer : les habilitations actuelles de l'agent sont conservées.")
+        text: "Aucun flux à proposer : un membre doit être habilité sur au moins un flux. Pour enregistrer, " \
+          "choisissez le rôle d'administrateur local.")
 
       get "/agents/#{administrator.id}/modifier"
 
       expect(page).to have_field("Membre", type: "radio", disabled: true, checked: false)
+      expect(page).to have_checked_field("Administrateur local")
       expect(page).to have_css("#membership-data-stream-codes .fr-message--info",
         text: "Aucun flux à proposer : l'agent ne peut être qu'administrateur local.")
     end
@@ -683,14 +688,17 @@ RSpec.describe "Portail::Memberships modification", type: :request do
         .to all(contain_exactly("CERTDC", "AEC"))
     end
 
-    it "keeps the habilitations the form does not propose" do
+    it "removes the habilitations the form does not propose, traced, even when only a phone changes" do
       sign_in_with_proof
       target = colleague(data_stream_codes: ["CERTDC", "OUBLIE"])
       stub_organisation_subscriptions
 
-      modify(target, data_stream_codes: ["AEC"])
+      modify(target, phone_number: "01 42 76 20 00", role: "member", data_stream_codes: ["", "CERTDC"])
 
-      expect(target.reload.data_stream_codes).to contain_exactly("AEC", "OUBLIE")
+      expect(response).to redirect_to(agent_path(target))
+      expect(target.reload.data_stream_codes).to eq(["CERTDC"])
+      expect(Event.sole.metadata).to include("before" => include("data_stream_codes" => ["CERTDC", "OUBLIE"]),
+        "after" => include("data_stream_codes" => ["CERTDC"]))
     end
 
     it "writes no trace when nothing changes" do
@@ -949,6 +957,22 @@ RSpec.describe "Portail::Memberships modification", type: :request do
         expect(response).to have_http_status(:unprocessable_content)
         expect(page).to have_css("#membership-data-stream-codes-messages .fr-message--error",
           text: "Habilitations doit compter au moins un flux pour un membre")
+      end
+
+      # Pas de promotion sans la choisir : le membre reste membre, l'administrateur choisit en connaissance de cause.
+      it "refuses a member without any data stream to propose, sent back as displayed, writing nothing" do
+        sign_in_with_proof
+        target = colleague(data_stream_codes: ["DEMO_API"])
+        stub_api_only_subscriptions
+        get "/agents/#{target.id}/modifier"
+
+        expect { submit_displayed_form(target) { nil } }.not_to change { written }
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(page).to have_css("#membership-data-stream-codes-messages .fr-message--error",
+          text: "Habilitations doit compter au moins un flux pour un membre")
+        expect(page).to have_field("Membre", type: "radio", disabled: false, checked: true)
+        expect(target.reload).to have_attributes(role: "member", data_stream_codes: ["DEMO_API"])
       end
 
       it "refuses a local administrator restricted to some data streams with none checked" do

@@ -357,6 +357,8 @@ Un administrateur local modifie les agents de sa structure, lui compris. Il ne m
 
 Il passe par la fiche de l'agent : menu « Agents », puis le nom de l'agent. La fiche propose « S'identifier avec ProConnect » (voir [Administrateur local : vérification d'identité](#3-administrateur-local--vérification-didentité)) ; une fois la connexion confirmée, elle propose « Modifier ».
 
+Dans une structure qui ne reçoit aucun flux par le portail, le formulaire d'un membre indique « Aucun flux à proposer : un membre doit être habilité sur au moins un flux. Pour enregistrer, choisissez le rôle d'administrateur local. » Enregistré sans changer le rôle, il est refusé sous les habilitations (« Habilitations doit compter au moins un flux pour un membre ») et rien n'est modifié : le portail ne fait jamais passer un agent administrateur local sans que ce rôle ait été choisi.
+
 ### Pour modifier un agent, confirmez d'abord votre connexion avec ProConnect
 
 ![Bandeau « Pour modifier un agent, confirmez d'abord votre connexion avec ProConnect »](captures/modification-agent-confirmation-requise.png)
