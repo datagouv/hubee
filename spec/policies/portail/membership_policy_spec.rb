@@ -5,8 +5,8 @@ require "rails_helper"
 # La liste des agents regarde l'administrateur local seul, et ses habilitations par flux n'y
 # changent rien. Les rattachements sont locaux : le scope est la borne elle-même, et une
 # organisation qui partage le SIRET n'en fait pas partie. L'ajout juge le rattachement construit : il doit
-# être de l'organisation de l'administrateur, lien contre lien. La modification aussi ; le rôle, les
-# habilitations et l'état actif ne se modifient que sur le rattachement d'un autre.
+# être de l'organisation de l'administrateur, lien contre lien. La modification aussi ; le rôle et l'état
+# actif ne se modifient que sur le rattachement d'un autre.
 RSpec.describe Portail::MembershipPolicy do
   def scope = described_class::Scope.new(membership, Membership.all).resolve
 
@@ -121,7 +121,7 @@ RSpec.describe Portail::MembershipPolicy do
         expect([update?(colleague), update_role?(colleague)]).to eq([true, true])
       end
 
-      # Ses coordonnées oui, jamais son propre rôle, ses habilitations ni son état actif.
+      # Ses coordonnées et ses habilitations oui, jamais son propre rôle ni son état actif.
       it "accepts the update of his own contact details and habilitations, not of his role nor his access" do
         expect([update?(membership), update_role?(membership)]).to eq([true, false])
       end
@@ -188,7 +188,7 @@ RSpec.describe Portail::MembershipPolicy do
         expect([update?(colleague), update_role?(colleague)]).to eq([true, true])
       end
 
-      # Ses coordonnées oui, jamais son propre rôle, ses habilitations ni son état actif.
+      # Ses coordonnées et ses habilitations oui, jamais son propre rôle ni son état actif.
       it "accepts the update of his own contact details and habilitations, not of his role nor his access" do
         expect([update?(membership), update_role?(membership)]).to eq([true, false])
       end

@@ -195,7 +195,7 @@ Quand aucun flux ne remplit ces deux conditions, la liste est remplacée par un 
 
 À la connexion, si la structure ne reçoit aucun flux par le portail, l'administrateur local arrive directement sur « Abonnements » plutôt que sur la liste des télédossiers. Sans aucun abonnement, cette page affiche « Votre structure n'a aucun abonnement. »
 
-**Que répondre :** le lien mène aux abonnements de la structure : la colonne « Accès » dit si chacun est reçu par le portail ou par l'API, la colonne « État » s'il est actif. Des abonnements par l'API sont normaux : leurs télédossiers sont traités dans le logiciel métier de la structure. Des habilitations qui excluent les flux reçus par le portail (menu « Agents », colonne « Flux habilités ») : un autre administrateur local de la structure peut les modifier, l'administrateur local ne modifie pas les siennes. Aucun abonnement, un abonnement inactif, ou aucun autre administrateur local : remonter à l'équipe HubEE.
+**Que répondre :** le lien mène aux abonnements de la structure : la colonne « Accès » dit si chacun est reçu par le portail ou par l'API, la colonne « État » s'il est actif. Des abonnements par l'API sont normaux : leurs télédossiers sont traités dans le logiciel métier de la structure. Des habilitations qui excluent les flux reçus par le portail (menu « Agents », colonne « Flux habilités ») : l'administrateur local peut modifier les siennes, ou un autre administrateur local de la structure. Aucun abonnement ou un abonnement inactif : remonter à l'équipe HubEE.
 
 <sub>Clés : `portail.deliveries.index.failures.no_portal_data_stream`, `portail.subscriptions.index.empty` · HTTP 200</sub>
 
