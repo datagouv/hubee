@@ -60,7 +60,7 @@ module Portail
     def show
       authorize [:portail, @membership]
 
-      @data_streams = Memberships::Index.call(membership: current_membership)
+      @data_streams = Memberships::Show.call(membership: current_membership)
       @modification = modification_status(margin: 5.minutes)
     end
 

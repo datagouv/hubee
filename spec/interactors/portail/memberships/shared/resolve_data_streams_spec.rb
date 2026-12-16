@@ -4,7 +4,7 @@ require "rails_helper"
 
 # Les abonnements de l'organisation nomment les flux et disent lesquels elle reçoit. Une
 # information d'affichage : sans eux, la liste des agents reste servie.
-RSpec.describe Portail::Memberships::Index::ResolveDataStreams do
+RSpec.describe Portail::Memberships::Shared::ResolveDataStreams do
   it "names the data streams and lists those the organisation subscribes to" do
     membership = create(:membership, :local_administrator,
       organization_link: create(:organization_link, siret: "22770001000019", insee_code: "77372"))

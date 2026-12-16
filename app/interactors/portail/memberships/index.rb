@@ -5,7 +5,7 @@ module Portail
     class Index
       include Interactor::Organizer
 
-      organize Index::ResolveDataStreams
+      organize Shared::ResolveDataStreams
     end
   end
 end

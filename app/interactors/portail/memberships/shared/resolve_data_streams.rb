@@ -2,7 +2,7 @@
 
 module Portail
   module Memberships
-    class Index
+    module Shared
       # Le nom de chaque flux, ceux que l'organisation reçoit, et ceux qu'elle ne reçoit que par l'API : de
       # quoi signaler une habilitation hors abonnement, ou sans télédossier au portail. Ceux qu'elle reçoit par
       # le portail : le périmètre réel d'un administrateur local sans habilitation.
