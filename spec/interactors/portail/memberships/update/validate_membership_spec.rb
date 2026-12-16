@@ -47,15 +47,6 @@ RSpec.describe Portail::Memberships::Update::ValidateMembership do
       expect(membership).to have_attributes(role: "local_administrator", active: false, data_stream_codes: ["AEC"])
     end
 
-    it "remembers the traced state before the update" do
-      membership = create(:membership, job_title: "Juriste", data_stream_codes: ["CERTDC", "AEC"])
-
-      result = update(membership, attributes: {job_title: "Greffière"}, data_stream_codes: ["CERTDC"])
-
-      expect(result.before).to eq("role" => "member", "job_title" => "Juriste", "phone_number" => nil,
-        "mobile_phone_number" => nil, "active" => true, "data_stream_codes" => ["AEC", "CERTDC"])
-    end
-
     it "removes the habilitations the form does not propose" do
       membership = create(:membership, data_stream_codes: ["CERTDC", "DEMO", "OUBLIE"])
 

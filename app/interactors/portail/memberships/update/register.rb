@@ -10,17 +10,26 @@ module Portail
 
         def call
           ActiveRecord::Base.transaction do
+            lock_agent
+            before = stored_state
             keep_a_local_administrator unless membership.local_administrator? && membership.active?
             reapply_data_stream_codes if data_stream_codes_changed?
             membership.save!
             close_sessions if membership.saved_change_to_active?(from: true, to: false)
-            trace
+            trace(before)
           end
         end
 
         private
 
         def membership = context.membership
+
+        # Le verrou de l'API et de l'ajout, pris avant tout autre comme eux : une écriture sur l'agent attend
+        # l'autre, et ce qui suit se lit après elle.
+        def lock_agent = Agent.lock.select(:id).find(membership.agent_id)
+
+        # En base : le rattachement en mémoire a été lu avant le verrou.
+        def stored_state = Update.traced_state(Membership.includes(:data_stream_accesses).find(membership.id))
 
         # Sans attendre sa requête suivante : réactivé avant, il retrouverait sa session.
         def close_sessions = ProviderSession.where(membership_id: membership.id).delete_all
@@ -40,22 +49,21 @@ module Portail
 
         # Un envoi simultané a pu changer les mêmes flux : l'écart calculé sur l'état lu heurterait l'index ou la
         # validation d'unicité. Les habilitations sont relues sous le verrou de l'agent : le dernier envoi
-        # l'emporte. Verrou pris après celui des administrateurs, dans l'ordre où l'écriture le prendrait.
+        # l'emporte.
         def reapply_data_stream_codes
           wanted = membership.data_stream_codes
-          Membership.lock.select(:id).find(membership.id)
           membership.data_stream_accesses.reload
           membership.data_stream_codes = wanted
         end
 
-        def trace
-          after = Update.traced_state(membership)
-          changed = after.keys.reject { context.before[it] == after[it] }
+        def trace(before)
+          after = stored_state
+          changed = after.keys.reject { before[it] == after[it] }
           return if changed.empty?
 
           Event.create!(eventable: membership, event_type: "membership.updated", metadata: {
             **context.origin, **membership.event_subject,
-            before: context.before.slice(*changed), after: after.slice(*changed)
+            before: before.slice(*changed), after: after.slice(*changed)
           })
         end
       end

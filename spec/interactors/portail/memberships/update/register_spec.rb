@@ -13,12 +13,11 @@ RSpec.describe Portail::Memberships::Update::Register do
       create(:membership, agent: create(:agent, email: "alice.martin@ville.fr"), organization_link:, **attributes)
     end
 
-    # L'état d'avant, puis la saisie : ce que ValidateMembership a laissé.
+    # La saisie : ce que ValidateMembership a laissé.
     def register(membership, attributes: {}, data_stream_codes: nil)
-      before = Portail::Memberships::Update.traced_state(membership)
       membership.assign_attributes(attributes)
       membership.data_stream_codes = data_stream_codes if data_stream_codes
-      described_class.call(membership:, before:, origin:)
+      described_class.call(membership:, origin:)
     end
 
     def traces = Event.order(:created_at).pluck(:event_type, :eventable_type, :eventable_id, :metadata)
@@ -61,19 +60,17 @@ RSpec.describe Portail::Memberships::Update::Register do
     end
 
     # Un envoi simultané a écrit après la lecture de celui-ci, ajoutant le même flux et un autre : le dernier
-    # envoi l'emporte, sans heurter l'unicité des habilitations.
-    it "applies the data streams sent over those a simultaneous write has just changed" do
-      membership = colleague(data_stream_codes: ["CERTDC", "RECENSEMENT"])
-      before = Portail::Memberships::Update.traced_state(membership)
+    # envoi l'emporte, sans heurter l'unicité des habilitations. La trace part de ce que l'autre a écrit.
+    it "applies the data streams sent over those a simultaneous write has just changed, tracing from its state" do
+      membership = colleague(job_title: "Juriste", data_stream_codes: ["CERTDC", "RECENSEMENT"])
       membership.data_stream_codes = ["CERTDC", "AEC"]
-      Membership.find(membership.id).update!(data_stream_codes: ["CERTDC", "AEC", "ETAT-CIVIL"])
+      Membership.find(membership.id).update!(job_title: "Greffière", data_stream_codes: ["CERTDC", "AEC", "ETAT-CIVIL"])
 
-      result = described_class.call(membership:, before:, origin:)
+      result = described_class.call(membership:, origin:)
 
       expect(result).to be_success
-      expect(DataStreamAccess.where(membership_id: membership.id).pluck(:data_stream_code))
-        .to contain_exactly("AEC", "CERTDC")
-      expect(traces.sole.last).to include("before" => {"data_stream_codes" => ["CERTDC", "RECENSEMENT"]},
+      expect(membership.reload).to have_attributes(job_title: "Greffière", data_stream_codes: contain_exactly("AEC", "CERTDC"))
+      expect(traces.sole.last).to include("before" => {"data_stream_codes" => ["AEC", "CERTDC", "ETAT-CIVIL"]},
         "after" => {"data_stream_codes" => ["AEC", "CERTDC"]})
     end
 

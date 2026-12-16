@@ -9,7 +9,6 @@ module Portail
         include Interactor
 
         def call
-          context.before = Update.traced_state(membership)
           membership.assign_attributes(changed_attributes)
           assign_data_stream_codes if access_updated?
           membership.validate
