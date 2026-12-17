@@ -811,6 +811,7 @@ fr:
         title: "Modifier l'abonnement %{data_stream} - HubEE"
         heading: Modifier l'abonnement
         unlocked: "Identité vérifiée jusqu'à %{time}. Vous pouvez enregistrer une modification, une fois. Ensuite, il faudra de nouveau confirmer votre identité avec ProConnect."
+        unlocked_activation: Vous pouvez activer cet abonnement jusqu'à %{time}.
         back: Retour à l'abonnement
       settings_reauthentication:
         explanation: "Modifier un abonnement demande de confirmer votre identité avec ProConnect : vous serez déconnecté de ProConnect, y compris de vos autres services, puis invité à vous reconnecter."

@@ -72,6 +72,9 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
   # Tout juste validé côté HubEE : inactif, sans canal.
   def new_subscription = build(:portail_subscription, read_package: false, access_mode: nil)
 
+  # Déjà activé une fois : sa réactivation reste à l'identité vérifiée, consommée à l'envoi.
+  def inactive_subscription = build(:portail_subscription, read_package: false, access_mode: "portal")
+
   def expect_reauthentication_logout
     expect(Portail::ProConnect::Client).to receive(:reauthentication_logout_url).and_return(logout_url)
   end
@@ -157,13 +160,13 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
     end
 
     # Le formulaire ne consomme rien : seul l'envoi le fait, une fois la saisie valide.
-    it "shows the form until when the identity is verified, without consuming the proof" do
+    it "shows the form until when the activation is unlocked, without consuming the proof" do
       sign_in_with_proof(data_stream_codes: ["CERTDC"])
       serve(new_subscription, times: 2)
 
       get edit_path
 
-      expect(page).to have_text("Identité vérifiée jusqu'à 10 h 15")
+      expect(page).to have_text("Vous pouvez activer cet abonnement jusqu'à 10 h 15")
       expect(page).to have_css("form[autocomplete='off'][action='#{subscription_path}'] input[name='_method'][value='patch']",
         visible: :all)
       expect(page).to have_field("Active dès aujourd'hui", type: "radio")
@@ -411,10 +414,10 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       expect(response).to have_http_status(:not_found)
     end
 
-    # Le garde part de la requête interceptée : l'abonnement et la page de retour en viennent.
-    it "departs for a reauthentication without a proof, before reading anything upstream" do
+    # L'abonnement est relu d'abord : l'action gardée en dépend.
+    it "departs for a reauthentication without a proof, after reading the subscription" do
       sign_in_local_administrator(data_stream_codes: ["CERTDC"])
-      expect(Portail::HubAPI::Subscriptions).not_to receive(:find)
+      serve
       expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
       expect_reauthentication_logout
 
@@ -460,6 +463,7 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
     it "departs for a reauthentication on a proof obtained for another subscription, without writing" do
       sign_in_local_administrator(data_stream_codes: ["CERTDC"])
       grant_settings_proof("another-subscription")
+      serve(inactive_subscription)
       expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
       expect_reauthentication_logout
 
@@ -475,7 +479,7 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       expect(Portail::HubAPI::Subscriptions).to receive(:find) do
         Portail::Access::Reauthentication.consume!(ProviderSession.granted.sole, action: :subscription_settings,
           subject_id: id)
-        build(:portail_subscription_detail, subscription: new_subscription)
+        build(:portail_subscription_detail, subscription: inactive_subscription)
       end
       expect(Portail::HubAPI::Subscriptions).not_to receive(:update)
       expect_reauthentication_logout
@@ -499,7 +503,7 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
     # Double clic, onglet resté ouvert : une preuve, une écriture.
     it "writes once per proof: a second send departs for a reauthentication without writing" do
       sign_in_with_proof(data_stream_codes: ["CERTDC"])
-      serve(new_subscription)
+      serve(inactive_subscription, times: 2)
       expect(Portail::HubAPI::Subscriptions).to receive(:update).once.and_return(build(:portail_subscription_detail))
 
       submit(activation: "reading", access_mode: "portal")
@@ -769,7 +773,7 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
     # L'écriture a été tentée : la preuve est consommée, la page le dit et propose de recommencer.
     it "says why the upstream refused, the proof consumed" do
       sign_in_with_proof(data_stream_codes: ["CERTDC"])
-      serve(new_subscription)
+      serve(inactive_subscription)
       expect(Portail::HubAPI::Subscriptions).to receive(:update)
         .and_raise(Portail::HubAPI::SubscriptionUpdateRefused.new("refused", reason: :another_active_subscription))
 
