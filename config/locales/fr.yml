@@ -492,7 +492,10 @@ fr:
     # Les courriels au support préremplis (Portail::SupportHelper#support_mail_to), par situation.
     support_requests:
       greeting: Bonjour,
-      closing: Décrivez ce que vous faisiez juste avant. Si possible, joignez une capture d'écran de la page.
+      to_fill: "[REMPLIR]"
+      agent_entries:
+        context: Contexte (actions effectuées avant le message d'erreur)
+        screenshot: Capture d'écran
       link: Écrire au support
       signed_in_organization: "SIRET %{siret}, code guichet %{insee_code}"
       facts:

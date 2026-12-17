@@ -8,6 +8,8 @@ module Portail
     SUPPORT_EMAIL = "support@hubee.numerique.gouv.fr"
     HELP_URL = "https://hubee.crisp.help/fr/"
 
+    # Ce que seul l'agent peut dire, en tête du courriel pour qu'il le voie avant d'envoyer.
+    AGENT_ENTRIES = %i[context screenshot].freeze
     # Les lignes du courriel, dans cet ordre.
     SUPPORT_REQUEST_FACTS = %i[message reason email organization siret data_stream editor delivery attachment
       time reference].freeze
@@ -46,8 +48,11 @@ module Portail
         value = support_request_fact(key, facts[key])
         "#{t("portail.support_requests.facts.#{key}")} : #{value}" if value.present?
       end
-      [t("portail.support_requests.greeting"), t("portail.support_requests.#{situation}.intro"), lines.join("\n"),
-        t("portail.support_requests.closing")].join("\n\n")
+      entries = AGENT_ENTRIES.map do |key|
+        "#{t("portail.support_requests.agent_entries.#{key}")} : #{t("portail.support_requests.to_fill")}"
+      end
+      [t("portail.support_requests.greeting"), t("portail.support_requests.#{situation}.intro"), entries.join("\n"),
+        lines.join("\n")].join("\n\n")
     end
 
     # Une ligne par fait : un retour à la ligne dans un nom de pièce ne la coupe pas.

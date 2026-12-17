@@ -2,7 +2,7 @@
 
 Sur les pages et bandeaux du [catalogue des pages d'erreur](pages-erreur.md), le lien vers le support ouvre un courriel déjà rempli. L'agent le relit avant de l'envoyer. Voici le texte de chacun, avec des données fictives.
 
-Chaque ligne n'apparaît que si le portail connaît la donnée : l'adresse et l'organisation viennent de l'agent connecté, la référence est celle de la requête, à rechercher dans les journaux.
+Les lignes « [REMPLIR] » viennent en tête : seul l'agent peut les compléter. Les autres n'apparaissent que si le portail connaît la donnée : l'adresse et l'organisation viennent de l'agent connecté, la référence est celle de la requête, à rechercher dans les journaux.
 
 ## 1. Connexion
 
@@ -17,6 +17,9 @@ Bonjour,
 
 Je n'arrive pas à me connecter au portail HubEE.
 
+Contexte (actions effectuées avant le message d'erreur) : [REMPLIR]
+Capture d'écran : [REMPLIR]
+
 Message affiché : Votre compte n'est pas reconnu
 Motif technique : unknown_agent
 Adresse de connexion : alex.martin@exemple.gouv.fr
@@ -24,8 +27,6 @@ Organisation : Mairie de Démo
 SIRET : 21750056000016
 Date et heure : 14/12/2026 à 15:42:07
 Référence : a3f1c2e4-7b9d-4c1a-9e2f-000000000001
-
-Décrivez ce que vous faisiez juste avant. Si possible, joignez une capture d'écran de la page.
 ```
 
 ### La connexion a échoué
@@ -37,10 +38,11 @@ Bonjour,
 
 Ma connexion au portail HubEE a échoué.
 
+Contexte (actions effectuées avant le message d'erreur) : [REMPLIR]
+Capture d'écran : [REMPLIR]
+
 Date et heure : 14/12/2026 à 15:42:07
 Référence : a3f1c2e4-7b9d-4c1a-9e2f-000000000002
-
-Décrivez ce que vous faisiez juste avant. Si possible, joignez une capture d'écran de la page.
 ```
 
 ## 2. Abonnements
@@ -54,13 +56,14 @@ Bonjour,
 
 Le portail ne me fournit pas les identifiants de connexion à l'API de cet abonnement.
 
+Contexte (actions effectuées avant le message d'erreur) : [REMPLIR]
+Capture d'écran : [REMPLIR]
+
 Adresse de connexion : alex.martin@exemple.gouv.fr
 Organisation : SIRET 21750056000016, code guichet 75056
 Démarche : Certificat de décès – CERTDC
 Date et heure : 14/12/2026 à 15:42:07
 Référence : a3f1c2e4-7b9d-4c1a-9e2f-000000000003
-
-Décrivez ce que vous faisiez juste avant. Si possible, joignez une capture d'écran de la page.
 ```
 
 ### Identifiants d'API indisponibles
@@ -72,13 +75,14 @@ Bonjour,
 
 Je n'arrive pas à obtenir les identifiants de connexion à l'API de cet abonnement.
 
+Contexte (actions effectuées avant le message d'erreur) : [REMPLIR]
+Capture d'écran : [REMPLIR]
+
 Adresse de connexion : alex.martin@exemple.gouv.fr
 Organisation : SIRET 21750056000016, code guichet 75056
 Démarche : Certificat de décès – CERTDC
 Date et heure : 14/12/2026 à 15:42:07
 Référence : a3f1c2e4-7b9d-4c1a-9e2f-000000000004
-
-Décrivez ce que vous faisiez juste avant. Si possible, joignez une capture d'écran de la page.
 ```
 
 ### Copie des identifiants impossible
@@ -90,13 +94,14 @@ Bonjour,
 
 Je n'arrive pas à copier les identifiants de connexion à l'API de cet abonnement.
 
+Contexte (actions effectuées avant le message d'erreur) : [REMPLIR]
+Capture d'écran : [REMPLIR]
+
 Adresse de connexion : alex.martin@exemple.gouv.fr
 Organisation : SIRET 21750056000016, code guichet 75056
 Démarche : Certificat de décès – CERTDC
 Date et heure : 14/12/2026 à 15:42:07
 Référence : a3f1c2e4-7b9d-4c1a-9e2f-000000000005
-
-Décrivez ce que vous faisiez juste avant. Si possible, joignez une capture d'écran de la page.
 ```
 
 ### Changement d'éditeur
@@ -110,13 +115,14 @@ Bonjour,
 
 J'ai changé l'éditeur de cet abonnement et je souhaite renouveler les identifiants de connexion à l'API de ma structure.
 
+Contexte (actions effectuées avant le message d'erreur) : [REMPLIR]
+Capture d'écran : [REMPLIR]
+
 Adresse de connexion : alex.martin@exemple.gouv.fr
 Organisation : SIRET 21750056000016, code guichet 75056
 Démarche : État civil – EtatCivil
 Date et heure : 14/12/2026 à 15:42:07
 Référence : a3f1c2e4-7b9d-4c1a-9e2f-000000000006
-
-Décrivez ce que vous faisiez juste avant. Si possible, joignez une capture d'écran de la page.
 ```
 
 ### Éditeur inconnu
@@ -128,14 +134,15 @@ Bonjour,
 
 L'éditeur que j'ai choisi pour cet abonnement n'est pas connu de HubEE.
 
+Contexte (actions effectuées avant le message d'erreur) : [REMPLIR]
+Capture d'écran : [REMPLIR]
+
 Adresse de connexion : alex.martin@exemple.gouv.fr
 Organisation : SIRET 21750056000016, code guichet 75056
 Démarche : État civil – EtatCivil
 Éditeur choisi : Éditeur Démo Logiciels
 Date et heure : 14/12/2026 à 15:42:07
 Référence : a3f1c2e4-7b9d-4c1a-9e2f-000000000007
-
-Décrivez ce que vous faisiez juste avant. Si possible, joignez une capture d'écran de la page.
 ```
 
 ## 3. Télédossiers
@@ -149,14 +156,15 @@ Bonjour,
 
 Je n'arrive pas à télécharger une pièce de ce télédossier.
 
+Contexte (actions effectuées avant le message d'erreur) : [REMPLIR]
+Capture d'écran : [REMPLIR]
+
 Adresse de connexion : alex.martin@exemple.gouv.fr
 Organisation : SIRET 21750056000016, code guichet 75056
 Télédossier : DGS-CERTDC-0000000000001-01
 Pièce : acte-de-deces.pdf
 Date et heure : 14/12/2026 à 15:42:07
 Référence : a3f1c2e4-7b9d-4c1a-9e2f-000000000008
-
-Décrivez ce que vous faisiez juste avant. Si possible, joignez une capture d'écran de la page.
 ```
 
 ### L'archive n'a pas pu être remise
@@ -168,13 +176,14 @@ Bonjour,
 
 Je n'arrive pas à télécharger l'archive des pièces de ce télédossier.
 
+Contexte (actions effectuées avant le message d'erreur) : [REMPLIR]
+Capture d'écran : [REMPLIR]
+
 Adresse de connexion : alex.martin@exemple.gouv.fr
 Organisation : SIRET 21750056000016, code guichet 75056
 Télédossier : DGS-CERTDC-0000000000001-01
 Date et heure : 14/12/2026 à 15:42:07
 Référence : a3f1c2e4-7b9d-4c1a-9e2f-000000000009
-
-Décrivez ce que vous faisiez juste avant. Si possible, joignez une capture d'écran de la page.
 ```
 
 ### Limite d'événements atteinte
@@ -188,13 +197,14 @@ Bonjour,
 
 Je ne peux plus agir sur ce télédossier : il ne peut plus enregistrer d'événement.
 
+Contexte (actions effectuées avant le message d'erreur) : [REMPLIR]
+Capture d'écran : [REMPLIR]
+
 Adresse de connexion : alex.martin@exemple.gouv.fr
 Organisation : SIRET 21750056000016, code guichet 75056
 Télédossier : DGS-CERTDC-0000000000001-01
 Date et heure : 14/12/2026 à 15:42:07
 Référence : a3f1c2e4-7b9d-4c1a-9e2f-000000000010
-
-Décrivez ce que vous faisiez juste avant. Si possible, joignez une capture d'écran de la page.
 ```
 
 ### Compte sans prénom ni nom
@@ -208,12 +218,13 @@ Bonjour,
 
 Mon compte ne porte ni prénom ni nom : je ne peux pas agir sur ce télédossier.
 
+Contexte (actions effectuées avant le message d'erreur) : [REMPLIR]
+Capture d'écran : [REMPLIR]
+
 Adresse de connexion : alex.martin@exemple.gouv.fr
 Organisation : SIRET 21750056000016, code guichet 75056
 Télédossier : DGS-CERTDC-0000000000001-01
 Pièce : acte-de-deces.pdf
 Date et heure : 14/12/2026 à 15:42:07
 Référence : a3f1c2e4-7b9d-4c1a-9e2f-000000000011
-
-Décrivez ce que vous faisiez juste avant. Si possible, joignez une capture d'écran de la page.
 ```
