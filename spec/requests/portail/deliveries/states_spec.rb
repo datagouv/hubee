@@ -191,7 +191,7 @@ RSpec.describe "Portail::Deliveries::States", type: :request do
       expect(mail[:subject]).to eq("Télédossier bloqué, limite d'événements atteinte")
       expect(mail[:body]).to include("Adresse de connexion : #{agent.email}\n")
       expect(mail[:body]).to include("Télédossier : DGS-CERTDC-0000000000001-01\n")
-      expect(mail[:body]).to include("Référence : #{response.headers["X-Request-Id"]}\n")
+      expect(mail[:body]).to end_with("Référence : #{response.headers["X-Request-Id"]}")
     end
 
     it "links a refused state change for an agent with no name to a prefilled mail" do

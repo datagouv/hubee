@@ -3,7 +3,7 @@
 require "rails_helper"
 
 RSpec.describe Portail::SupportHelper, type: :helper do
-  closing = "Décrivez ce que vous faisiez juste avant. Si possible, joignez une capture d'écran de la page."
+  agent_entries = "Contexte (actions effectuées avant le message d'erreur) : [REMPLIR]\nCapture d'écran : [REMPLIR]"
 
   def mail_link(html) = Capybara.string(html).find("a")
 
@@ -18,9 +18,9 @@ RSpec.describe Portail::SupportHelper, type: :helper do
 
       expect(mail_link(helper.support_mail_to(:sign_in_denied))[:href]).to start_with("mailto:support@hubee.numerique.gouv.fr?")
       expect(fields["subject"]).to eq("Connexion refusée au portail HubEE")
-      expect(fields["body"]).to start_with("Bonjour,\n\nJe n'arrive pas à me connecter au portail HubEE.\n\n")
-      expect(fields["body"]).to include("Motif technique : unknown_agent\n")
-      expect(fields["body"]).to end_with("\n\n#{closing}")
+      expect(fields["body"]).to start_with(
+        "Bonjour,\n\nJe n'arrive pas à me connecter au portail HubEE.\n\n#{agent_entries}\n\nMotif technique : unknown_agent\n"
+      )
     end
 
     it "keeps the support address as the link text by default" do
@@ -31,17 +31,17 @@ RSpec.describe Portail::SupportHelper, type: :helper do
     it "dates the request in Paris time, to the second" do
       travel_to Time.zone.local(2026, 12, 14, 15, 42, 7)
 
-      expect(mail_fields(helper.support_mail_to(:sign_in_failed))["body"]).to include("Date et heure : 14/12/2026 à 15:42:07\n")
+      expect(mail_fields(helper.support_mail_to(:sign_in_failed))["body"]).to match(/^Date et heure : 14\/12\/2026 à 15:42:07$/)
       expect(mail_fields(helper.support_mail_to(:sign_in_failed, time: 1.hour.ago))["body"])
-        .to include("Date et heure : 14/12/2026 à 14:42:07\n")
+        .to match(/^Date et heure : 14\/12\/2026 à 14:42:07$/)
     end
 
     it "adds the reference of the current request unless the page passes its own" do
       expect(helper.request).to receive(:request_id).at_least(:once).and_return("9b3c-requete-courante")
 
-      expect(mail_fields(helper.support_mail_to(:sign_in_failed))["body"]).to include("Référence : 9b3c-requete-courante\n")
+      expect(mail_fields(helper.support_mail_to(:sign_in_failed))["body"]).to match(/^Référence : 9b3c-requete-courante$/)
       expect(mail_fields(helper.support_mail_to(:sign_in_failed, reference: "7a1f-requete-en-echec"))["body"])
-        .to include("Référence : 7a1f-requete-en-echec\n")
+        .to match(/^Référence : 7a1f-requete-en-echec$/)
       expect(mail_fields(helper.support_mail_to(:sign_in_failed, reference: nil))["body"]).not_to include("Référence")
     end
 
@@ -95,7 +95,7 @@ RSpec.describe Portail::SupportHelper, type: :helper do
 
       expect(mail_link(html)[:href].length).to be < 2000
       expect(mail_fields(html)["body"]).to include("Pièce : éé")
-      expect(mail_fields(html)["body"]).to end_with(closing)
+      expect(mail_fields(html)["body"]).to include(agent_entries)
     end
   end
 end

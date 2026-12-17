@@ -310,6 +310,9 @@ RSpec.describe "Portail::Sessions", type: :request do
 
           Je n'arrive pas à me connecter au portail HubEE.
 
+          Contexte (actions effectuées avant le message d'erreur) : [REMPLIR]
+          Capture d'écran : [REMPLIR]
+
           Message affiché : Votre compte n'est pas reconnu
           Motif technique : unknown_agent
           Adresse de connexion : agent@exemple.gouv.fr
@@ -317,8 +320,6 @@ RSpec.describe "Portail::Sessions", type: :request do
           SIRET : 21750056000016
           Date et heure : 14/12/2026 à 15:42:07
           Référence : #{callback_request_id}
-
-          Décrivez ce que vous faisiez juste avant. Si possible, joignez une capture d'écran de la page.
         BODY
       )
     end
@@ -337,7 +338,7 @@ RSpec.describe "Portail::Sessions", type: :request do
       expect(response).to have_http_status(:forbidden)
       body = support_mail(Capybara.string(response.body).find_link("support@hubee.numerique.gouv.fr"))[:body]
       expect(body).to include("Adresse de connexion : agent@exemple.gouv.fr\nOrganisation : Mairie de Démo\n")
-      expect(body).to include("Date et heure : 14/12/2026 à 15:42:07\n")
+      expect(body).to end_with("Date et heure : 14/12/2026 à 15:42:07")
       expect(body).not_to include("SIRET")
       expect(body).not_to include("Référence")
     end
@@ -430,7 +431,7 @@ RSpec.describe "Portail::Sessions", type: :request do
       mail = support_mail(Capybara.string(response.body).find_link("support@hubee.numerique.gouv.fr"))
       expect(mail[:subject]).to eq("Échec de la connexion au portail HubEE")
       expect(mail[:body]).to include("Ma connexion au portail HubEE a échoué.\n")
-      expect(mail[:body]).to include("Référence : #{callback_request_id}\n")
+      expect(mail[:body]).to end_with("Référence : #{callback_request_id}")
       expect(mail[:body]).not_to include("Adresse de connexion")
     end
   end

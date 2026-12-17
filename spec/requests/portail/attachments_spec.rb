@@ -453,7 +453,7 @@ RSpec.describe "Portail::Attachments", type: :request do
       expect(mail[:body]).to include("Adresse de connexion : #{agent.email}\n" \
         "Organisation : SIRET 99999999911111, code guichet 00001\n" \
         "Télédossier : DGS-CERTDC-0000000000001-01\nPièce : certificat.pdf\n")
-      expect(mail[:body]).to include("Référence : #{response.headers["X-Request-Id"]}\n")
+      expect(mail[:body]).to end_with("Référence : #{response.headers["X-Request-Id"]}")
     end
 
     it "prefills the support mail of a full history with the delivery number and file name" do
@@ -488,7 +488,7 @@ RSpec.describe "Portail::Attachments", type: :request do
       expect(mail[:body]).to include("Mon compte ne porte ni prénom ni nom : je ne peux pas agir sur ce télédossier.\n")
       expect(mail[:body]).to include("Adresse de connexion : #{agent.email}\n")
       expect(mail[:body]).to include("Télédossier : DGS-CERTDC-0000000000001-01\nPièce : certificat.pdf\n")
-      expect(mail[:body]).to include("Référence : #{refused_request_id}\n")
+      expect(mail[:body]).to end_with("Référence : #{refused_request_id}")
     end
 
     # La matrice rôle × habilitation, sur la pièce et non déduite du détail : c'est ici que les
