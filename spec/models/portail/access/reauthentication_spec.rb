@@ -34,9 +34,10 @@ RSpec.describe Portail::Access::Reauthentication do
     expect(described_class.level(:subscription_settings)).to eq(:very_sensitive)
   end
 
-  it "classes the addition and the update of an agent as sensitive" do
+  it "classes the addition and the update of an agent, and the activation of a subscription, as sensitive" do
     expect(described_class.level(:agent_addition)).to eq(:sensitive)
     expect(described_class.level(:agent_update)).to eq(:sensitive)
+    expect(described_class.level(:subscription_activation)).to eq(:sensitive)
   end
 
   it "rejects an action that is not classed" do
@@ -46,11 +47,37 @@ RSpec.describe Portail::Access::Reauthentication do
   # La durée suit le niveau, sauf pour les réglages : un formulaire à remplir, que 5 minutes ne
   # laisseraient pas toujours le temps d'envoyer.
   describe ".window" do
-    it "gives 5 minutes to the credentials, 15 to the subscription settings and to the addition or update of an agent" do
+    it "gives 5 minutes to the credentials, 15 to the subscription settings or activation and to the addition or update of an agent" do
       expect(described_class.window(:credentials)).to eq(5.minutes)
       expect(described_class.window(:subscription_settings)).to eq(15.minutes)
       expect(described_class.window(:agent_addition)).to eq(15.minutes)
       expect(described_class.window(:agent_update)).to eq(15.minutes)
+      expect(described_class.window(:subscription_activation)).to eq(15.minutes)
+    end
+  end
+
+  # Le réglage d'un abonnement : l'activation initiale d'un flux de ACTIVATION_PROMPTED_DATA_STREAMS au
+  # second facteur, tout le reste à l'identité vérifiée.
+  describe ".subscription_action" do
+    subscriptions = {
+      "a CERTDC subscription awaiting its activation" =>
+        {attributes: {read_package: false, access_mode: nil}, action: :subscription_activation},
+      "a CERTDC subscription inactive with a channel" =>
+        {attributes: {read_package: false, access_mode: "portal"}, action: :subscription_settings},
+      "a CERTDC subscription that reads" =>
+        {attributes: {read_package: true, access_mode: "api"}, action: :subscription_settings},
+      "a CERTDC subscription with a scheduled activation" =>
+        {attributes: {read_package: false, read_package_from: 3.days.from_now, access_mode: nil},
+         action: :subscription_settings},
+      "a subscription to another data stream awaiting its activation" =>
+        {attributes: {data_stream_code: "SNATED", read_package: false, access_mode: nil}, action: :subscription_settings}
+    }
+
+    subscriptions.each do |subscription, expected|
+      it "is #{expected[:action]} for #{subscription}" do
+        expect(described_class.subscription_action(build(:portail_subscription, **expected[:attributes])))
+          .to eq(expected[:action])
+      end
     end
   end
 
@@ -58,6 +85,7 @@ RSpec.describe Portail::Access::Reauthentication do
   describe ".essential_acr" do
     it "demands a second factor for a sensitive action, a verified identity for a very sensitive one" do
       expect(described_class.essential_acr(:agent_addition)).to eq(%w[eidas0-mfa eidas1-mfa eidas2 eidas3])
+      expect(described_class.essential_acr(:subscription_activation)).to eq(%w[eidas0-mfa eidas1-mfa eidas2 eidas3])
       expect(described_class.essential_acr(:credentials)).to eq(%w[eidas1-mfa eidas2 eidas3])
     end
   end

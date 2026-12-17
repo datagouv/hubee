@@ -3,8 +3,8 @@
 <h1><%= t(".heading") %></h1>
 <p class="fr-text--lead"><%= data_stream_label(@subscription.data_stream_code, @subscription.data_stream_name) %></p>
 
-<%# Un refus ou une panne amont : l'écriture a été tentée, la preuve est consommée. Le message reste
-    lisible au-dessus du bouton qui propose de recommencer. %>
+<%# Un refus ou une panne amont : l'écriture a été tentée, la preuve des réglages est consommée (pas celle
+    d'une activation). Le message reste lisible au-dessus du bouton qui propose de recommencer. %>
 <% if @settings.errors[:base].any? %>
   <div class="fr-alert fr-alert--error fr-alert--sm fr-mb-3w" role="alert">
     <% @settings.errors.full_messages_for(:base).each do |message| %>
@@ -17,7 +17,8 @@
 <% if @settings_reauthentication.unlocked? %>
   <%# Une information, pas un succès : rien n'est encore réglé. %>
   <div class="fr-alert fr-alert--info fr-alert--sm fr-mb-3w">
-    <p><%= t(".unlocked", time: l(@settings_reauthentication.unlocked_until, format: :hour)) %></p>
+    <p><%= t(activation_prompted? ? ".unlocked_activation" : ".unlocked",
+          time: l(@settings_reauthentication.unlocked_until, format: :hour)) %></p>
   </div>
   <%= render "settings_form", settings: @settings, recipient_suggestions: %>
 <% else %>

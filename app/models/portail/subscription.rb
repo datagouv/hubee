@@ -29,6 +29,9 @@ module Portail
     # Le seul canal où un éditeur peut se connecter à la place de l'organisation.
     def api_access? = access_mode == API_ACCESS
 
+    # Jamais activé : ni lecture, ni date, ni canal. Un abonnement qui a déjà eu un canal se réactive.
+    def awaiting_activation? = !read_package && read_package_from.nil? && channel_undecided?
+
     # L'organisation lira à partir d'une date à venir : l'amont la sert, la lecture n'est pas ouverte.
     def scheduled_activation? = !read_package && read_package_from.present?
 

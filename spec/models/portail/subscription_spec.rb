@@ -68,6 +68,22 @@ RSpec.describe Portail::Subscription do
     end
   end
 
+  describe "#awaiting_activation?" do
+    # L'activation initiale seulement : un abonnement qui a déjà eu un canal se réactive, il ne s'active pas.
+    it "is true for a subscription that does not read, at no date, without a channel" do
+      expect(build(:portail_subscription, read_package: false, read_package_from: nil, access_mode: nil))
+        .to be_awaiting_activation
+    end
+
+    it "is false once the subscription reads, will read, or has a channel" do
+      expect(build(:portail_subscription, read_package: true, access_mode: nil)).not_to be_awaiting_activation
+      expect(build(:portail_subscription, read_package: false, read_package_from: 3.days.from_now, access_mode: nil))
+        .not_to be_awaiting_activation
+      expect(build(:portail_subscription, read_package: false, access_mode: "portal")).not_to be_awaiting_activation
+      expect(build(:portail_subscription, read_package: false, access_mode: "api")).not_to be_awaiting_activation
+    end
+  end
+
   # Lu, l'abonnement voyage dans le cache, la liste et les policies comme une valeur.
   describe "as a read value" do
     it "equals a subscription with the same attributes" do

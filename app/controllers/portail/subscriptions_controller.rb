@@ -4,14 +4,18 @@ module Portail
   class SubscriptionsController < Portail::BaseController
     # Un membre n'a pas à faire appeler l'amont pour une 404.
     before_action :require_local_administrator
+    # Avant le garde : l'action qu'il protège dépend de l'abonnement lu. Lu ici et réglé à l'envoi, l'état
+    # peut changer entre-temps (un autre administrateur choisit le canal) : accepté.
+    before_action :set_subscription, only: %i[show edit update]
     # Les réglages ouvrent à l'organisation les télédossiers d'un flux : très sensibles. Le garde vérifie
     # la preuve sans la consommer ; `update` la consomme juste avant d'écrire, une fois la saisie valide
-    # et non vide. Sans elle, l'administrateur part la faire et revient sur le formulaire.
-    requires_reauthentication :subscription_settings, only: :update, consume: false,
+    # et non vide. Sans elle, l'administrateur part la faire et revient sur le formulaire. L'activation
+    # initiale d'un flux poussé ne demande que le second facteur, dont la preuve ne se consomme pas.
+    requires_reauthentication :subscription_settings, only: :update, consume: false, unless: :activation_prompted?,
       subject: -> { params[:id] }, return_to: -> { edit_abonnement_path(params[:id]) }
-    # Après le garde : sans preuve, l'envoi part vers ProConnect sans lire l'amont.
-    before_action :set_subscription, only: %i[show edit update]
-    helper_method :recipient_suggestions
+    requires_reauthentication :subscription_activation, only: :update, if: :activation_prompted?,
+      subject: -> { params[:id] }, return_to: -> { edit_abonnement_path(params[:id]) }
+    helper_method :recipient_suggestions, :activation_prompted?
 
     UPDATE_FAILURE_STATUSES = {refused: :conflict, unavailable: :service_unavailable}.freeze
 
@@ -65,7 +69,7 @@ module Portail
         render_edit :unprocessable_content
       elsif @settings.changed_settings.empty?
         redirect_to abonnement_path(@subscription.id), notice: t(".unchanged"), status: :see_other
-      elsif consume_reauthentication!(:subscription_settings, @subscription.id)
+      elsif activation_prompted? || consume_reauthentication!(:subscription_settings, @subscription.id)
         save_settings
       else
         start_settings_reauthentication
@@ -125,7 +129,11 @@ module Portail
       end
     end
 
-    def settings_reauthentication = reauthentication_status(:subscription_settings, @subscription.id)
+    def settings_reauthentication = reauthentication_status(settings_action, @subscription.id)
+
+    def settings_action = Access::Reauthentication.subscription_action(@subscription)
+
+    def activation_prompted? = settings_action == :subscription_activation
 
     def render_edit(status)
       @settings_reauthentication = settings_reauthentication

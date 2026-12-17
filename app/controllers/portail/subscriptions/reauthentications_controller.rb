@@ -12,7 +12,9 @@ module Portail
       before_action :require_local_administrator
       # Avant le garde : on ne part pas se réauthentifier pour un abonnement qu'on ne pourra pas régler.
       before_action :set_subscription, :authorize_subscription
-      requires_reauthentication :subscription_settings, only: :create, consume: false,
+      requires_reauthentication :subscription_settings, only: :create, consume: false, unless: :activation_prompted?,
+        subject: -> { params[:id] }, return_to: -> { edit_abonnement_path(params[:id]) }
+      requires_reauthentication :subscription_activation, only: :create, if: :activation_prompted?,
         subject: -> { params[:id] }, return_to: -> { edit_abonnement_path(params[:id]) }
 
       def create
@@ -35,6 +37,8 @@ module Portail
 
       # Le rôle et l'organisation servie, jugés par la règle de l'envoi du formulaire.
       def authorize_subscription = authorize(@subscription, :update?)
+
+      def activation_prompted? = Access::Reauthentication.subscription_action(@subscription) == :subscription_activation
     end
   end
 end

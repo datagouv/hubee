@@ -20,6 +20,9 @@ module Portail
         # Ouvrent à l'organisation les télédossiers d'un flux, autant que les identifiants. Un formulaire
         # se remplit : avec 5 minutes, l'envoi repartirait vers ProConnect, la saisie perdue.
         subscription_settings: Action.new(level: :very_sensitive, window: 15.minutes),
+        # L'activation initiale d'un flux de ACTIVATION_PROMPTED_DATA_STREAMS : au second facteur, que la
+        # plupart des administrateurs locaux ont, contrairement à l'identité vérifiée.
+        subscription_activation: Action.new(level: :sensitive, window: 15.minutes),
         agent_addition: Action.new(level: :sensitive, window: 15.minutes),
         # Réutilisable : un nouveau flux, et l'administrateur y habilite plusieurs agents d'affilée.
         agent_update: Action.new(level: :sensitive, window: 15.minutes)
@@ -46,6 +49,12 @@ module Portail
         def purpose(action, subject_id) = "#{action}:#{subject_id}"
 
         def essential_acr(action) = ESSENTIAL_ACR.fetch(level(action))
+
+        # L'action que protège le réglage de cet abonnement, pour son garde comme pour sa page.
+        def subscription_action(subscription)
+          prompted = ACTIVATION_PROMPTED_DATA_STREAMS.include?(subscription.data_stream_code)
+          (prompted && subscription.awaiting_activation?) ? :subscription_activation : :subscription_settings
+        end
 
         # Pour l'affichage seulement : il n'ouvre rien, le garde reste seul à décider et à consommer.
         # Débloquée selon la marge, mais l'échéance dite est celle de la preuve.
