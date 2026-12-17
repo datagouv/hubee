@@ -257,7 +257,7 @@ Quand aucun flux ne remplit ces deux conditions, la liste est remplacée par un 
 
 Un membre qui ouvre une page réservée à l'administrateur local voit la [page introuvable](#page-introuvable). Un administrateur local qui ne voit aucun télédossier : voir [Aucun flux de votre périmètre n'est reçu par le portail](#aucun-flux-de-votre-périmètre-nest-reçu-par-le-portail).
 
-Quatre actions de l'administrateur local demandent de confirmer son identité avec ProConnect, même s'il est déjà connecté : ajouter un agent, modifier un agent, obtenir les identifiants d'un abonnement API, modifier les réglages d'un abonnement. Pour modifier un agent, la confirmation se fait sur sa fiche (menu « Agents », nom de l'agent). Pour les agents, une confirmation vaut 15 minutes, pour plusieurs agents à la suite : celle faite pour ajouter un agent permet aussi d'en modifier, et inversement. Le portail le déconnecte de ProConnect, puis le reconnecte. Il doit se reconnecter avec **le même compte et la même organisation** que sa session.
+Quatre actions de l'administrateur local demandent de confirmer son identité avec ProConnect, même s'il est déjà connecté : ajouter un agent, modifier un agent, obtenir les identifiants d'un abonnement API, modifier les réglages d'un abonnement. Pour modifier un agent, la confirmation se fait sur sa fiche (menu « Agents », nom de l'agent). Pour les agents, une confirmation vaut 15 minutes, pour plusieurs agents à la suite : celle faite pour ajouter un agent permet aussi d'en modifier, et inversement. La première activation d'un abonnement CERTDC (aucun mode d'accès encore choisi) se contente du même second facteur, pour 15 minutes, et partage cette confirmation avec les agents ; tout autre réglage d'abonnement demande une identité vérifiée. Le portail le déconnecte de ProConnect, puis le reconnecte. Il doit se reconnecter avec **le même compte et la même organisation** que sa session.
 
 ### La vérification de votre identité n'a pas abouti
 
@@ -268,6 +268,8 @@ Quatre actions de l'administrateur local demandent de confirmer son identité av
 **Quand :** ProConnect ne répond pas, ou l'agent a abandonné ou refusé chez ProConnect. Il reste connecté et retrouve sa page.
 
 **Que répondre :** réessayer. Si l'échec se répète, transmettre l'heure à l'équipe HubEE.
+
+**À voir avec le support :** pour la première activation d'un abonnement CERTDC, une reconnexion sans second facteur affiche aussi ce message, qui ne dit pas que le second facteur manque.
 
 <sub>Clé : `portail.reauthentications.failed`</sub>
 
@@ -306,6 +308,8 @@ Quatre actions de l'administrateur local demandent de confirmer son identité av
 **Que répondre :** recommencer et accepter la vérification d'identité par FranceConnect si ProConnect la propose. Si ProConnect ne la propose pas, le fournisseur d'identité de l'agent ne permet pas ces actions : transmettre à l'équipe HubEE.
 
 **À voir avec le support :** le texte parle des identifiants, y compris quand l'agent modifiait les réglages d'un abonnement.
+
+**À voir avec le support :** pour la première activation d'un abonnement CERTDC, seul le second facteur est demandé ; une reconnexion qui n'atteint pas le niveau demandé affiche pourtant ce message d'identité vérifiée.
 
 <sub>Clés : `portail.reauthentications.refused.identity_not_verified`, `…refused.insufficient_authentication_level`</sub>
 
