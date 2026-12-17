@@ -10,12 +10,13 @@ module Portail
     # Les réglages ouvrent à l'organisation les télédossiers d'un flux : très sensibles. Le garde vérifie
     # la preuve sans la consommer ; `update` la consomme juste avant d'écrire, une fois la saisie valide
     # et non vide. Sans elle, l'administrateur part la faire et revient sur le formulaire. L'activation
-    # initiale d'un flux poussé ne demande que le second facteur, dont la preuve ne se consomme pas.
-    requires_reauthentication :subscription_settings, only: :update, consume: false, unless: :activation_prompted?,
+    # initiale d'un flux de SECOND_FACTOR_ACTIVATION_DATA_STREAMS ne demande que le second facteur, dont
+    # la preuve ne se consomme pas.
+    requires_reauthentication :subscription_settings, only: :update, consume: false, unless: :second_factor_activation?,
       subject: -> { params[:id] }, return_to: -> { edit_abonnement_path(params[:id]) }
-    requires_reauthentication :subscription_activation, only: :update, if: :activation_prompted?,
+    requires_reauthentication :subscription_activation, only: :update, if: :second_factor_activation?,
       subject: -> { params[:id] }, return_to: -> { edit_abonnement_path(params[:id]) }
-    helper_method :recipient_suggestions, :activation_prompted?
+    helper_method :recipient_suggestions, :second_factor_activation?
 
     UPDATE_FAILURE_STATUSES = {refused: :conflict, unavailable: :service_unavailable}.freeze
 
@@ -69,7 +70,7 @@ module Portail
         render_edit :unprocessable_content
       elsif @settings.changed_settings.empty?
         redirect_to abonnement_path(@subscription.id), notice: t(".unchanged"), status: :see_other
-      elsif activation_prompted? || consume_reauthentication!(:subscription_settings, @subscription.id)
+      elsif second_factor_activation? || consume_reauthentication!(:subscription_settings, @subscription.id)
         save_settings
       else
         start_settings_reauthentication
@@ -134,7 +135,7 @@ module Portail
 
     def settings_action = Access::Reauthentication.subscription_action(@subscription)
 
-    def activation_prompted? = settings_action == :subscription_activation
+    def second_factor_activation? = settings_action == :subscription_activation
 
     def render_edit(status)
       @settings_reauthentication = settings_reauthentication
