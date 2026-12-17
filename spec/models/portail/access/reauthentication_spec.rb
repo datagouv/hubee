@@ -56,7 +56,7 @@ RSpec.describe Portail::Access::Reauthentication do
     end
   end
 
-  # Le réglage d'un abonnement : l'activation initiale d'un flux de ACTIVATION_PROMPTED_DATA_STREAMS au
+  # Le réglage d'un abonnement : l'activation initiale d'un flux de SECOND_FACTOR_ACTIVATION_DATA_STREAMS au
   # second facteur, tout le reste à l'identité vérifiée.
   describe ".subscription_action" do
     subscriptions = {

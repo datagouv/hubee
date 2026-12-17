@@ -17,7 +17,7 @@
 <% if @settings_reauthentication.unlocked? %>
   <%# Une information, pas un succès : rien n'est encore réglé. %>
   <div class="fr-alert fr-alert--info fr-alert--sm fr-mb-3w">
-    <p><%= t(activation_prompted? ? ".unlocked_activation" : ".unlocked",
+    <p><%= t(second_factor_activation? ? ".unlocked_activation" : ".unlocked",
           time: l(@settings_reauthentication.unlocked_until, format: :hour)) %></p>
   </div>
   <%= render "settings_form", settings: @settings, recipient_suggestions: %>
