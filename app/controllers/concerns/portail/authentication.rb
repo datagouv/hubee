@@ -49,6 +49,7 @@ module Portail
     # domaine qu'on ne peut pas lister. La navigation que lance cette page ne doit rien au formulaire.
     # `departure` (:sign_in, :sign_out ou :reauthentication) : ce que la page dit si l'attente dure.
     def relay_to_proconnect(url, departure:)
+      skip_activation_notice
       render "portail/shared/proconnect_relay", locals: {url:, departure:}
     end
 

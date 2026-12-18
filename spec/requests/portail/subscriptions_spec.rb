@@ -124,6 +124,22 @@ RSpec.describe "Portail::Subscriptions", type: :request do
       expect(page).to have_css("p.fr-text--lead + #subscriptions-api-access-hint ~ .fr-table")
     end
 
+    it "invites to activate a subscription never activated, whatever its data stream" do
+      sign_in_local_administrator(data_stream_codes: ["CERTDC"])
+      expect(Portail::HubAPI::Subscriptions).to receive(:list).and_return(build(:portail_subscription_list,
+        subscriptions: [
+          build(:portail_subscription, data_stream_code: "A_CERTDC", read_package: false, access_mode: nil),
+          build(:portail_subscription, id: "sub-2", data_stream_code: "B_AUTRE", read_package: false, access_mode: nil),
+          build(:portail_subscription, id: "sub-3", data_stream_code: "C_DORMANT", read_package: false)
+        ]))
+
+      get "/abonnements"
+
+      expect(response).to have_http_status(:success)
+      expect(rows).to eq([["A_CERTDC", "—", "À activer"], ["B_AUTRE", "—", "À activer"], ["C_DORMANT", "Portail", "Inactif"]])
+      expect(Capybara.string(response.body)).to have_css("td p.fr-badge.fr-badge--warning", text: "À activer", count: 2)
+    end
+
     it "explains no API access when no subscription goes through the API" do
       sign_in_local_administrator
       expect(Portail::HubAPI::Subscriptions).to receive(:list).and_return(build(:portail_subscription_list,
@@ -431,6 +447,16 @@ RSpec.describe "Portail::Subscriptions", type: :request do
           text: "Abonnement inactif : la structure ne reçoit pas de télédossiers par cet abonnement.")
         expect(block("Être prévenu par courriel")).to have_text("À chaque télédossier")
         expect(block("Être prévenu par courriel")).to have_css("li", text: "contact@commune.fr")
+      end
+
+      {"CERTDC" => "CERTDC", "another data stream" => "AEC"}.each do |label, code|
+        it "invites to activate a #{label} subscription never activated" do
+          show_subscription(subscription: build(:portail_subscription, data_stream_code: code, read_package: false,
+            access_mode: nil))
+
+          expect(response).to have_http_status(:success)
+          expect(value_of("État")).to have_css(".fr-badge.fr-badge--warning", exact_text: "À activer")
+        end
       end
 
       it "announces when a scheduled activation takes effect" do

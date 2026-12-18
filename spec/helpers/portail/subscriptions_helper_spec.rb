@@ -75,6 +75,11 @@ RSpec.describe Portail::SubscriptionsHelper, type: :helper do
       expect(badge(subscription)).to have_text("Activation le 24/12/2026").and match_css(".fr-badge--info")
     end
 
+    it "invites to activate a subscription never activated" do
+      expect(badge(build(:portail_subscription, read_package: false, read_package_from: nil, access_mode: nil)))
+        .to have_text("À activer").and match_css(".fr-badge--warning")
+    end
+
     it "badges a subscription that does not read as inactive" do
       badge = badge(build(:portail_subscription, read_package: false))
 

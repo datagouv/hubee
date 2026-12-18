@@ -3,6 +3,8 @@
 module Portail
   class ErrorsController < Portail::BaseController
     allow_unauthenticated_access
+    # Une page d'erreur n'appelle pas l'amont, qui a pu causer l'erreur.
+    without_activation_notice
 
     # Seul le HTML existe : une URL inexistante en `.zip` ou `.json` ferait planter la page
     # d'erreur elle-même, et Rails renverrait une 500 brute qui échappe à Sentry.

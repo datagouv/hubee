@@ -8,6 +8,8 @@ module Portail
     # preuve manque. Avec une preuve valable (un autre onglet vient de la poser), l'agent retrouve le
     # formulaire, et la preuve reste à l'envoi.
     class ReauthenticationsController < Portail::BaseController
+      without_activation_notice
+
       # Un membre n'a pas à faire appeler l'amont ni ProConnect pour une 404.
       before_action :require_local_administrator
       # Avant le garde : on ne part pas se réauthentifier pour un abonnement qu'on ne pourra pas régler.

@@ -4,6 +4,12 @@
   </div>
 <% end %>
 
+<% if flash[:info] %>
+  <div class="fr-alert fr-alert--info fr-alert--sm fr-mb-4w" role="status">
+    <p><%= flash[:info] %></p>
+  </div>
+<% end %>
+
 <% if flash[:alert] %>
   <div class="fr-alert fr-alert--error fr-alert--sm fr-mb-4w" role="alert">
     <p><%= flash[:alert] %></p>

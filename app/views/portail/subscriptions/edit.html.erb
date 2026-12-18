@@ -1,6 +1,7 @@
-<% content_for :title, t(".title", data_stream: @subscription.data_stream_display_name) %>
+<% content_for :title, t(@subscription.awaiting_activation? ? ".activation_title" : ".title",
+      data_stream: @subscription.data_stream_display_name) %>
 
-<h1><%= t(".heading") %></h1>
+<h1><%= t(@subscription.awaiting_activation? ? ".activation_heading" : ".heading") %></h1>
 <p class="fr-text--lead"><%= data_stream_label(@subscription.data_stream_code, @subscription.data_stream_name) %></p>
 
 <%# Un refus ou une panne amont : l'écriture a été tentée, la preuve des réglages est consommée (pas celle
@@ -18,7 +19,8 @@
   </div>
 <% end %>
 
-<%# Deux états, d'après la preuve de réauthentification : le formulaire, ou le bouton qui la demande. %>
+<%# Deux états, d'après la preuve de réauthentification : le formulaire, ou le bouton qui la demande (après
+    un refus de hub-api, la preuve consommée). %>
 <% if @settings_reauthentication.unlocked? %>
   <%# Une information, pas un succès : rien n'est encore réglé. %>
   <div class="fr-alert fr-alert--info fr-alert--sm fr-mb-3w">
