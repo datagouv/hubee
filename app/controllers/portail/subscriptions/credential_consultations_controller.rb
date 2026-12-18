@@ -7,6 +7,8 @@ module Portail
     # et le mode d'accès se jugent avant toute lecture du secret. Le secret ne passe que par la réponse,
     # sous `no-store`.
     class CredentialConsultationsController < Portail::BaseController
+      without_activation_notice
+
       # Un membre n'a pas à faire appeler l'amont pour une 404.
       before_action :require_local_administrator
       # Très sensible : une réauthentification faite juste avant, pour cet abonnement, consommée ici,

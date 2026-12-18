@@ -10,6 +10,7 @@ module Portail
 
     include Portail::Authentication
     include Portail::Reauthentication
+    include Portail::ActivationNotice
     include Pundit::Authorization
 
     layout "portail"
@@ -69,12 +70,18 @@ module Portail
     end
 
     # En HTML quel que soit le format demandé : une requête Turbo Stream refusée reçoit la page
-    # d'erreur, que Turbo affiche à la place de la page.
-    def not_found = render("portail/errors/show", locals: {page: :not_found}, status: :not_found, formats: [:html])
+    # d'erreur, que Turbo affiche à la place de la page. Sans bandeau d'activation : un refus ne fait pas lire l'amont.
+    def not_found
+      skip_activation_notice
+      render("portail/errors/show", locals: {page: :not_found}, status: :not_found, formats: [:html])
+    end
 
     # Un service tiers manque et la page n'a rien à montrer sans lui : une page d'erreur, pas une
-    # redirection dont le message s'évapore.
-    def unavailable = render("portail/errors/service_unavailable", status: :service_unavailable, formats: [:html])
+    # redirection dont le message s'évapore. Sans bandeau d'activation : l'amont vient de manquer.
+    def unavailable
+      skip_activation_notice
+      render("portail/errors/service_unavailable", status: :service_unavailable, formats: [:html])
+    end
 
     # Le sujet des policies est le rattachement, pas l'agent : le rôle et les habilitations
     # vivent sur lui, et un même agent peut être membre ici et administrateur local ailleurs.

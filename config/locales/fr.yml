@@ -241,6 +241,13 @@ fr:
           body: Pour cette action, ProConnect vous demande de vous identifier de nouveau.
         fallback: Si rien ne se passe, utilisez le lien ci-dessous.
         continue: Continuer vers ProConnect
+      activation_notice:
+        # Par code de flux, comme les administrateurs le nomment ; un flux sans titre à lui prend `title`.
+        titles:
+          CERTDC: Votre abonnement aux certificats de décès (CertDC) n'est pas activé.
+        title: "Votre abonnement %{data_stream} n'est pas activé."
+        description: Tant qu'il ne l'est pas, votre structure ne reçoit pas ces télédossiers par HubEE.
+        link: Activer l'abonnement
     dashboard:
       index:
         title: Portail HubEE
@@ -726,6 +733,7 @@ fr:
       activity:
         active: Actif
         scheduled: "Activation le %{date}"
+        awaiting_activation: À activer
         inactive: Inactif
       index:
         title: Abonnements - HubEE
@@ -792,6 +800,7 @@ fr:
         editor_identifiers: "SIRET %{siret} · Code INSEE %{insee_code}"
         editor_unset: Non renseigné
         inactive: "Abonnement inactif : la structure ne reçoit pas de télédossiers par cet abonnement."
+        awaiting_activation: "Abonnement à activer : tant qu'il ne l'est pas, votre structure ne reçoit pas ces télédossiers par HubEE."
         scheduled: "Activation planifiée : la structure recevra les télédossiers de ce flux à partir du %{date}."
         no_recipient: Aucune adresse
         frequency: Fréquence
@@ -800,8 +809,10 @@ fr:
         recipients: Destinataires
         back: Retour à la liste
         edit: Modifier l'abonnement
+        activate: Activer l'abonnement
         settings:
           heading: Réglages de l'abonnement
+          activation_heading: Activer l'abonnement
           lead: Activer, planifier ou désactiver la réception, choisir le portail ou l'API et l'éditeur qui s'y connecte, et régler qui est prévenu par courriel, et quand.
         fields:
           activity: État
@@ -810,11 +821,18 @@ fr:
       edit:
         title: "Modifier l'abonnement %{data_stream} - HubEE"
         heading: Modifier l'abonnement
+        activation_title: "Activer l'abonnement %{data_stream} - HubEE"
+        activation_heading: Activer l'abonnement
+        confirmation_required: Pour modifier cet abonnement, confirmez d'abord votre connexion avec ProConnect.
+        activation_confirmation_required: Pour activer cet abonnement, confirmez d'abord votre connexion avec ProConnect.
         unlocked: "Identité vérifiée jusqu'à %{time}. Vous pouvez enregistrer une modification, une fois. Ensuite, il faudra de nouveau confirmer votre identité avec ProConnect."
         unlocked_activation: Vous pouvez activer cet abonnement jusqu'à %{time}.
         back: Retour à l'abonnement
       settings_reauthentication:
         explanation: "Modifier un abonnement demande de confirmer votre identité avec ProConnect : vous serez déconnecté de ProConnect, y compris de vos autres services, puis invité à vous reconnecter."
+        explanation_activation:
+          second_factor: "Activer cet abonnement demande de vous reconnecter avec ProConnect : vous serez déconnecté de ProConnect, y compris de vos autres services, puis invité à vous reconnecter avec votre second facteur. Vous arriverez ensuite directement sur le formulaire d'activation."
+          verified_identity: "Activer cet abonnement demande de confirmer votre identité avec ProConnect : vous serez déconnecté de ProConnect, y compris de vos autres services, puis invité à vous reconnecter. Vous arriverez ensuite directement sur le formulaire d'activation."
       settings_form:
         activation_hint: À partir de quand la structure reçoit les télédossiers de ce flux.
         access_mode_hint: Par où les télédossiers arrivent.

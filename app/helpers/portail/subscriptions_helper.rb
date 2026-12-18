@@ -40,13 +40,15 @@ module Portail
     def masked_credential(value) = "#{value.first(4)}••••••••"
 
     # Actif : l'organisation reçoit les télédossiers du flux (read_package). Une activation planifiée
-    # se distingue d'un abonnement inactif par sa date.
+    # se distingue d'un abonnement inactif par sa date, un abonnement jamais activé par l'invitation à le faire.
     def subscription_activity(subscription)
       if subscription.read_package
         tag.p(t("portail.subscriptions.activity.active"), class: "fr-badge fr-badge--sm fr-badge--success")
       elsif subscription.scheduled_activation?
         tag.p(t("portail.subscriptions.activity.scheduled", date: subscription_activation_day(subscription)),
           class: "fr-badge fr-badge--sm fr-badge--info")
+      elsif subscription.awaiting_activation?
+        tag.p(t("portail.subscriptions.activity.awaiting_activation"), class: "fr-badge fr-badge--sm fr-badge--warning")
       else
         tag.p(t("portail.subscriptions.activity.inactive"), class: "fr-badge fr-badge--sm")
       end

@@ -211,7 +211,8 @@ RSpec.describe "Portail::Memberships", type: :request do
     # habilitation accusée d'être hors abonnement.
     it "still lists agents when the subscriptions cannot be read" do
       sign_in_local_administrator(data_stream_codes: ["CERTDC"])
-      expect(Portail::HubAPI::Subscriptions).to receive(:list).and_raise(Portail::HubAPI::Unavailable)
+      # La page, puis le bandeau d'activation.
+      expect(Portail::HubAPI::Subscriptions).to receive(:list).twice.and_raise(Portail::HubAPI::Unavailable)
 
       get "/agents"
 
@@ -488,7 +489,8 @@ RSpec.describe "Portail::Memberships", type: :request do
       # s'ouvre.
       it "offers the ProConnect button without reading the subscriptions when the proof expires within 5 minutes" do
         sign_in_with_proof(age: 11.minutes)
-        expect(Portail::HubAPI::Subscriptions).not_to receive(:list)
+        # Le bandeau d'activation seul : le formulaire verrouillé ne lit rien.
+        expect(Portail::HubAPI::Subscriptions).to receive(:list).once.and_return(build(:portail_subscription_list))
 
         get "/agents/nouveau"
 
@@ -501,7 +503,8 @@ RSpec.describe "Portail::Memberships", type: :request do
 
       it "offers the ProConnect button without a proof" do
         sign_in_local_administrator(data_stream_codes: ["CERTDC"])
-        expect(Portail::HubAPI::Subscriptions).not_to receive(:list)
+        # Le bandeau d'activation seul, comme ci-dessus.
+        expect(Portail::HubAPI::Subscriptions).to receive(:list).once.and_return(build(:portail_subscription_list))
 
         get "/agents/nouveau"
 

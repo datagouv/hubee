@@ -699,7 +699,9 @@ end
 # Depuis la fiche, par le bouton ProConnect du bloc des réglages : le retour ramène au formulaire.
 Quand("il ouvre la modification de l'abonnement {string}") do |label|
   step "il ouvre l'abonnement \"#{label}\" depuis la liste"
-  within(:xpath, %(//section[h2[normalize-space(.)="Réglages de l'abonnement"]])) { click_button "S'identifier avec ProConnect" }
+  # Titré « Activer l'abonnement » pour un abonnement jamais activé.
+  settings = %(//section[h2[normalize-space(.)="Réglages de l'abonnement" or normalize-space(.)="Activer l'abonnement"]])
+  within(:xpath, settings) { click_button "S'identifier avec ProConnect" }
   follow_proconnect_relays
   expect(page).to have_current_path(%r{\A/abonnements/[^/]+/modifier\z})
 end

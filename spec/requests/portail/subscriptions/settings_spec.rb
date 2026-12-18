@@ -105,14 +105,20 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       "a local administrator habilitated on the data stream" => ["CERTDC"],
       "a local administrator without habilitation" => []
     }.each do |agent, codes|
-      # Hors Turbo : sans preuve, le départ quitte le domaine vers ProConnect.
-      it "offers to confirm the identity with ProConnect first, to #{agent}" do
+      # Sans preuve, le formulaire renvoie à la fiche ; hors Turbo, le départ quitte le domaine vers ProConnect.
+      it "offers to confirm the identity with ProConnect first, on the subscription page, to #{agent}" do
         sign_in_local_administrator(data_stream_codes: codes)
-        serve
+        serve(times: 2)
 
         get edit_path
+        expect(response).to redirect_to("#{subscription_path}#reglages")
+        follow_redirect!
 
         expect(response).to have_http_status(:success)
+        expect(page).to have_css(".fr-alert--info[role='status'] p",
+          exact_text: "Pour modifier cet abonnement, confirmez d'abord votre connexion avec ProConnect.")
+        expect(page).not_to have_css(".fr-alert--error")
+        expect(page).to have_css("section#reglages h2", text: "Réglages de l'abonnement")
         expect(page).to have_css("form[method='post'][data-turbo='false'][action='#{edit_path}/reauthentification'] " \
           "button.proconnect-button", text: "S'identifier avec ProConnect")
         expect(page).to have_text("vous serez déconnecté de ProConnect")
@@ -389,15 +395,14 @@ RSpec.describe "Portail::Subscriptions settings", type: :request do
       expect(page).to have_css("h1", text: "Service momentanément indisponible")
     end
 
-    it "offers to confirm the identity without reading the editors, even when they cannot be read" do
+    it "sends back to the subscription page without a proof, without reading the editors" do
       sign_in_local_administrator(data_stream_codes: ["CERTDC"])
       serve
       stub_referential_editors(nil)
 
       get edit_path
 
-      expect(response).to have_http_status(:success)
-      expect(page).to have_css("button.proconnect-button", text: "S'identifier avec ProConnect")
+      expect(response).to redirect_to("#{subscription_path}#reglages")
       expect(Portail::HubAPI::Editors).not_to have_received(:fetch)
     end
   end

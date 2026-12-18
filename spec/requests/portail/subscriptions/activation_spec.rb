@@ -17,7 +17,8 @@ RSpec.describe "Portail::Subscriptions activation", type: :request do
 
   def page = Capybara.string(response.body)
 
-  def settings_block = page.find(:xpath, %(//section[h2[normalize-space(.)="Réglages de l'abonnement"]]))
+  # Le panneau des réglages, titré selon l'action qu'il ouvre.
+  def settings_block = page.find(:xpath, %(//section[h2[normalize-space(.)="Réglages de l'abonnement" or normalize-space(.)="Activer l'abonnement"]]))
 
   def unlocked? = page.has_button?("Enregistrer")
 
@@ -76,13 +77,14 @@ RSpec.describe "Portail::Subscriptions activation", type: :request do
           instance_exec(&grant)
         end
 
-        it "links the subscription page to the settings" do
+        it "links the subscription page to the activation" do
           serve(awaiting_certdc)
 
           get subscription_path
 
           expect(response).to have_http_status(:success)
-          expect(settings_block).to have_link("Modifier l'abonnement", href: edit_path)
+          expect(settings_block).to have_link("Activer l'abonnement", href: edit_path)
+          expect(settings_block).not_to have_link("Modifier l'abonnement")
           expect(settings_block).not_to have_css(".proconnect-button")
         end
 
@@ -93,6 +95,7 @@ RSpec.describe "Portail::Subscriptions activation", type: :request do
 
           expect(response).to have_http_status(:success)
           expect(unlocked?).to be(true)
+          expect(page).to have_css("h1", exact_text: "Activer l'abonnement")
           expect(page).to have_css(".fr-alert--info",
             text: "Vous pouvez activer cet abonnement jusqu'à 10 h 15.")
           expect(page).not_to have_text("Ensuite")
@@ -125,20 +128,58 @@ RSpec.describe "Portail::Subscriptions activation", type: :request do
     context "without a proof" do
       before { sign_in_local_administrator(data_stream_codes: ["CERTDC"]) }
 
-      it "offers to confirm the identity with ProConnect on the subscription page and on the form" do
+      it "offers to reconnect with a second factor on the subscription page" do
         serve(awaiting_certdc)
         get subscription_path
 
         expect(response).to have_http_status(:success)
+        expect(page).to have_css(".fr-alert--info", text:
+          "Abonnement à activer : tant qu'il ne l'est pas, votre structure ne reçoit pas ces télédossiers par HubEE.")
+        expect(page).not_to have_text("Abonnement inactif")
+        expect(settings_block).to have_css("h2", text: "Activer l'abonnement")
+        expect(settings_block).to have_css("#subscription-settings-reauthentication", exact_text:
+          "Activer cet abonnement demande de vous reconnecter avec ProConnect : vous serez déconnecté de ProConnect, " \
+          "y compris de vos autres services, puis invité à vous reconnecter avec votre second facteur. Vous arriverez " \
+          "ensuite directement sur le formulaire d'activation.")
         expect(settings_block).to have_css("button.proconnect-button")
+        expect(settings_block).not_to have_text("Activer, planifier ou désactiver")
         expect(settings_block).not_to have_link("Modifier l'abonnement")
+      end
 
+      it "sends the form back to the activation block, asking to confirm the connection to activate" do
         serve(awaiting_certdc)
         get edit_path
+        expect(response).to redirect_to("#{subscription_path}#reglages")
+
+        serve(awaiting_certdc)
+        follow_redirect!
 
         expect(response).to have_http_status(:success)
-        expect(page).to have_css("button.proconnect-button")
-        expect(unlocked?).to be(false)
+        expect(page).to have_css(".fr-alert--info[role='status'] p",
+          exact_text: "Pour activer cet abonnement, confirmez d'abord votre connexion avec ProConnect.")
+        expect(page).not_to have_css(".fr-alert--error")
+        expect(settings_block[:id]).to eq("reglages")
+        expect(settings_block).to have_css("button.proconnect-button")
+      end
+
+      # En haut de la fiche, et non sur le bloc : l'agent lit d'abord pourquoi il revient.
+      it "brings a failed departure back to the top of the subscription page with its alert" do
+        serve(awaiting_certdc)
+        expect(Portail::ProConnect::Client).to receive(:reauthentication_logout_url)
+          .and_raise(Portail::ProConnect::Client::Unavailable)
+        post "#{edit_path}/reauthentification"
+        expect(response).to redirect_to(edit_path)
+
+        serve(awaiting_certdc)
+        follow_redirect!
+        expect(response).to redirect_to(subscription_path)
+
+        serve(awaiting_certdc)
+        follow_redirect!
+        expect(response).to have_http_status(:success)
+        expect(page).to have_css(".fr-alert--error[role='alert'] p",
+          exact_text: "La vérification de votre identité n'a pas abouti. Réessayez.")
+        expect(page).not_to have_text("confirmez d'abord votre connexion")
       end
 
       it "departs for a second factor reauthentication for the activation, back to the form" do
@@ -208,14 +249,13 @@ RSpec.describe "Portail::Subscriptions activation", type: :request do
 
         expect(response).to have_http_status(:success)
         expect(settings_block).to have_css("button.proconnect-button")
+        expect(settings_block).to have_css("#subscription-settings-reauthentication", text: "confirmer votre identité")
         expect(settings_block).not_to have_link("Modifier l'abonnement")
 
         serve(served)
         get edit_path
 
-        expect(response).to have_http_status(:success)
-        expect(page).to have_css("button.proconnect-button")
-        expect(unlocked?).to be(false)
+        expect(response).to redirect_to("#{subscription_path}#reglages")
       end
 
       it "departs for a verified identity reauthentication with a second factor proof" do

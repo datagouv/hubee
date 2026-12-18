@@ -256,7 +256,8 @@ RSpec.describe "Portail::Memberships modification", type: :request do
     it "shows the codes of the habilitations when the subscriptions cannot be read" do
       sign_in_local_administrator(data_stream_codes: ["CERTDC"])
       target = colleague
-      expect(Portail::HubAPI::Subscriptions).to receive(:list).and_raise(Portail::HubAPI::Unavailable)
+      # La page, puis le bandeau d'activation.
+      expect(Portail::HubAPI::Subscriptions).to receive(:list).twice.and_raise(Portail::HubAPI::Unavailable)
 
       get "/agents/#{target.id}"
 

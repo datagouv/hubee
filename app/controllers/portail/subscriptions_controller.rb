@@ -2,6 +2,9 @@
 
 module Portail
   class SubscriptionsController < Portail::BaseController
+    # L'état de chaque abonnement est à l'écran : le bandeau d'activation ferait doublon.
+    without_activation_notice
+
     # Un membre n'a pas à faire appeler l'amont pour une 404.
     before_action :require_local_administrator
     # Avant le garde : l'action qu'il protège dépend de l'abonnement lu. Lu ici et réglé à l'envoi, l'état
@@ -49,8 +52,15 @@ module Portail
     def edit
       authorize @subscription
       @settings_reauthentication = settings_reauthentication
-      # La page verrouillée ne montre que le bouton de réauthentification : elle ne lit pas le référentiel.
-      editors = @settings_reauthentication.unlocked? ? proposed_editors(fresh: false) : []
+      # Sans preuve, la fiche propose la reconnexion, comme pour un agent : sur le bloc du bouton, avec une
+      # information. Une reconnexion refusée ou abandonnée revient ici : son alerte s'affiche en haut de la fiche.
+      unless @settings_reauthentication.unlocked?
+        return redirect_to(abonnement_path(@subscription.id), alert: flash[:alert]) if flash[:alert]
+
+        confirmation = @subscription.awaiting_activation? ? "activation_confirmation_required" : "confirmation_required"
+        return redirect_to(abonnement_path(@subscription.id, anchor: "reglages"), flash: {info: t(".#{confirmation}")})
+      end
+      editors = proposed_editors(fresh: false)
       return unless editors
 
       @settings = SubscriptionSettingsForm.new(subscription_detail: @subscription_detail, proposed_editors: editors)
