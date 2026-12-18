@@ -14,7 +14,8 @@ Les phrases « **À voir avec le support** » signalent un message qui ne corres
 2. [Membre : télédossiers](#2-membre--télédossiers)
 3. [Administrateur local : vérification d'identité](#3-administrateur-local--vérification-didentité)
 4. [Administrateur local : agents](#4-administrateur-local--agents)
-5. [Plateforme et pannes](#5-plateforme-et-pannes)
+5. [Administrateur local : abonnements](#5-administrateur-local--abonnements)
+6. [Plateforme et pannes](#6-plateforme-et-pannes)
 
 ## 1. Connexion
 
@@ -401,7 +402,42 @@ Dans une structure qui ne reçoit aucun flux par le portail, le formulaire d'un 
 
 <sub>Clé : `portail.memberships.update.last_local_administrator` · HTTP 422</sub>
 
-## 5. Plateforme et pannes
+## 5. Administrateur local : abonnements
+
+Dans la liste des abonnements (menu « Abonnements ») et sur la fiche d'un abonnement, l'état « À activer » désigne un abonnement jamais activé : il ne reçoit rien et aucun mode d'accès n'y a encore été choisi. Un abonnement déjà réglé puis arrêté reste « Inactif ». La fiche d'un abonnement « À activer » le dit en tête : « Abonnement à activer : tant qu'il ne l'est pas, votre structure ne reçoit pas ces télédossiers par HubEE. »
+
+### Abonnement CERTDC à activer
+
+![Bandeau « Votre abonnement aux certificats de décès (CertDC) n'est pas activé. »](captures/abonnement-bandeau-certdc-a-activer.png)
+
+> Votre abonnement aux certificats de décès (CertDC) n'est pas activé.
+> Tant qu'il ne l'est pas, votre structure ne reçoit pas ces télédossiers par HubEE. [Activer l'abonnement]
+
+**Quand :** un administrateur local est connecté et sa structure a un abonnement CERTDC « À activer ». Le bandeau paraît en haut de toutes les pages du portail, sauf les pages des abonnements. Il disparaît dès que l'abonnement est activé ou planifié depuis le portail ; réglé par le support, dans les dix minutes. Un membre ne le voit jamais. Il ne se ferme pas.
+
+Tant qu'il paraît, il remplace le bandeau d'information que l'équipe HubEE pose sur tout le portail (incident, maintenance) : l'administrateur local ne voit pas ce message-là. Quand le service des abonnements ne répond pas, le bandeau n'apparaît pas, et revient une fois le service rétabli.
+
+**Que répondre :** cliquer sur « Activer l'abonnement ». Avec une connexion confirmée récemment, le formulaire s'ouvre ; sinon la fiche de l'abonnement s'affiche (voir l'entrée suivante) : cliquer sur « S'identifier avec ProConnect », se reconnecter, puis choisir de recevoir les télédossiers et le mode d'accès, et enregistrer. La première activation d'un abonnement CERTDC ne demande que le second facteur (voir [Administrateur local : vérification d'identité](#3-administrateur-local--vérification-didentité)). Si l'administrateur local signale un incident en cours sans en voir l'annonce, c'est que ce bandeau la masque.
+
+<sub>Clés : `portail.shared.activation_notice.*` · état : `portail.subscriptions.activity.awaiting_activation`</sub>
+
+### Pour activer (ou modifier) cet abonnement, confirmez d'abord votre connexion avec ProConnect
+
+![Fiche d'un abonnement à activer, alerte « Pour activer cet abonnement, confirmez d'abord votre connexion avec ProConnect »](captures/abonnement-activation-confirmation-requise.png)
+
+> Pour activer cet abonnement, confirmez d'abord votre connexion avec ProConnect.
+
+> Pour modifier cet abonnement, confirmez d'abord votre connexion avec ProConnect.
+
+**Quand :** l'administrateur local a ouvert le formulaire d'un abonnement sans confirmation récente : depuis le bandeau d'activation, par un favori ou un lien copié, ou après l'expiration de sa confirmation. Le portail le ramène sur la fiche de l'abonnement, directement sur le bloc qui porte le bouton ProConnect ; le message, une information en bleu, est en haut de la fiche. « Activer » pour un abonnement « À activer », « modifier » sinon. Si sa reconnexion vient d'échouer, la fiche affiche à la place le message de cet échec, en rouge, et s'ouvre en haut pour qu'il soit lu d'abord (voir [Administrateur local : vérification d'identité](#3-administrateur-local--vérification-didentité)).
+
+Sur la fiche d'un abonnement « À activer », le bloc s'intitule « Activer l'abonnement » et dit ce que demande la reconnexion : le second facteur pour un abonnement CERTDC, l'identité vérifiée pour les autres.
+
+**Que répondre :** cliquer sur « S'identifier avec ProConnect » dans ce bloc, se reconnecter : le formulaire s'ouvre directement.
+
+<sub>Clés : `portail.subscriptions.edit.activation_confirmation_required`, `portail.subscriptions.edit.confirmation_required`</sub>
+
+## 6. Plateforme et pannes
 
 ### Page introuvable
 
