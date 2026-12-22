@@ -10,7 +10,7 @@ Les trois exports se font le même jour, dans l'outil d'analyse interne, et s'en
 
 | Fichier | Contenu | Requête |
 |---|---|---|
-| `v1.csv` | une ligne par abonnement actif | hors dépôt, conservée dans la documentation interne (colonnes ci-dessous) |
+| `v1.csv` | une ligne par abonnement actif | hors dépôt, dans le ticket de suivi n° 1337 (colonnes ci-dessous) |
 | `orgs.csv` | une ligne par organisation du portail | [`organisations-v2.sql`](organisations-v2.sql) |
 | `tentatives.csv` | une ligne par SIRET ayant essuyé un refus de connexion | [`tentatives-v2.sql`](tentatives-v2.sql) |
 
