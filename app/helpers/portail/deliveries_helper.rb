@@ -109,8 +109,12 @@ module Portail
     # ligne vide.
     def data_stream_name(code, name) = name || code
 
-    # Toujours affiché, avec son repli : masquer la ligne cacherait que l'information manque.
-    def delivery_applicant(delivery) = delivery.applicant&.full_name.presence || MISSING
+    # Le nom puis l'adresse, ce qui manque en moins. Jamais vide : masquer la ligne cacherait que
+    # l'information manque.
+    def delivery_applicant_lines(delivery)
+      applicant = delivery.applicant
+      [applicant&.full_name, applicant&.email].compact_blank.presence || [t("portail.deliveries.show.applicant_unset")]
+    end
 
     def delivery_attachment_state(attachment)
       tag.p(t("portail.deliveries.attachment_states.#{attachment.state}", default: MISSING),

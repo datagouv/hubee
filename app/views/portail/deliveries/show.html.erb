@@ -53,7 +53,13 @@
       <dt class="fr-icon-user-line fr-icon--sm fr-hint-text fr-mb-1v">
         <%= t("portail.deliveries.fields.applicant") %>
       </dt>
-      <dd class="fr-text--bold"><%= delivery_applicant(@delivery) %></dd>
+      <% applicant, applicant_email = delivery_applicant_lines(@delivery) %>
+      <dd class="fr-text--bold">
+        <%= applicant %>
+        <% if applicant_email %>
+          <p class="fr-text--sm fr-text--regular fr-text-mention--grey fr-mt-1v fr-mb-0"><%= applicant_email %></p>
+        <% end %>
+      </dd>
     </div>
 
     <div class="fr-col-12 fr-col-sm-6 fr-col-md-4">

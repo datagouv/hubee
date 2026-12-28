@@ -2,10 +2,8 @@
 
 module Portail
   class Delivery
-    # Le demandeur, réduit à ce que le portail affiche : l'adresse électronique servie en amont
-    # n'est pas reprise, rien ne l'affiche.
-    Applicant = Data.define(:first_name, :last_name) do
-      # Les deux moitiés sont facultatives en amont.
+    # Chaque champ est facultatif en amont.
+    Applicant = Data.define(:first_name, :last_name, :email) do
       def full_name = [first_name, last_name].compact_blank.join(" ")
     end
   end

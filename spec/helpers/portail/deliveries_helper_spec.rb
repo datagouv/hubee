@@ -60,20 +60,26 @@ RSpec.describe Portail::DeliveriesHelper, type: :helper do
     end
   end
 
-  describe "#delivery_applicant" do
-    it "renders the applicant full name when the upstream serves one" do
-      expect(helper.delivery_applicant(build(:portail_delivery))).to eq("George DUBOIS")
+  describe "#delivery_applicant_lines" do
+    {
+      "a full name and an email" => {fields: {}, lines: ["George DUBOIS", "g.dubois@example.com"]},
+      "a first name and an email" => {fields: {last_name: nil}, lines: ["George", "g.dubois@example.com"]},
+      "a last name and an email" => {fields: {first_name: ""}, lines: ["DUBOIS", "g.dubois@example.com"]},
+      "a name without email" => {fields: {email: nil}, lines: ["George DUBOIS"]},
+      "a name and a blank email" => {fields: {email: " "}, lines: ["George DUBOIS"]},
+      "an email without name" => {fields: {first_name: nil, last_name: nil}, lines: ["g.dubois@example.com"]},
+      "an email and a blank name" => {fields: {first_name: " ", last_name: ""}, lines: ["g.dubois@example.com"]},
+      "blank fields only" => {fields: {first_name: " ", last_name: "", email: " "}, lines: ["Non communiqué"]}
+    }.each do |applicant, setup|
+      it "renders #{setup[:lines].join(" then ")} for an applicant with #{applicant}" do
+        delivery = build(:portail_delivery, applicant: build(:portail_applicant, **setup[:fields]))
+
+        expect(helper.delivery_applicant_lines(delivery)).to eq(setup[:lines])
+      end
     end
 
-    it "falls back to a dash when the upstream serves no applicant" do
-      expect(helper.delivery_applicant(build(:portail_delivery, applicant: nil))).to eq("—")
-    end
-
-    # Un demandeur présent mais vide tombe sur le même repli qu'un demandeur absent.
-    it "falls back to a dash when the applicant carries no name at all" do
-      applicant = build(:portail_applicant, first_name: nil, last_name: "")
-
-      expect(helper.delivery_applicant(build(:portail_delivery, applicant: applicant))).to eq("—")
+    it "says the applicant is not provided when the upstream serves none" do
+      expect(helper.delivery_applicant_lines(build(:portail_delivery, applicant: nil))).to eq(["Non communiqué"])
     end
   end
 
