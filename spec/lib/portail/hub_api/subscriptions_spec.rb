@@ -65,7 +65,7 @@ RSpec.describe Portail::HubAPI::Subscriptions do
 
     # Une activation planifiée ne lit pas encore : seule sa date la distingue d'un abonnement inactif.
     it "carries the date a scheduled activation takes effect" do
-      starts_at = Time.zone.local(2026, 12, 24)
+      starts_at = 1.week.from_now.beginning_of_day
       client = HubApiV1::Testing::FakeClient.new
       client.add_subscription(build_v2_subscription(read_package: false, read_package_from: starts_at))
 
