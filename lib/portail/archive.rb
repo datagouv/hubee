@@ -26,7 +26,7 @@ module Portail
       @folder = entry_name(folder)
       @taken = Set.new
       # Le format DOS ne porte pas de fuseau : l'heure de Paris, comme le nom de l'archive.
-      @time = Zip::DOSTime.from_time(Time.current.in_time_zone("Europe/Paris"))
+      @time = Zip::DOSTime.at(Time.current.to_i, in: ActiveSupport::TimeZone["Europe/Paris"])
     end
 
     # Cède le flux de l'entrée : l'appelant y pousse la pièce par `<<`, à mesure qu'elle arrive.
