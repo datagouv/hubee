@@ -182,8 +182,9 @@ RSpec.describe Portail::HubAPI::Deliveries do
       )
       expect(result.data_stream_code).to eq("CERTDC")
       expect(result.recipient).to eq(Portail::Organization.new(siret: siret, insee_code: insee_code))
-      expect(result.applicant).to be_a(Portail::Delivery::Applicant)
-      expect(result.applicant.full_name).to eq("George DUBOIS")
+      expect(result.applicant).to eq(Portail::Delivery::Applicant.new(
+        first_name: "George", last_name: "DUBOIS", email: "g.dubois@example.fr"
+      ))
     end
 
     # La frontière traduit, elle ne ferme pas : un état hors périmètre traverse tel quel, et

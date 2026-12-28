@@ -44,6 +44,7 @@ RSpec.describe "Portail::Deliveries", type: :request do
       expect(response).to have_http_status(:success)
       expect(Capybara.string(response.body))
         .to have_link("DGS-CERTDC-0000000000001-01", href: "/teledossiers/94b1b09d-b47f-4480-9b48-93b8b36108f2")
+      expect(response.body).not_to include("g.dubois@example.fr")
     end
 
     it "lists the deliveries of the agent organisation" do
@@ -1080,7 +1081,7 @@ RSpec.describe "Portail::Deliveries", type: :request do
       expect(page).to have_text("George DUBOIS a passé le télédossier à l'état Traité")
       expect(page).to have_text("Sans date")
       expect(Nokogiri::HTML(response.body)
-        .xpath("//dt[normalize-space()='Demandeur']/following-sibling::dd[1]").text).to eq("—")
+        .xpath("//dt[normalize-space()='Demandeur']/following-sibling::dd[1]").text.strip).to eq("Non communiqué")
       expect(Nokogiri::HTML(response.body)
         .css("table tbody tr td:nth-child(3)").map { |cell| cell.text.strip }).to eq(["—"])
     end
@@ -1111,19 +1112,35 @@ RSpec.describe "Portail::Deliveries", type: :request do
       expect(Capybara.string(response.body)).to have_text("George DUBOIS")
     end
 
-    # Nokogiri : c'est la valeur rattachée à ce libellé précis qu'on vérifie, donc une position.
-    it "renders the applicant line with its fallback when there is no applicant" do
-      sign_in_member
-      expect(Portail::HubAPI::Deliveries).to receive(:find)
-        .and_return(build(:portail_delivery, applicant: nil))
+    # Nokogiri : le contenu exact de la cellule, sans ligne vide quand une valeur manque.
+    {
+      "the name then the email" => {
+        applicant: {}, main: "George DUBOIS", secondary: ["g.dubois@example.com"]
+      },
+      "the name alone" => {applicant: {email: nil}, main: "George DUBOIS", secondary: []},
+      "the email alone, as the main value" => {
+        applicant: {first_name: nil, last_name: nil}, main: "g.dubois@example.com", secondary: []
+      },
+      "that nothing was provided" => {
+        applicant: {first_name: nil, last_name: nil, email: nil}, main: "Non communiqué", secondary: []
+      }
+    }.each do |shown, setup|
+      it "shows #{shown} on the applicant line" do
+        sign_in_member
+        expect(Portail::HubAPI::Deliveries).to receive(:find)
+          .and_return(build(:portail_delivery, applicant: build(:portail_applicant, **setup[:applicant])))
 
-      get "/teledossiers/#{delivery_id}"
+        get "/teledossiers/#{delivery_id}"
 
-      expect(response).to have_http_status(:success)
-      expect(Capybara.string(response.body)).to have_text("Demandeur")
-      value = Nokogiri::HTML(response.body)
-        .xpath("//dt[normalize-space()='Demandeur']/following-sibling::dd[1]").text
-      expect(value).to eq("—")
+        expect(response).to have_http_status(:success)
+        value = Nokogiri::HTML(response.body)
+          .at_xpath("//dt[normalize-space()='Demandeur']/following-sibling::dd[1]")
+        expect(value["class"]).to eq("fr-text--bold")
+        expect(value.xpath("text()").text.strip).to eq(setup[:main])
+        expect(value.elements.map(&:text)).to eq(setup[:secondary])
+        expect(value.css("p.fr-text--regular").map(&:text)).to eq(setup[:secondary])
+        expect(value.css("a")).to be_empty
+      end
     end
 
     it "inventories the pieces that came with the deposit" do
@@ -1616,7 +1633,7 @@ RSpec.describe "Portail::Deliveries", type: :request do
       expect(response).to have_http_status(:success)
 
       summary = Nokogiri::HTML(response.body).at_css("dl.delivery-summary")
-      emphasised = summary.css("dd.fr-text--bold").map { |value| value.text.strip }
+      emphasised = summary.css("dd.fr-text--bold").map { |value| value.xpath("text()").text.strip }
       muted = summary.css("dd.fr-text-mention--grey").count
 
       expect(emphasised).to eq(["Certificat de décès électronique – CERTDC", "George DUBOIS"])
@@ -2294,6 +2311,7 @@ RSpec.describe "Portail::Deliveries", type: :request do
         expect(response).to have_http_status(:not_found)
         expect(Capybara.string(response.body)).to have_text("Page introuvable")
         expect(Capybara.string(response.body)).to have_no_text("DGS-CERTDC-0000000000001-01")
+        expect(response.body).not_to include("g.dubois@example.com")
       end
 
       # La pièce reçue du télédossier par défaut : l'archive s'offre avec le détail.
@@ -2302,6 +2320,7 @@ RSpec.describe "Portail::Deliveries", type: :request do
 
         expect(response).to have_http_status(:success)
         expect(Capybara.string(response.body)).to have_text("DGS-CERTDC-0000000000001-01")
+        expect(Capybara.string(response.body)).to have_text("g.dubois@example.com")
         expect(Capybara.string(response.body)).to have_link(exact_text: "Télécharger l'archive de la pièce reçue (ZIP)",
           href: "/teledossiers/#{delivery_id}/archive")
       end

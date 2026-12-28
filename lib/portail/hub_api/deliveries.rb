@@ -168,7 +168,9 @@ module Portail
         def applicant_from(applicant)
           return if applicant.nil?
 
-          Portail::Delivery::Applicant.new(first_name: applicant.first_name, last_name: applicant.last_name)
+          Portail::Delivery::Applicant.new(
+            first_name: applicant.first_name, last_name: applicant.last_name, email: applicant.email
+          )
         end
 
         def pagination_from(pagination)

@@ -8,6 +8,7 @@ FactoryBot.define do
 
     first_name { "George" }
     last_name { "DUBOIS" }
+    email { "g.dubois@example.com" }
   end
 
   # Par défaut l'organisation de l'agent des request specs : ce que l'amont sert doit lui

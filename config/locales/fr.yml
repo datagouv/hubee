@@ -497,6 +497,7 @@ fr:
         history: Historique
         history_empty: Aucun événement enregistré pour ce télédossier.
         applicant_message: Message à la personne concernée
+        applicant_unset: Non communiqué
         si_comment: Commentaire à destination des SI
         event_attachments: Pièces jointes
     reauthentications:

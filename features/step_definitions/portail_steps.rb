@@ -355,7 +355,7 @@ Alors("il voit le détail du télédossier, demandeur compris") do
   expect(page).to have_css("h1", text: "Télédossier DGS-CERTDC-0000000000001-01")
   expect(page).to have_text("CERTDC")
   # Le demandeur est absent de la liste, présent au détail : ce qui distingue les deux écrans.
-  expect(page).to have_text("George DUBOIS")
+  expect(page).to have_css("dd", text: /George DUBOIS\s+g\.dubois@example\.fr/)
 end
 
 Alors("il voit l'inventaire des pièces et l'historique") do
